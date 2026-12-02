@@ -72,6 +72,8 @@ affection: 50, // 定版：好感初始 50（原设定好感表）
 prefs: { likeCat: pick(NPC_PREF_POOL.likeCat,2), likeTag: pick(NPC_PREF_POOL.likeTag,2),
 dislikeCat: pick(NPC_PREF_POOL.dislikeCat,1), tabooCat: pick(NPC_PREF_POOL.tabooCat,1)},
 prefsKnown:false, // 喜好档案：建卡时只有代码知道，玩家需在剧情中「发现」
+portrait: assignPortrait({ name, identity: identity || "新识" },
+new Set(Object.values(state.npcs).map(n => n.portrait).filter(Boolean))), // 头像：按性别+气质从头像池分配，不重复优先
 memories: [] // 该 NPC 的独立记忆（认知隔离：只记其亲历，清单修改点3）
 };
 state.npcs[npc.id] = npc;
