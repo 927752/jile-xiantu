@@ -44,11 +44,11 @@ return {
 
 /* ── 地点（地图面板；地点是舞台不是剧本，抵达后发生什么由 AI 演） ── */
 const LOCATIONS = [
-{id:"qingyun", name:"青云宗 · 山门", desc:"云海之上的正道大宗，石阶九千级，晨钟暮鼓。", img:"gate"},
-{id:"fangshi", name:"落霞坊市", desc:"散修与宗门弟子混杂的坊市，五店林立，消息最灵通的地方。", img:""},
-{id:"wanhua", name:"万花谷", desc:"四季花开不败，谷中多医修与花灵，香气有安神之效。", img:""},
-{id:"youming", name:"幽冥秘境", desc:"雾锁深渊，机缘与凶险并存。没有把握，不要轻易踏入。", img:""},
-{id:"yunmeng", name:"云梦山", desc:"清修之地，瀑布与竹海之间散落着几间草庐。", img:""}
+{id:"qingyun", name:"青云宗 · 山门", desc:"云海之上的正道大宗，石阶九千级，晨钟暮鼓。", img:"loc_qingyun"},
+{id:"fangshi", name:"落霞坊市", desc:"散修与宗门弟子混杂的坊市，五店林立，消息最灵通的地方。", img:"loc_fangshi"},
+{id:"wanhua", name:"万花谷", desc:"四季花开不败，谷中多医修与花灵，香气有安神之效。", img:"loc_wanhua"},
+{id:"youming", name:"幽冥秘境", desc:"雾锁深渊，机缘与凶险并存。没有把握，不要轻易踏入。", img:"loc_youming"},
+{id:"yunmeng", name:"云梦山", desc:"清修之地，瀑布与竹海之间散落着几间草庐。", img:"loc_yunmeng"}
 ];
 
 /* ── 物品分类体系（清单第九节） ──
@@ -102,6 +102,108 @@ const ITEM_CATALOG = {
 "道具试用券":{cat:"杂物",tags:["实用"],grade:"良品",desc:"使用后随机领一件商城器具到背包，归你所有。"},
 "共感符":{cat:"材料",tags:["神秘"],grade:"珍品",desc:"贴身收好的一道符箓，效果记在系统账上。"}
 };
+
+/* ════════════════ 美术接线（assets/MANIFEST.md 对照表） ════════════════
+纯显示层数据：物品图标按「名称专属 → 大类代表格 → 无图（界面回退文字块）」三级取图；
+NPC 头像按性别 + 气质标签从头像池分配。格图路径相对 game/ 目录。 */
+const ASSET_LOC = "../assets/locations/";
+const ITEM_ICONS = {
+"聚灵丹":"sheet_danyao-01","回春丹":"sheet_danyao-05","凝神丹":"sheet_danyao-03","筑基丹":"sheet_danyao-13",
+"解毒丹":"sheet_danyao-11","驻颜丹":"sheet_danyao-04","情毒丹":"sheet_danyao-02","催淫丹":"sheet_danyao-02",
+"逆灵丹":"sheet_danyao-02","媚药·口服":"sheet_danyao-12","媚药·气体":"sheet_faqi-03","媚药·接触型":"sheet_danyao-10",
+"迷魂散":"sheet_danyao-11","敏感药剂":"sheet_danyao-14","强制好感提升":"sheet_danyao-03","体质临时强化":"sheet_danyao-03",
+"敏感度调整":"sheet_danyao-14","发情香":"sheet_danyao-16","炉鼎体质赋予":"sheet_danyao-16",
+"安眠香":"sheet_life-04","真言香":"sheet_life-04",
+"桂花糕":"sheet_life-07","灵米饼":"sheet_life-07","青梅酒":"sheet_life-05","桃花酿":"sheet_life-08",
+"碧玉簪":"sheet_life-01","银铃铛":"sheet_faqi-04","流苏玉佩":"sheet_life-03","珍珠耳坠":"sheet_cailiao-13",
+"淫纹刻印":"sheet_faqi-02","伪造身份令牌":"sheet_faqi-02","媚体激发":"sheet_life-13","易容术强化":"sheet_life-13",
+"青锋剑":"sheet_faqi-01","玄天印":"sheet_faqi-02","储物袋":"sheet_life-16","随机福袋":"sheet_life-16",
+"基础吐纳诀":"sheet_life-09","九州风物志":"sheet_life-10","丹经入门":"sheet_life-09","暗示术":"sheet_life-09",
+"认知篡改":"sheet_life-10","基础双修功法":"sheet_life-09","进阶双修功法":"sheet_life-10","采补术":"sheet_life-09",
+"元阳/元阴采集术":"sheet_life-10","合欢宗秘传":"sheet_life-10","定身术":"sheet_life-09",
+"凝露草":"sheet_danyao-15","雪莲":"sheet_danyao-09","月光花":"sheet_danyao-09","朱果":"sheet_cailiao-16",
+"玄铁":"sheet_cailiao-02","符纸":"sheet_cailiao-07","空白玉简":"sheet_life-10","共感符":"sheet_cailiao-07",
+"催眠符":"sheet_cailiao-07","隐身符":"sheet_cailiao-07","换身符":"sheet_cailiao-07","春梦符":"sheet_cailiao-07",
+"抽奖券":"sheet_cailiao-07","秘境改造券":"sheet_cailiao-07","跳过任务券":"sheet_cailiao-07",
+"拒绝免罚券":"sheet_cailiao-07","双倍欢愉券":"sheet_cailiao-07","道具试用券":"sheet_cailiao-07",
+"兽化特征觉醒":"sheet_cailiao-03","束缚绳":"sheet_cailiao-15","串珠":"sheet_cailiao-13",
+"跳蛋":"sheet_faqi-07","口塞·球形":"sheet_faqi-07","仿真阳具":"sheet_faqi-16","按摩棒":"sheet_faqi-16",
+"吮吸器":"sheet_faqi-03","乳夹":"sheet_life-15","眼罩":"sheet_life-15","龟头环":"sheet_faqi-04",
+"口塞·环形":"sheet_faqi-04","肛塞·基础":"sheet_cailiao-12","肛塞·尾巴":"sheet_cailiao-04","共感娃娃":"sheet_faqi-11",
+"结界·外人勿扰":"sheet_faqi-05","阵法·春色满园":"sheet_faqi-05","情趣法衣":"sheet_life-11"
+};
+/* 大类代表格（名称未命中时的兜底图） */
+const CAT_ICONS = {"丹药":"sheet_danyao-01","食物":"sheet_life-07","酒食":"sheet_life-05","饰品":"sheet_life-03",
+"法器":"sheet_faqi-07","书籍":"sheet_life-09","花草":"sheet_danyao-09","材料":"sheet_cailiao-01","杂物":"sheet_life-16"};
+function itemIconPath(name, cat){
+  const cell = ITEM_ICONS[name] || CAT_ICONS[cat];
+  return cell ? "../assets/icons/cells/" + cell + ".webp" : "";
+}
+
+/* ── NPC 头像池（MANIFEST 逐格标签；sex 为空 = 不限性别） ── */
+const PORTRAIT_POOL = [
+{file:"pool_m1-1", sex:"男", tags:["清冷","剑修","疏离"]},
+{file:"pool_m1-2", sex:"男", tags:["温润","书生","儒雅"]},
+{file:"pool_m1-3", sex:"男", tags:["冷峻","威严","锐利"]},
+{file:"pool_m1-4", sex:"男", tags:["灵动","稚气","明朗","少年"]},
+{file:"pool_m2-1", sex:"男", tags:["妖异","邪魅","美男"]},
+{file:"pool_m2-2", sex:"男", tags:["粗犷","体修","豪爽"]},
+{file:"pool_m2-3", sex:"男", tags:["仙风道骨","老年","长者"]},
+{file:"pool_m2-4", sex:"男", tags:["商贾","富态","精明"]},
+{file:"pool_f1-1", sex:"女", tags:["清冷","仙子","出尘"]},
+{file:"pool_f1-2", sex:"女", tags:["明艳","明媚","活泼","少女"]},
+{file:"pool_f1-3", sex:"女", tags:["端庄","温婉","沉稳"]},
+{file:"pool_f1-4", sex:"女", tags:["英气","女修","飒爽"]},
+{file:"pool_f2-1", sex:"女", tags:["妩媚","风情"]},
+{file:"pool_f2-2", sex:"女", tags:["稚气","天真","少女"]},
+{file:"pool_f2-3", sex:"女", tags:["冷艳","魔修","凌厉"]},
+{file:"pool_f2-4", sex:"女", tags:["老年","慈祥","威严"]},
+{file:"pool_x-1", sex:"", tags:["少年","清秀","疏朗"]},
+{file:"pool_x-2", sex:"男", tags:["慈和","僧人","佛修"]},
+{file:"pool_x-3", sex:"女", tags:["异域","异族"]},
+{file:"pool_x-4", sex:"", tags:["神秘","面具"]}
+];
+function portraitPath(file){ return "../assets/portraits/cells/" + file + ".webp"; }
+/* 身份文本 → 性别推断（推不出则不限） */
+function inferNpcSex(identity){
+  const id = identity || "";
+  if(/师姐|师妹|仙子|姑娘|夫人|婆婆|女修/.test(id)) return "女";
+  if(/师兄|师弟|和尚|僧人|公子/.test(id)) return "男";
+  return "";
+}
+/* 身份关键词 → 想要的气质标签 */
+const NPC_TAG_HINTS = [
+{keys:["剑修","剑峰"], tags:["剑修","清冷"]},
+{keys:["师尊","长老","掌门"], tags:["威严","仙风道骨","端庄"]},
+{keys:["丹师","医修"], tags:["温润","书生"]},
+{keys:["掌柜","商贾"], tags:["商贾","精明"]},
+{keys:["僧","佛修"], tags:["僧人","慈和"]},
+{keys:["魔修","魔"], tags:["魔修","冷艳","妖异"]},
+{keys:["妖"], tags:["妖异","妩媚"]},
+{keys:["师姐"], tags:["清冷","出尘","飒爽"]},
+{keys:["师妹","谷中弟子"], tags:["活泼","明媚","天真"]},
+{keys:["师兄"], tags:["温润","儒雅"]},
+{keys:["师弟"], tags:["明朗","灵动"]},
+{keys:["游方","散修"], tags:["疏朗","神秘"]}
+];
+/* 给 NPC 分配头像：性别硬过滤（池中性別为空者不限）→ 气质标签重合计分 → 已用图重罚；
+   同分时用姓名哈希做稳定打散，同一 NPC 每次结果一致。used 为已占用路径的 Set，可空。 */
+function assignPortrait(npc, used){
+  const sex = inferNpcSex(npc.identity);
+  const want = [];
+  for(const h of NPC_TAG_HINTS) if(h.keys.some(k => (npc.identity || "").includes(k))) want.push(...h.tags);
+  let seed = 0; const nm = npc.name || "";
+  for(let i = 0; i < nm.length; i++) seed = (seed * 31 + nm.charCodeAt(i)) >>> 0;
+  let best = null, bestScore = -Infinity;
+  PORTRAIT_POOL.forEach((p, i) => {
+    if(sex && p.sex && p.sex !== sex) return;
+    let s = p.tags.filter(t => want.includes(t)).length * 3 + (sex && p.sex === sex ? 1 : 0);
+    if(used && used.has(portraitPath(p.file))) s -= 100;
+    s += ((seed + i * 7) % 5) / 10;
+    if(s > bestScore){ bestScore = s; best = p; }
+  });
+  return best ? portraitPath(best.file) : "";
+}
 
 /* ── 分类第三层：关键词词典（AI 未申报/申报不合规时，代码按名认类） ──
 顺序敏感：先饰品后材料，避免「玉佩」被「玉」误判。 */
@@ -272,7 +374,7 @@ const SHOP_ITEMS = [
 {name:"采补术", cat:"功法/双修", price:400, kind:"gongfa", gameCat:"书籍", tags:["神秘"], grade:"珍品", desc:"购买即领悟，永久掌握。"},
 {name:"元阳/元阴采集术", cat:"功法/双修", price:350, kind:"gongfa", gameCat:"书籍", tags:["神秘"], grade:"珍品", desc:"购买即领悟，永久掌握。"},
 {name:"合欢宗秘传", cat:"功法/双修", price:800, kind:"gongfa", gameCat:"书籍", tags:["贵重","神秘"], grade:"绝品", desc:"合欢宗不传之秘，购买即领悟。"},
-{name:"定身术", cat:"功法/双修", price:300, kind:"gongfa", gameCat:"书籍", tags:["实用"], grade:"珍品", desc:"购买即领悟，永久掌握。"},
+{name:"定身术", cat:"功法/双修", price:300, kind:"gongfa", gameCat:"书籍", tags:"实用", grade:"珍品", desc:"购买即领悟，永久掌握。"},
 {name:"秘境改造券", cat:"环境/身份", price:300, kind:"item", gameCat:"杂物", tags:["神秘","实用"], grade:"珍品", desc:"进入秘境时使用，奖励提升。"},
 {name:"结界·外人勿扰", cat:"环境/身份", price:250, kind:"item", gameCat:"法器", tags:["实用"], grade:"珍品", desc:"布下结界，剧情道具。"},
 {name:"阵法·春色满园", cat:"环境/身份", price:400, kind:"item", gameCat:"法器", tags:["雅致","神秘"], grade:"珍品", desc:"阵法类，剧情道具。"},
