@@ -46,9 +46,24 @@ input,select,textarea{font-family:var(--serif);font-size:.95rem;color:var(--ink)
 .qt-tag{background:var(--dai);color:#f3ecd7;font-size:.7rem;border-radius:6px;padding:2px 7px;height:fit-content}
 .qt-title{font-weight:700;font-size:.95rem}
 .qt-desc{font-size:.78rem;color:var(--ink2);margin-top:2px;line-height:1.45}
-.sys-bubble{position:absolute;z-index:5;left:12px;right:96px;bottom:118px;display:flex;gap:8px;align-items:flex-end}
-.sys-bubble img{width:52px;height:52px;border-radius:50%;object-fit:cover;border:1.5px solid var(--gold-l);box-shadow:var(--shadow);background:var(--card)}
+/* 系统000：小光球本体裸出，无描框；呼吸浮动 + 光晕；整体可拖拽 */
+.sys-orb-wrap{position:absolute;z-index:6;left:12px;bottom:118px;display:flex;gap:9px;align-items:flex-end;max-width:min(78%,340px);touch-action:none;cursor:grab}
+.sys-orb-wrap.dragging{cursor:grabbing}
+.sys-orb{position:relative;flex:none;width:58px;height:58px;animation:orbFloat 4.2s ease-in-out infinite}
+.sys-orb::before{content:"";position:absolute;inset:-13px;border-radius:50%;
+  background:radial-gradient(circle,rgba(217,188,114,.5),rgba(94,125,100,.22) 55%,transparent 72%);
+  animation:orbGlow 3.4s ease-in-out infinite}
+.sys-orb img{position:relative;width:58px;height:58px;border-radius:50%;object-fit:cover;display:block;
+  filter:drop-shadow(0 3px 10px rgba(120,95,25,.35));-webkit-user-drag:none;user-select:none}
+@keyframes orbFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+@keyframes orbGlow{0%,100%{opacity:.55;transform:scale(1)}50%{opacity:1;transform:scale(1.13)}}
+.sys-orb.pop{animation:orbPop .45s cubic-bezier(.34,1.56,.64,1)}
+@keyframes orbPop{0%{transform:scale(1)}35%{transform:scale(1.16) translateY(-3px)}65%{transform:scale(.94)}100%{transform:scale(1)}}
 .sys-bubble-txt{background:rgba(251,247,234,.92);border:1px solid var(--gold);border-radius:14px 14px 14px 4px;padding:8px 11px;font-size:.8rem;line-height:1.5;box-shadow:var(--shadow)}
+body.fx-off .sys-orb,body.fx-off .sys-orb::before{animation:none}
+@media (prefers-reduced-motion: reduce){.sys-orb,.sys-orb::before{animation:none}}
+/* 环境粒子层：压在背景之上、UI 之下 */
+#fx-canvas{position:absolute;inset:0;z-index:3;pointer-events:none}
 .btn-enter{position:absolute;z-index:6;right:16px;bottom:104px;width:92px;height:92px;border-radius:50%;
   background:radial-gradient(circle at 32% 28%,#e8cf8d,var(--gold) 58%,#8a6a28);color:#fff8e6;font-size:1.02rem;font-weight:700;letter-spacing:.12em;
   border:2px solid #f0dc9e;box-shadow:0 8px 24px rgba(120,90,20,.45),inset 0 0 0 5px rgba(255,246,214,.25)}
@@ -159,10 +174,28 @@ input,select,textarea{font-family:var(--serif);font-size:.95rem;color:var(--ink)
 .map-card.here{outline:2px solid var(--bamboo)}
 /* 仙府 */
 .cave-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
-.cave-cell{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 4px;text-align:center;font-size:.8rem}
+.cave-cell{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px 4px;text-align:center;font-size:.8rem;color:var(--ink)}
 .cave-cell .ci{font-size:1.4rem;display:block;margin-bottom:4px}
 .cave-cell.off{opacity:.55}
 .cave-cell .cphase{font-size:.64rem;color:var(--gold);display:block;margin-top:2px}
+/* 商城 / 任务 / 秘境 / 心声 / 抽奖 */
+.shop-item,.quest-card,.realm-card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:9px}
+.shop-item .si-top,.quest-card .si-top,.realm-card .si-top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
+.shop-item .si-name,.quest-card .si-name,.realm-card .si-name{font-weight:700;font-size:.92rem}
+.shop-item .si-price{color:var(--gold);font-weight:700;font-size:.85rem;white-space:nowrap}
+.shop-item .si-desc,.quest-card .si-desc,.realm-card .si-desc{font-size:.76rem;color:var(--ink2);line-height:1.5;margin:3px 0 7px}
+.si-buy{font-size:.78rem;color:#fff;background:linear-gradient(160deg,var(--bamboo),var(--dai));border-radius:999px;padding:5px 14px;border:1px solid var(--gold-l)}
+.si-buy:disabled{opacity:.45}
+.quest-card .q-reward{color:var(--gold);font-weight:700;font-size:.82rem;white-space:nowrap}
+.heart-item{background:var(--card);border-left:3px solid var(--gold);border-radius:0 10px 10px 0;padding:8px 11px;margin-bottom:8px}
+.heart-item .hi-npc{font-weight:700;font-size:.86rem;color:var(--dai-d)}
+.heart-item .hi-txt{font-size:.88rem;line-height:1.6;margin-top:2px}
+.heart-item .hi-when{font-size:.7rem;color:var(--ink2);margin-top:3px}
+.lottery-box{text-align:center;padding:14px 6px}
+.lottery-result{font-size:1.05rem;font-weight:700;color:var(--gold);min-height:1.6em;margin:10px 0;line-height:1.6}
+.btn-big{display:inline-block;background:radial-gradient(circle at 32% 28%,#e8cf8d,var(--gold) 58%,#8a6a28);color:#fff8e6;font-weight:700;letter-spacing:.1em;border-radius:999px;padding:12px 34px;font-size:1rem;border:2px solid #f0dc9e;box-shadow:0 6px 18px rgba(120,90,20,.4)}
+.btn-big:disabled{opacity:.5}
+.btn-big:active{transform:scale(.96)}
 /* 系统面板表单 */
 .sys-form .f-row>label{width:64px}
 textarea.code{font-family:ui-monospace,Menlo,monospace;font-size:.78rem;line-height:1.5}
