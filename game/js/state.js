@@ -84,6 +84,13 @@ function ensureState(st){
   if(!st.stats) st.stats = { breakthroughs: 0, realmsDone: 0 };
   /* 旧存档物品来源文案迁移（统一为「造化」） */
   if(Array.isArray(st.inventory)) for(const it of st.inventory){ if(it.origin === "导演造物") it.origin = "造化"; }
+  /* 旧存档 NPC 补分配头像（不重复优先） */
+  if(st.npcs){
+    const used = new Set(Object.values(st.npcs).map(n => n.portrait).filter(Boolean));
+    for(const n of Object.values(st.npcs)){
+      if(!n.portrait){ n.portrait = assignPortrait(n, used); if(n.portrait) used.add(n.portrait); }
+    }
+  }
   return st;
 }
 
