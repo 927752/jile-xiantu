@@ -238,6 +238,21 @@ textarea.code{font-family:ui-monospace,Menlo,monospace;font-size:.78rem;line-hei
 .loading{position:absolute;inset:0;z-index:45;background:rgba(246,239,221,.72);display:flex;flex-direction:column;gap:14px;align-items:center;justify-content:center;font-size:.88rem;color:var(--dai-d);backdrop-filter:blur(2px)}
 .loading-ring{width:40px;height:40px;border-radius:50%;border:3px solid var(--line);border-top-color:var(--gold);animation:spin 0.9s linear infinite}
 @keyframes spin{to{transform:rotate(360deg)}}
+/* ── 美术接线：地点图 / 物品图标 / NPC 头像（单格尺寸不一，一律 cover 裁切） ── */
+.bag-cell .bi-img{width:44px;height:44px;object-fit:cover;border-radius:9px;border:1px solid var(--line);display:inline-block}
+.item-ico-img{width:88px;height:88px;object-fit:cover;border-radius:14px;border:1px solid var(--gold-l);box-shadow:var(--shadow)}
+.shop-item.with-ico{display:flex;gap:10px;align-items:flex-start}
+.shop-item .si-ico{width:46px;height:46px;object-fit:cover;border-radius:10px;flex:none;border:1px solid var(--line)}
+.shop-item .si-main{flex:1;min-width:0}
+.npc-head{display:flex;align-items:center;gap:8px;min-width:0}
+.npc-ava{width:38px;height:38px;border-radius:50%;object-fit:cover;border:1.5px solid var(--gold-l);flex:none}
+.cave-banner{width:100%;height:104px;object-fit:cover;border-radius:12px;border:1px solid var(--gold);display:block;margin-bottom:12px}
+.speak{display:flex;gap:9px;margin-bottom:.65em}
+.speak .sp-ava{width:34px;height:34px;border-radius:50%;object-fit:cover;flex:none;border:1.5px solid var(--gold-l);margin-top:5px}
+.speak .sp-main{flex:1;min-width:0}
+.speak .sp-name{font-size:.78rem;font-weight:700;color:var(--dai-d);line-height:1.35}
+.story-feed .turn .speak p{text-indent:0;text-align:left;margin-bottom:0}
+.heart-item .hi-ava{width:26px;height:26px;border-radius:50%;object-fit:cover;vertical-align:-7px;margin-right:6px;border:1px solid var(--gold-l)}
 .save-slot{background:var(--card);border:1px solid var(--line);border-radius:11px;padding:10px 12px;margin-bottom:9px;display:flex;gap:9px;align-items:center}
 .save-slot .ss-main{flex:1;min-width:0}
 .save-slot .ss-name{font-weight:700;font-size:.9rem}
