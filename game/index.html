@@ -44,8 +44,10 @@
       </div>
     </div>
 
-    <div class="sys-bubble" id="sys-bubble">
-      <img src="../assets/media-generation-art-system000-0-496f4b58-1785-4948-a1c0-022f657136a7.webp" alt="系统000">
+    <div class="sys-orb-wrap" id="sys-orb-wrap">
+      <div class="sys-orb" id="sys-orb" title="系统000">
+        <img src="../assets/media-generation-art-system000-0-496f4b58-1785-4948-a1c0-022f657136a7.webp" alt="系统000" draggable="false">
+      </div>
       <div class="sys-bubble-txt" id="sys-bubble-txt">哟，宿主。别愣着，点「进入剧情」，本系统带你飞。</div>
     </div>
 
@@ -130,14 +132,13 @@
     <div id="story-feed" class="story-feed"></div>
     <div id="choice-bar" class="choice-bar"></div>
     <div class="input-bar">
-      <input id="story-input" type="text" placeholder="输入你的行动…（括号指令如（获得物品：玄天印））" maxlength="500">
+      <input id="story-input" type="text" placeholder="输入你的行动…" maxlength="500">
       <button id="btn-send" class="btn-send">➤</button>
     </div>
     <div class="director-bar">
-      <span class="director-label">导演台</span>
       <button class="dir-btn" data-dir="time">⏳ 推进一天</button>
-      <button class="dir-btn" data-dir="item">🎁 造物</button>
-      <button class="dir-btn" data-dir="rest">🛌 休整</button>
+      <button class="dir-btn" data-dir="rest">🛌 休整一晚</button>
+      <button class="dir-btn" data-dir="quests">📜 看任务</button>
     </div>
   </section>
 
@@ -160,6 +161,7 @@
 <script src="js/data.js"></script>
 <script src="js/state.js"></script>
 <script src="js/engine.js"></script>
+<script src="js/fx.js"></script>
 <script src="js/ui.js"></script>
 <script src="js/main.js"></script>
 </body>
