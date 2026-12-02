@@ -229,16 +229,34 @@ if(state.story.length === 0 &&!sending){
 doTurn("开局：我睁开眼，环顾四周。", true);
 }
 }
+/* 剧情段落：以「NPC名：」开头的段落渲染为带头像的说话人行，其余为普通叙述段 */
+function renderStoryPara(p){
+const m = p.match(/^([^：:\n]{1,10})：(.*)$/s);
+if(m){
+const npc = Object.values(state.npcs).find(n => n.name === m[1].trim());
+if(npc && npc.portrait) return `<div class="speak"><img class="sp-ava" src="${npc.portrait}" alt=""><div class="sp-main"><div class="sp-name">${esc(npc.name)}</div><p>${esc(m[2])}</p></div></div>`;
+}
+return `<p>${esc(p)}</p>`;
+}
 function renderStory(){
 if(!state) return;
 $("#story-loc").textContent = state.location;
 $("#story-time").textContent = fmtTime(state.time) + ` · 第 ${state.turn} 回合`;
+/* 顶部横幅 = 当前地点图；上元灯会当日换灯会夜景图 */
+const banner = $("#story-banner");
+if(banner){
+const fest = FESTIVALS.find(f => f.name === "上元灯会" && f.month === state.time.month && f.day === state.time.day);
+const loc = LOCATIONS.find(l => state.location === l.name || state.location.startsWith(l.name.split(" ")[0]));
+banner.src = fest ? ASSET_LOC + "festival_lantern.webp"
+: (loc && loc.img ? ASSET_LOC + loc.img + ".webp"
+: "../assets/media-generation-art-opening-gate-0-65c771dd-876d-442a-9633-02b247cd474e.webp");
+}
 const feed = $("#story-feed");
 feed.innerHTML = state.story.map(t => {
 if(t.role === "player") return `<div class="turn"><p class="player-line">${esc(t.text)}</p></div>`;
 if(t.role === "note") return `<div class="turn"><p class="sys-line">${esc(t.text)}</p></div>`;
 if(t.role === "gift") return `<div class="turn"><p class="gift-line">${esc(t.text)}</p></div>`;
-return `<div class="turn">${t.text.split(/\n+/).filter(Boolean).map(p => `<p>${esc(p)}</p>`).join("")}</div>`;
+return `<div class="turn">${t.text.split(/\n+/).filter(Boolean).map(renderStoryPara).join("")}</div>`;
 }).join("");
 feed.scrollTop = feed.scrollHeight;
 $("#choice-bar").innerHTML = state.choices.map((c, i) =>
@@ -330,7 +348,7 @@ char(){
 const c = state.card, expMax = expMaxFor(state.realmIdx, state.stageIdx);
 const npcHtml = Object.values(state.npcs).map(n => `
 <div class="npc-card">
-<div class="npc-top"><span class="npc-name">${esc(n.name)}</span><span class="npc-id">${esc(n.identity)}${n.sect? " · " + esc(n.sect): ""}</span></div>
+<div class="npc-top"><span class="npc-head">${n.portrait? `<img class="npc-ava" src="${n.portrait}" alt="">`: ""}<span class="npc-name">${esc(n.name)}</span></span><span class="npc-id">${esc(n.identity)}${n.sect? " · " + esc(n.sect): ""}</span></div>
 <div class="aff-bar"><i style="width:${n.affection}%"></i></div>
 <div class="aff-num">好感 ${n.affection} / 100 <button class="icon-btn" data-act="fix-aff" data-id="${n.id}" title="手动修正好感（结算三保险）">✎</button></div>
 <div class="hint">${n.prefsKnown
@@ -359,7 +377,7 @@ bag(){
 if(!state.inventory.length) return `<p class="hint">背包空空如也。剧情中获得的物品会按「大类 + 标签」入池登记，点开任意物品可看它的档案卡。</p>`;
 return `<div class="bag-grid">${state.inventory.map(i => `
 <button class="bag-cell" data-act="item" data-iid="${i.iid}">
-<span class="bc">×${i.count}</span><div class="bi">${ITEM_ICON[i.cat] || "📦"}</div>
+<span class="bc">×${i.count}</span><div class="bi">${itemIconPath(i.name, i.cat)? `<img class="bi-img" src="${itemIconPath(i.name, i.cat)}" alt="">`: (ITEM_ICON[i.cat] || "📦")}</div>
 <div class="bn">${esc(i.name)}</div><div class="bcat">${i.cat} · ${i.grade}</div>
 </button>`).join("")}</div>
 <p class="hint" style="margin-top:10px">点开物品可查看档案卡（来历 / 流转记录），并可赠送给已结识的人——赠送的好感由代码按「物品分类 × 对方喜好」结算。</p>`;
@@ -389,7 +407,7 @@ MAIN_QUEST_STEPS.map((s, i) => `<div class="kv"><span>${i < state.questStep ? "�
 map(){
 return `<div class="map-grid">${LOCATIONS.map(l => `
 <div class="map-card ${state.location.startsWith(l.name.split(" ")[0]) || state.location === l.name? "here": ""}">
-${l.img === "gate"? `<img src="../assets/media-generation-art-opening-gate-0-65c771dd-876d-442a-9633-02b247cd474e.webp" alt="">`: ""}
+${l.img? `<img src="${ASSET_LOC}${l.img}.webp" alt="">`: ""}
 <div class="mc-body"><div class="mc-name">${l.name}</div><div class="mc-desc">${l.desc}</div>
 <button class="mc-go" data-act="travel" data-loc="${l.name}">前往</button></div>
 </div>`).join("")}</div>
@@ -399,7 +417,8 @@ cave(){
 const made = state.inventory.filter(i => i.origin === "造化");
 const cells = [["🛒","商城","shop",""],["⚗️","炼丹","alchemy",""],["🎡","抽奖","lottery",""],["🫧","心声","heart",""],["🗺️","秘境","realm",""],
 ["🔨","炼器","","三期"],["🏆","成就","","三期"],["💞","契约","","三期"],["📚","图鉴","","见下方"]];
-return `<div class="cave-grid">
+return `<img class="cave-banner" src="${ASSET_LOC}xianfu_bg.webp" alt="">
+<div class="cave-grid">
 ${cells.map(([i,n,k,p]) => k
 ? `<button class="cave-cell" data-act="cave" data-k="${k}"><span class="ci">${i}</span>${n}${state.secretRun && k === "realm" ? '<span class="cphase">进行中</span>' : ""}</button>`
 : `<div class="cave-cell off"><span class="ci">${i}</span>${n}<span class="cphase">${p}</span></div>`).join("")}
@@ -416,11 +435,13 @@ return `<p class="hint" style="margin-bottom:10px">系统000 的商城，只认�
 SHOP_CATS.map(cat => `<div class="sec-title">${cat}</div>` + byCat[cat].map(it => {
 const learned = it.kind === "gongfa" && state.learned.includes(it.name);
 const cant = learned || state.stone < it.price;
-return `<div class="shop-item">
+return `<div class="shop-item with-ico">
+${itemIconPath(it.name, it.gameCat)? `<img class="si-ico" src="${itemIconPath(it.name, it.gameCat)}" alt="">`: ""}
+<div class="si-main">
 <div class="si-top"><span class="si-name">${esc(it.name)}</span><span class="si-price">${it.price} 灵石</span></div>
 <p class="si-desc">${esc(it.desc)}${state.shopBought[it.name] ? `（已购 ${state.shopBought[it.name]}）` : ""}</p>
 <button class="si-buy" data-act="buy" data-name="${esc(it.name)}" ${cant ? "disabled" : ""}>${learned ? "已领悟" : state.stone < it.price ? "灵石不足" : "购买"}</button>
-</div>`; }).join("")).join("");
+</div></div>`; }).join("")).join("");
 },
 alchemy(){
 const rate = alchemyRate(state);
@@ -446,9 +467,9 @@ return `<div class="lottery-box">
 },
 heart(){
 if(!state.heartVoices.length) return `<p class="hint">还未曾听见谁的心声。剧情推进时，在场之人没有说出口的话，会悄悄记在这里——只有你能看。</p>`;
-return state.heartVoices.slice().reverse().map(h => `
-<div class="heart-item"><span class="hi-npc">${esc(h.npc)}</span>
-<div class="hi-txt">${esc(h.text)}</div><div class="hi-when">${esc(h.when)} · 第 ${h.turn} 回合</div></div>`).join("");
+return state.heartVoices.slice().reverse().map(h => { const hn = findNPC(state, h.npc); return `
+<div class="heart-item"><span class="hi-npc">${hn && hn.portrait? `<img class="hi-ava" src="${hn.portrait}" alt="">`: ""}${esc(h.npc)}</span>
+<div class="hi-txt">${esc(h.text)}</div><div class="hi-when">${esc(h.when)} · 第 ${h.turn} 回合</div></div>`; }).join("");
 },
 realm(){
 if(state.secretRun){
@@ -586,7 +607,7 @@ const it = state.inventory.find(i => i.iid === iid);
 if(!it) return;
 const npcs = Object.values(state.npcs);
 openModal(`
-<div class="item-ico-big">${ITEM_ICON[it.cat] || "📦"}</div>
+<div class="item-ico-big">${itemIconPath(it.name, it.cat)? `<img class="item-ico-img" src="${itemIconPath(it.name, it.cat)}" alt="">`: (ITEM_ICON[it.cat] || "📦")}</div>
 <h3 style="text-align:center">${esc(it.name)}</h3>
 <div style="text-align:center;margin-bottom:8px">
 <span class="tag gold">${it.cat}</span>${it.tags.map(t => `<span class="tag">${t}</span>`).join("")}<span class="tag">${it.grade}</span><span class="tag">来源 · ${esc(it.origin)}</span>
