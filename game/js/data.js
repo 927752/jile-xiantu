@@ -93,7 +93,14 @@ const ITEM_CATALOG = {
 "月光花":{cat:"花草",tags:["清雅","神秘"],grade:"良品",desc:"只在月圆之夜开放的花，花瓣自带微光。"},
 "玄铁":{cat:"材料",tags:["实用"],grade:"粗品",desc:"炼器常用的玄铁，沉手，成色不错。"},
 "符纸":{cat:"材料",tags:["实用"],grade:"粗品",desc:"黄麻符纸一沓，画符练手正好。"},
-"空白玉简":{cat:"材料",tags:["实用","精巧"],grade:"良品",desc:"尚未刻录的玉简，可存功法与讯息。"}
+"空白玉简":{cat:"材料",tags:["实用","精巧"],grade:"良品",desc:"尚未刻录的玉简，可存功法与讯息。"},
+"抽奖券":{cat:"杂物",tags:["实用"],grade:"良品",desc:"系统000 的抽奖券，凭券可在仙府抽奖一次。"},
+"秘境改造券":{cat:"杂物",tags:["神秘","实用"],grade:"珍品",desc:"进入秘境前使用，可指定秘境的改造规则，奖励提升。"},
+"跳过任务券":{cat:"杂物",tags:["实用"],grade:"良品",desc:"跳过一条日常/周常任务，不计失败。"},
+"拒绝免罚券":{cat:"杂物",tags:["实用"],grade:"良品",desc:"拒绝一次任务推送，免除一切惩罚。"},
+"双倍欢愉券":{cat:"杂物",tags:["实用"],grade:"珍品",desc:"使用后一日内，欢愉值收益翻倍。"},
+"道具试用券":{cat:"杂物",tags:["实用"],grade:"良品",desc:"使用后随机领一件商城器具到背包，归你所有。"},
+"共感符":{cat:"材料",tags:["神秘"],grade:"珍品",desc:"贴身收好的一道符箓，效果记在系统账上。"}
 };
 
 /* ── 分类第三层：关键词词典（AI 未申报/申报不合规时，代码按名认类） ──
@@ -163,7 +170,7 @@ constant:false, disable:false, position:1, depth:4, insertion_order:30, probabil
 
 /* ── 结算协议（锁定条目：不可编辑、不可停用、不可移位；清单第八节） ── */
 const SETTLEMENT_PROTOCOL =
-LB+"输出协议 · 结算"+RB+"\n正文之后，必须另起一段输出结算块，格式严格如下（没有发生的项不要写）：\n"+LB+"结算"+RB+"\n修为+30\n欢愉值+15\n灵石+50\n好感：NPC姓名+6\n好感：NPC姓名-10（重大）\n物品+物品名（大类·标签1·标签2，品阶）\n物品-物品名\n新NPC：姓名|身份|所属\n地点：地点名\n时间+1天\n状态+状态名（持续天数）\n"+LB+"/结算"+RB+"\n再另起一段给出 2~4 个行动选项：\n"+LB+"选项"+RB+"\n选项一文本\n选项二文本\n"+LB+"/选项"+RB+"\n规则：好感日常变动幅度不超过±5；只有重大事件才可超过，且必须在该行末尾标注（重大），上限±20。修为单回合不超过200。不要在正文中提及结算块的存在。";
+LB+"输出协议 · 结算"+RB+"\n正文之后，先另起一段输出心声块（在场 NPC 此刻没有说出口的心里话，每人至多一句，没有合适的就不写）：\n"+LB+"心声"+RB+"\nNPC姓名：心声内容\n"+LB+"/心声"+RB+"\n再另起一段输出结算块，格式严格如下（没有发生的项不要写）：\n"+LB+"结算"+RB+"\n修为+30\n欢愉值+15\n灵石+50\n好感：NPC姓名+6\n好感：NPC姓名-10（重大）\n物品+物品名（大类·标签1·标签2，品阶）\n物品-物品名\n新NPC：姓名|身份|所属\n地点：地点名\n时间+1天\n状态+状态名（持续天数）\n任务完成：任务编号\n"+LB+"/结算"+RB+"\n再另起一段给出 2~4 个行动选项：\n"+LB+"选项"+RB+"\n选项一文本\n选项二文本\n"+LB+"/选项"+RB+"\n规则：好感日常变动幅度不超过±5；只有重大事件才可超过，且必须在该行末尾标注（重大），上限±20。修为单回合不超过200。主控名下有进行中的任务（见状态快照）时，若本回合剧情确实完成了某条任务，在结算块写「任务完成：任务编号」。心声与结算块都不要在正文中提及。";
 
 /* ── 默认预设（酒馆式条目列表；marker 条目在组装时展开为对应槽位） ── */
 function defaultPreset(){
@@ -181,3 +188,133 @@ content:"请续写这一回合：承接上文，写 NPC 的言行与世界的反
 {id:"p-settle", name:"结算协议（锁定）", role:"system", enabled:true, locked:true, type:"text", content:SETTLEMENT_PROTOCOL}
 ];
 }
+
+/* ════════════════ 二期数据池（原设定各表，代码托管） ════════════════ */
+
+/* ── 任务系统（原设定〖任务系统〗）：核心类型池（欢愉值区间）× 修饰池（倍率） ── */
+const QUEST_TYPES = [
+{name:"自慰·基础", joy:[20,35]},{name:"自慰·道具", joy:[25,40]},{name:"自慰·羞耻场景", joy:[35,55]},
+{name:"自慰·在NPC面前", joy:[40,65]},{name:"自慰·被指挥", joy:[35,50]},{name:"露出·薄纱出门", joy:[30,50]},
+{name:"露出·户外自慰", joy:[40,65]},{name:"露出·被看到", joy:[45,75]},{name:"露出·体内塞道具出门", joy:[40,70]},
+{name:"露出·在NPC注视下", joy:[45,70]},{name:"被动触碰·被无意碰到", joy:[20,40]},{name:"被动触碰·被纠正姿势", joy:[25,45]},
+{name:"被动触碰·被检查身体", joy:[30,50]},{name:"被摸至高潮·手", joy:[40,70]},{name:"被摸至高潮·口", joy:[45,75]},
+{name:"被摸至高潮·尾巴/触手", joy:[50,85]},{name:"被摸至高潮·法器", joy:[50,90]},{name:"为他人用口", joy:[35,60]},
+{name:"为他人用手", joy:[25,45]},{name:"为他人用腿/足/胸", joy:[30,50]},{name:"被插入·基础", joy:[50,95]},
+{name:"被插入·条件限制", joy:[55,110]},{name:"被插入·连续", joy:[70,130]},{name:"被插入·姿势挑战", joy:[55,100]},
+{name:"被插入·露天", joy:[60,110]},{name:"被插入·水中", joy:[55,105]},{name:"多人·同时", joy:[80,160]},
+{name:"多人·轮换", joy:[75,150]},{name:"多人·围观", joy:[70,140]},{name:"道具·体内出门", joy:[40,75]},
+{name:"道具·双穴同时", joy:[50,85]},{name:"道具·搭配束缚", joy:[55,90]},{name:"道具·公开掉落", joy:[60,105]},
+{name:"媚药·被动承受", joy:[40,75]},{name:"媚药·找人解决", joy:[45,80]},{name:"媚药·公共场合", joy:[55,95]},
+{name:"双修·被引导", joy:[45,80]},{name:"双修·主动引导", joy:[45,75]},{name:"双修·公共场合伪装", joy:[60,100]},
+{name:"幻境·自定义", joy:[50,100]},{name:"幻境·随机", joy:[55,110]},{name:"幻境·有观众", joy:[65,120]},
+{name:"妖/魔/鬼修·交合", joy:[40,85]},{name:"灵兽·发情期", joy:[35,70]},{name:"禁止高潮·被持续玩弄", joy:[50,85]},
+{name:"高潮次数达标", joy:[50,100]},{name:"被唤醒·睡着时", joy:[60,110]},{name:"假装昏迷/酒醉", joy:[55,105]},
+{name:"交换/赌约·身体为筹码", joy:[45,130]},{name:"以身为礼", joy:[40,75]},{name:"角色扮演·被胁迫", joy:[55,105]},
+{name:"角色扮演·被师尊惩罚", joy:[55,100]},{name:"邪物附体", joy:[60,120]},{name:"供体/采集", joy:[50,100]}
+];
+const QUEST_MODIFIERS = [
+{name:"不可出声", mult:1.2},{name:"不可高潮", mult:1.3},{name:"必须对视", mult:1.1},{name:"边做边说话", mult:1.2},
+{name:"计时挑战", mult:1.3},{name:"道具叠加", mult:1.3},{name:"真气同步", mult:1.2},{name:"姿势限制", mult:1.2},
+{name:"束缚执行", mult:1.3},{name:"灵力封印", mult:1.4},{name:"反向要求", mult:1.2},{name:"事后不清理", mult:1.1},
+{name:"不用手", mult:1.2},{name:"限制被动", mult:1.2},{name:"室外限定", mult:1.3},{name:"隔墙有耳", mult:1.3},
+{name:"高潮后不许休息", mult:1.3}
+];
+/* 主线触发点（原设定主线表；cond 由代码检查，达成即由系统000 发放奖励并记档） */
+const MAIN_TRIGGERS = [
+{id:"mt-master", title:"师门初聚", desc:"完成拜师 / 在坊市立足后，与最亲近的人完成一次系统指定的深度互动。", joy:100, cond:"stage-daily"},
+{id:"mt-break", title:"破境之喜", desc:"首次突破大境界后，系统000 发布庆祝任务。", joy:150, cond:"breakthrough"},
+{id:"mt-realm", title:"秘境初探", desc:"首次完整探索一处秘境并活着出来。", joy:250, cond:"realm-done"},
+{id:"mt-rep50", title:"声名鹊起", desc:"声望达到 50，解锁社交挑战。", joy:200, cond:"rep50"},
+{id:"mt-rep80", title:"名动九州", desc:"声望达到 80，解锁高阶社交挑战。", joy:300, cond:"rep80"},
+{id:"mt-aff100", title:"情深不渝", desc:"任意一位同道的好感达到 100。", joy:300, cond:"aff100"}
+];
+
+/* ── 商城（原设定〖商城系统〗商品清单：6 大类、价格灵石） ──
+kind：item=进背包 / gongfa=购买即领悟（限购 1）/ service=购买即生效（属性或限时状态，写在 effect 里）
+gameCat：入池大类（供好感模块与分类用）。 */
+const SHOP_CATS = ["催眠/精神","药物/情毒","身体改造","道具/法器","功法/双修","环境/身份"];
+const SHOP_ITEMS = [
+{name:"催眠符", cat:"催眠/精神", price:200, kind:"item", gameCat:"材料", tags:["神秘"], grade:"珍品", desc:"一道符箓，效果记在系统账上，剧情中由系统000 判定生效。"},
+{name:"暗示术", cat:"催眠/精神", price:300, kind:"item", gameCat:"书籍", tags:["神秘"], grade:"珍品", desc:"植入一条持续一日的暗示，具体内容在剧情中提出。"},
+{name:"认知篡改", cat:"催眠/精神", price:500, kind:"item", gameCat:"书籍", tags:["神秘","贵重"], grade:"绝品", desc:"改写目标对你的一段记忆，一次性消耗。"},
+{name:"强制好感提升", cat:"催眠/精神", price:400, kind:"item", gameCat:"材料", tags:["神秘"], grade:"绝品", desc:"对指定之人使用，好感 +20（每人限用一次，由系统000 记账）。"},
+{name:"情毒丹", cat:"药物/情毒", price:150, kind:"item", gameCat:"丹药", tags:["辛烈"], grade:"良品", desc:"服下后一段时间内状态记入面板，到期自动消散。"},
+{name:"媚药·口服", cat:"药物/情毒", price:100, kind:"item", gameCat:"丹药", tags:["辛烈"], grade:"良品", desc:"基础款，服后状态持续约一日（游戏内时间）。"},
+{name:"媚药·气体", cat:"药物/情毒", price:180, kind:"item", gameCat:"丹药", tags:["辛烈"], grade:"良品", desc:"点燃后小范围内生效，剧情道具。"},
+{name:"媚药·接触型", cat:"药物/情毒", price:120, kind:"item", gameCat:"丹药", tags:["辛烈"], grade:"良品", desc:"涂抹生效，剧情道具。"},
+{name:"发情香", cat:"药物/情毒", price:200, kind:"item", gameCat:"材料", tags:["醇香","辛烈"], grade:"珍品", desc:"点燃后持续一阵，剧情道具。"},
+{name:"迷魂散", cat:"药物/情毒", price:250, kind:"item", gameCat:"丹药", tags:["神秘"], grade:"珍品", desc:"使人昏睡，醒后不记事，剧情道具。"},
+{name:"催淫丹", cat:"药物/情毒", price:300, kind:"item", gameCat:"丹药", tags:["辛烈","贵重"], grade:"珍品", desc:"强效，剧情道具。"},
+{name:"敏感药剂", cat:"药物/情毒", price:180, kind:"item", gameCat:"丹药", tags:["实用"], grade:"良品", desc:"临时提升敏感，状态持续约一日。"},
+{name:"安眠香", cat:"药物/情毒", price:150, kind:"item", gameCat:"材料", tags:["醇香"], grade:"良品", desc:"助眠香，点燃后周围人沉睡，剧情道具。"},
+{name:"敏感度调整", cat:"身体改造", price:300, kind:"service", gameCat:"丹药", tags:["实用"], grade:"珍品", desc:"购买即生效：十维「敏感」永久 +10。", effect:{attr:"敏感", amt:10}},
+{name:"体质临时强化", cat:"身体改造", price:200, kind:"service", gameCat:"丹药", tags:["实用"], grade:"良品", desc:"购买即生效：「承欢」临时 +20，持续 1 日。", effect:{status:"体质强化（承欢+20）", days:1}},
+{name:"淫纹刻印", cat:"身体改造", price:500, kind:"service", gameCat:"饰品", tags:["神秘","雅致"], grade:"绝品", desc:"购买即生效：刻印入体，状态持续 2 日，可自行消除（在角色面板移除状态）。", effect:{status:"淫纹刻印", days:2}},
+{name:"炉鼎体质赋予", cat:"身体改造", price:800, kind:"service", gameCat:"丹药", tags:["贵重"], grade:"绝品", desc:"购买即生效：临时体质，持续 2 日。", effect:{status:"炉鼎体质", days:2}},
+{name:"兽化特征觉醒", cat:"身体改造", price:400, kind:"service", gameCat:"丹药", tags:["神秘"], grade:"珍品", desc:"购买即生效：临时觉醒妖族特征，持续 1 日。", effect:{status:"兽化特征", days:1}},
+{name:"媚体激发", cat:"身体改造", price:600, kind:"service", gameCat:"丹药", tags:["贵重"], grade:"绝品", desc:"购买即生效：媚体效果持续 2 日。", effect:{status:"媚体激发", days:2}},
+{name:"跳蛋", cat:"道具/法器", price:150, kind:"item", gameCat:"法器", tags:["精巧"], grade:"良品", desc:"器具类，可重复使用。"},
+{name:"仿真阳具", cat:"道具/法器", price:200, kind:"item", gameCat:"法器", tags:["精巧"], grade:"良品", desc:"器具类，可重复使用。"},
+{name:"串珠", cat:"道具/法器", price:180, kind:"item", gameCat:"法器", tags:["精巧"], grade:"良品", desc:"器具类，可重复使用。"},
+{name:"按摩棒", cat:"道具/法器", price:220, kind:"item", gameCat:"法器", tags:["精巧"], grade:"良品", desc:"器具类，可重复使用。"},
+{name:"吮吸器", cat:"道具/法器", price:250, kind:"item", gameCat:"法器", tags:["精巧"], grade:"珍品", desc:"器具类，可重复使用。"},
+{name:"乳夹", cat:"道具/法器", price:150, kind:"item", gameCat:"法器", tags:["精巧"], grade:"良品", desc:"器具类，可重复使用。"},
+{name:"龟头环", cat:"道具/法器", price:150, kind:"item", gameCat:"法器", tags:["精巧"], grade:"良品", desc:"器具类，可重复使用。"},
+{name:"口塞·球形", cat:"道具/法器", price:120, kind:"item", gameCat:"法器", tags:["精巧"], grade:"良品", desc:"器具类，可重复使用。"},
+{name:"口塞·环形", cat:"道具/法器", price:130, kind:"item", gameCat:"法器", tags:["精巧"], grade:"良品", desc:"器具类，可重复使用。"},
+{name:"束缚绳", cat:"道具/法器", price:200, kind:"item", gameCat:"法器", tags:["实用"], grade:"良品", desc:"注入灵力的绳索，器具类，可重复使用。"},
+{name:"眼罩", cat:"道具/法器", price:100, kind:"item", gameCat:"法器", tags:["实用"], grade:"粗品", desc:"完全遮光，器具类。"},
+{name:"肛塞·基础", cat:"道具/法器", price:150, kind:"item", gameCat:"法器", tags:["精巧"], grade:"良品", desc:"器具类，可重复使用。"},
+{name:"肛塞·尾巴", cat:"道具/法器", price:250, kind:"item", gameCat:"法器", tags:["精巧","雅致"], grade:"珍品", desc:"带尾巴的款式，器具类。"},
+{name:"共感娃娃", cat:"道具/法器", price:500, kind:"item", gameCat:"法器", tags:["神秘","贵重"], grade:"绝品", desc:"共感法器，具体玩法在剧情中展开。"},
+{name:"基础双修功法", cat:"功法/双修", price:200, kind:"gongfa", gameCat:"书籍", tags:["实用","古朴"], grade:"良品", desc:"购买即领悟，永久掌握。"},
+{name:"进阶双修功法", cat:"功法/双修", price:500, kind:"gongfa", gameCat:"书籍", tags:["贵重"], grade:"珍品", desc:"购买即领悟，永久掌握。"},
+{name:"采补术", cat:"功法/双修", price:400, kind:"gongfa", gameCat:"书籍", tags:["神秘"], grade:"珍品", desc:"购买即领悟，永久掌握。"},
+{name:"元阳/元阴采集术", cat:"功法/双修", price:350, kind:"gongfa", gameCat:"书籍", tags:["神秘"], grade:"珍品", desc:"购买即领悟，永久掌握。"},
+{name:"合欢宗秘传", cat:"功法/双修", price:800, kind:"gongfa", gameCat:"书籍", tags:["贵重","神秘"], grade:"绝品", desc:"合欢宗不传之秘，购买即领悟。"},
+{name:"定身术", cat:"功法/双修", price:300, kind:"gongfa", gameCat:"书籍", tags:["实用"], grade:"珍品", desc:"购买即领悟，永久掌握。"},
+{name:"秘境改造券", cat:"环境/身份", price:300, kind:"item", gameCat:"杂物", tags:["神秘","实用"], grade:"珍品", desc:"进入秘境时使用，奖励提升。"},
+{name:"结界·外人勿扰", cat:"环境/身份", price:250, kind:"item", gameCat:"法器", tags:["实用"], grade:"珍品", desc:"布下结界，剧情道具。"},
+{name:"阵法·春色满园", cat:"环境/身份", price:400, kind:"item", gameCat:"法器", tags:["雅致","神秘"], grade:"珍品", desc:"阵法类，剧情道具。"},
+{name:"隐身符", cat:"环境/身份", price:200, kind:"item", gameCat:"材料", tags:["神秘"], grade:"良品", desc:"一次性符箓。"},
+{name:"伪造身份令牌", cat:"环境/身份", price:300, kind:"item", gameCat:"杂物", tags:["实用"], grade:"珍品", desc:"以假乱真的令牌，剧情道具。"},
+{name:"易容术强化", cat:"环境/身份", price:250, kind:"item", gameCat:"书籍", tags:["实用"], grade:"良品", desc:"易容辅助，剧情道具。"},
+{name:"换身符", cat:"环境/身份", price:500, kind:"item", gameCat:"材料", tags:["神秘","贵重"], grade:"绝品", desc:"一次性符箓，效果在剧情中展开。"},
+{name:"真言香", cat:"环境/身份", price:300, kind:"item", gameCat:"材料", tags:["醇香","神秘"], grade:"珍品", desc:"点燃后使人吐露真言，剧情道具。"},
+{name:"春梦符", cat:"环境/身份", price:200, kind:"item", gameCat:"材料", tags:["神秘"], grade:"良品", desc:"一次性符箓。"},
+{name:"情趣法衣", cat:"环境/身份", price:350, kind:"item", gameCat:"饰品", tags:["雅致","精巧"], grade:"珍品", desc:"法衣类，可穿戴。"},
+{name:"逆灵丹", cat:"环境/身份", price:400, kind:"item", gameCat:"丹药", tags:["贵重","神秘"], grade:"珍品", desc:"效果在剧情中展开。"},
+{name:"随机福袋", cat:"环境/身份", price:150, kind:"item", gameCat:"杂物", tags:["神秘"], grade:"良品", desc:"买下即开：随机得一件商城物品或一笔欢愉值。"}
+];
+
+/* ── 秘境（原设定〖秘境改造系统〗类型池 15 种；rule 为机制摘要，回合数代码定） ── */
+const SECRET_REALMS = [
+{name:"合欢洞", joy:[60,100], turns:4, rule:"与同行者协力完成秘境试炼，双双通过方可出境；超时有额外状态。"},
+{name:"媚雾林", joy:[50,80], turns:4, rule:"雾气弥漫，每回合推进都可能沾染状态，需稳步穿越全程。"},
+{name:"淫纹殿", joy:[40,90], turns:3, rule:"地面古纹随机触发效果，找到三处关键纹路即可寻得出口。"},
+{name:"镜花洞", joy:[50,70], turns:3, rule:"灵镜映照心念，破镜而出即通关。"},
+{name:"情毒沼", joy:[60,100], turns:4, rule:"瘴气带毒，久留会叠加中毒状态，需尽快穿越。"},
+{name:"欲念迷宫", joy:[50,80], turns:4, rule:"每次进入随机抽一条迷宫规则，达成即可出迷宫。"},
+{name:"催情灵泉", joy:[40,60], turns:3, rule:"灵泉灵气浓郁，泡得越久状态越重，平息灵泉即通关。"},
+{name:"心魔劫·欲劫", joy:[80,150], turns:4, rule:"心魔幻境层层递进，撑过全部幻境即渡劫成功。"},
+{name:"双修塔", joy:[100,200], turns:5, rule:"逐层登塔，每层一位守塔者（或幻象），层层通关。"},
+{name:"合欢遗府", joy:[60,80], turns:4, rule:"上古遗府试炼，完成府中展示试炼即得传承认可。"},
+{name:"妖祭坛", joy:[80,120], turns:4, rule:"正值妖族祭典，完成祭典仪轨即通关。"},
+{name:"灵兽巢", joy:[50,90], turns:3, rule:"灵兽躁动，安抚或脱身，达成其一即通关。"},
+{name:"丹房·错炼", joy:[55,95], turns:3, rule:"丹气弥漫的遗迹，熄灭炉火即开启出口。"},
+{name:"书阁·禁卷", joy:[70,130], turns:3, rule:"读完禁卷即认主通关，中途状态会持续叠加。"},
+{name:"剑冢·万剑", joy:[80,150], turns:4, rule:"万剑洗礼，撑过全部剑气即得剑冢认可。"}
+];
+
+/* ── 炼丹（简版配方表：材料 → 成丹；成功率由代码按灵力属性算） ── */
+const ALCHEMY_RECIPES = [
+{out:"回春丹", needs:{"凝露草":2}},
+{out:"聚灵丹", needs:{"凝露草":1,"朱果":1}},
+{out:"解毒丹", needs:{"凝露草":1,"月光花":1}},
+{out:"凝神丹", needs:{"月光花":1,"雪莲":1}},
+{out:"筑基丹", needs:{"雪莲":1,"朱果":1}}
+];
+
+/* ── 抽奖（原设定〖奖励系统〗：概率 R55/SR28/SSR12/UR5，奖池代码掷骰） ── */
+const LOTTERY_RATES = [["R",55],["SR",28],["SSR",12],["UR",5]];
+const LOTTERY_COST_STONE = 100;   // 无抽奖券时，一次 100 灵石

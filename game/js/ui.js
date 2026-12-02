@@ -24,6 +24,7 @@ function floatText(txt, cls){
   setTimeout(() => el.remove(), 2300);
 }
 function showFloats(list){
+  if(window.FX) FX.burstAt(0.5, 0.42);
   list.forEach((s, i) => setTimeout(() => floatText(s, /好感|修为|获得|提升/.test(s) ? "" : (/灵石|欢愉/.test(s) ? "gold" : "")), i * 260));
 }
 
@@ -32,11 +33,13 @@ function showView(id){
   ["#view-home","#view-create","#view-story"].forEach(v => $(v).classList.add("hidden"));
   $(id).classList.remove("hidden");
   window.scrollTo(0,0);
+  if(window.FX) FX.setScene(id === "#view-home" ? "home" : id === "#view-story" ? "story" : "other");
 }
 
 /* ─────────── 主界面 ─────────── */
 function renderHome(){
   if(!state){ $("#tb-name").textContent = "未建角"; return; }
+  ensureState(state); ensureQuests(state);
   const c = state.card;
   $("#tb-name").textContent = c.name;
   $("#tb-realm").textContent = `${REALMS[state.realmIdx]}${REALM_STAGES[state.stageIdx]} · ${c.route === "rogue" ? "散修" : c.sect}`;
@@ -55,6 +58,63 @@ function renderHome(){
   $("#sys-bubble-txt").textContent = bubble;
   $("#demo-tag").style.display = isDemo(settings) ? "" : "none";
   $("#demo-tag").textContent = isDemo(settings) ? "演示模式（未接 API）" : "";
+}
+
+/* ─────────── 系统000 小光球：可拖拽 + 点击回弹 ─────────── */
+const SYS000_LINES = [
+  "戳我干嘛？账算得清清的，一文没贪你的。",
+  "本系统心情不错——仅限今天，过期不候。",
+  "你的命格我看过了：折腾，但命硬。",
+  "有事进剧情，没事多修炼。实在闲得慌……陪你唠五文钱的？",
+  "别光戳，去把今天的委托办了，奖励跑不了。",
+  "我在呢。一直都在，这话只说一遍。"
+];
+function initOrb(){
+  const wrap = $("#sys-orb-wrap"), orb = $("#sys-orb");
+  if(!wrap || !orb) return;
+  const app = $("#app");
+  const POS_KEY = "jlt_orb_pos_v1";
+  /* 恢复上次拖到的位置 */
+  try{
+    const saved = JSON.parse(localStorage.getItem(POS_KEY) || "null");
+    if(saved && typeof saved.x === "number"){
+      wrap.style.left = saved.x + "px"; wrap.style.top = saved.y + "px"; wrap.style.bottom = "auto";
+    }
+  }catch(e){}
+  let drag = null, moved = false;
+  wrap.addEventListener("pointerdown", e => {
+    const wr = wrap.getBoundingClientRect(), ar = app.getBoundingClientRect();
+    drag = { dx: e.clientX - wr.left, dy: e.clientY - wr.top, ar };
+    moved = false;
+    wrap.classList.add("dragging");
+    wrap.setPointerCapture(e.pointerId);
+  });
+  wrap.addEventListener("pointermove", e => {
+    if(!drag) return;
+    const ar = drag.ar;
+    let x = e.clientX - ar.left - drag.dx, y = e.clientY - ar.top - drag.dy;
+    x = Math.max(2, Math.min(x, ar.width - 70));
+    y = Math.max(2, Math.min(y, ar.height - 70));
+    if(Math.abs(x - (parseFloat(wrap.style.left) || 12)) > 2 || moved){
+      moved = true;
+      wrap.style.left = x + "px"; wrap.style.top = y + "px"; wrap.style.bottom = "auto";
+    }
+  });
+  const endDrag = () => {
+    if(!drag) return;
+    const wasDrag = moved;
+    drag = null; wrap.classList.remove("dragging");
+    if(wasDrag){
+      try{ localStorage.setItem(POS_KEY, JSON.stringify({ x: parseFloat(wrap.style.left) || 0, y: parseFloat(wrap.style.top) || 0 })); }catch(e){}
+      return;
+    }
+    /* 点击：回弹 + 换一句气泡 */
+    orb.classList.remove("pop"); void orb.offsetWidth; orb.classList.add("pop");
+    if(window.FX) FX.burstAt(0.22, 0.72);
+    $("#sys-bubble-txt").textContent = SYS000_LINES[Math.floor(Math.random() * SYS000_LINES.length)];
+  };
+  wrap.addEventListener("pointerup", endDrag);
+  wrap.addEventListener("pointercancel", () => { drag = null; wrap.classList.remove("dragging"); });
 }
 
 /* ─────────── 建角 ─────────── */
@@ -166,7 +226,7 @@ if(!state){ showView("#view-create"); return;}
 showView("#view-story");
 renderStory();
 if(state.story.length === 0 &&!sending){
-doTurn("（开局）我睁开眼，环顾四周。", true);
+doTurn("开局：我睁开眼，环顾四周。", true);
 }
 }
 function renderStory(){
@@ -190,11 +250,12 @@ async function doTurn(input, isOpening){
 if(sending ||!state) return;
 const text = (input || "").trim();
 if(!text) return;
-/* 导演指令先经代码解析（括号大法） */
+/* 特定格式的输入先经代码拦截处理 */
 const dir = parseDirectorCommand(state, text);
 if(dir && dir.type === "advance-time"){
 const notes = advanceTime(state, dir.days);
-state.story.push({ role:"note", text:`${LB}导演台${RB}时间推进 ${dir.days} 天。${notes.join("")}`});
+ensureQuests(state);
+state.story.push({ role:"note", text:`时光流转，${dir.days} 天过去了。${notes.join("")}`});
 state.choices = [];
 saveToSlot("auto", state, "自动存档");
 renderStory(); renderHome(); return;
@@ -216,6 +277,12 @@ state.story.push({ role:"story", text: parsed.text});
 state.choices = parsed.choices;
 state.turn++;
 if(parsed.errors.length) state.story.push({ role:"note", text:"（本回合结算未完整落账：" + parsed.errors[0] + "。正文已保留，可在系统面板查看结算日志。）"});
+/* 秘境倒数：回合结束由代码 tick，出境结算在这里落账 */
+const srNotes = tickSecretRealm(state);
+if(srNotes && srNotes.length){
+state.story.push({ role:"note", text: srNotes.join(" ")});
+parsed.applied.push(...srNotes);
+}
 refreshCoreMemory(state);
 saveToSlot("auto", state, "自动存档");
 renderStory(); renderHome();
@@ -241,7 +308,8 @@ toast("已回溯到上一回合之前");
 }
 
 /* ─────────── 抽屉面板 ─────────── */
-const PANEL_TITLES = { char:"角色", bag:"背包", quest:"任务", map:"九州舆图", cave:"仙府", system:"系统"};
+const PANEL_TITLES = { char:"角色", bag:"背包", quest:"任务", map:"九州舆图", cave:"仙府", system:"系统",
+  shop:"商城", alchemy:"炼丹", lottery:"抽奖", heart:"心声", realm:"秘境"};
 function openPanel(kind){
 if(!state && kind!== "system"){ toast("先创建角色吧"); showView("#view-create"); return;}
 $("#drawer-title").textContent = PANEL_TITLES[kind] || "面板";
@@ -297,9 +365,26 @@ return `<div class="bag-grid">${state.inventory.map(i => `
 <p class="hint" style="margin-top:10px">点开物品可查看档案卡（来历 / 流转记录），并可赠送给已结识的人——赠送的好感由代码按「物品分类 × 对方喜好」结算。</p>`;
 },
 quest(){
-return `<div class="sec-title">主线（流程骨架）</div>` +
-MAIN_QUEST_STEPS.map((s, i) => `<div class="kv"><span>${i < state.questStep? "✔": i === state.questStep? "▶": "·"} ${s.title}</span></div><p class="hint" style="margin:2px 0 8px">${s.desc}</p>`).join("") +
-`<div class="sec-title">说明</div><p class="hint">一期只有主线骨架锚点（内置流程、不内置剧情）。完整的任务系统（核心类型池 × 修饰池 × 场景池、日常/周常）在二期落地。</p>`;
+ensureQuests(state);
+const hasSkip = state.inventory.some(i => i.name === "跳过任务券");
+const qCard = q => `
+<div class="quest-card">
+<div class="si-top"><span class="si-name">${q.kind === "weekly" ? "【周常】" : "【日常】"}${esc(q.title)}</span><span class="q-reward">欢愉 +${q.reward}</span></div>
+<p class="si-desc">${esc(q.desc)}</p>
+<div style="display:flex;gap:7px">
+<button class="mini-btn" data-act="q-go" data-qid="${q.qid}">去完成</button>
+${hasSkip ? `<button class="mini-btn" data-act="q-skip" data-qid="${q.qid}">用券跳过</button>` : ""}
+</div></div>`;
+const mainHtml = MAIN_TRIGGERS.map(t => {
+const done = state.quests.mainClaimed.includes(t.id);
+return `<div class="kv"><span>${done ? "✔" : "·"} ${t.title}</span><b>${done ? "已达成 · 欢愉 +" + t.joy : "欢愉 +" + t.joy}</b></div><p class="hint" style="margin:2px 0 8px">${t.desc}</p>`;
+}).join("");
+return `<div class="sec-title">系统委托（每日刷新 · 每 7 日一条周常）</div>` +
+(state.quests.active.length ? state.quests.active.map(qCard).join("") : `<p class="hint">今日委托已全部办完，明日再来。</p>`) +
+`<p class="hint">玩法：点「去完成」进入剧情，在故事里把这件事办成，回来时系统000 会自动核验落账。已完成委托累计 ${state.quests.done} 条（每满 3 条得抽奖券 1 张）。</p>` +
+`<div class="sec-title">主线（触发达成即发放）</div>` + mainHtml +
+`<div class="sec-title">入门进程</div>` +
+MAIN_QUEST_STEPS.map((s, i) => `<div class="kv"><span>${i < state.questStep ? "✔" : i === state.questStep ? "▶" : "·"} ${s.title}</span></div>`).join("");
 },
 map(){
 return `<div class="map-grid">${LOCATIONS.map(l => `
@@ -311,16 +396,84 @@ ${l.img === "gate"? `<img src="../assets/media-generation-art-opening-gate-0-65c
 <p class="hint" style="margin-top:10px">地图是舞台不是剧本：抵达之后发生什么，由 AI 结合世界书与你的行动现场生成。</p>`;
 },
 cave(){
-const made = state.inventory.filter(i => i.origin === "导演造物");
+const made = state.inventory.filter(i => i.origin === "造化");
+const cells = [["🛒","商城","shop",""],["⚗️","炼丹","alchemy",""],["🎡","抽奖","lottery",""],["🫧","心声","heart",""],["🗺️","秘境","realm",""],
+["🔨","炼器","","三期"],["🏆","成就","","三期"],["💞","契约","","三期"],["📚","图鉴","","见下方"]];
 return `<div class="cave-grid">
-${[["🛒","商城","二期"],["⚗️","炼丹","二期"],["🔨","炼器","二期"],["🎡","抽奖","二期"],["🏆","成就","三期"],["💞","契约","三期"],["🫧","心声","二期"],["🗺️","秘境","二期"],["📚","图鉴","见下方"]].map(([i,n,p]) =>
-`<div class="cave-cell ${p!== "见下方"? "off": ""}"><span class="ci">${i}</span>${n}<span class="cphase">${p}</span></div>`).join("")}
+${cells.map(([i,n,k,p]) => k
+? `<button class="cave-cell" data-act="cave" data-k="${k}"><span class="ci">${i}</span>${n}${state.secretRun && k === "realm" ? '<span class="cphase">进行中</span>' : ""}</button>`
+: `<div class="cave-cell off"><span class="ci">${i}</span>${n}<span class="cphase">${p}</span></div>`).join("")}
 </div>
-<div class="sec-title">图鉴 · 造化（导演造物）</div>
-${made.length? made.map(i => `<div class="kv"><span>${esc(i.name)}</span><b>${i.cat} · ${i.grade}</b></div>`).join(""): `<p class="hint">暂无造物。用括号指令（如「（获得物品：玄天印）」）亲手造出的物品会收录在这里。</p>`}`;
+<div class="sec-title">图鉴 · 造化</div>
+${made.length? made.map(i => `<div class="kv"><span>${esc(i.name)}</span><b>${i.cat} · ${i.grade}</b></div>`).join(""): `<p class="hint">暂无收录。亲手登记入池的物品会收录在这里。</p>`}
+${state.learned.length ? `<div class="sec-title">已领悟功法</div>` + state.learned.map(g => `<div class="kv"><span>《${esc(g)}》</span><b>已掌握</b></div>`).join("") : ""}
+${state.titles.length ? `<div class="sec-title">称号</div>` + state.titles.map(t => `<div class="kv"><span>「${esc(t)}」</span></div>`).join("") : ""}`;
+},
+shop(){
+const byCat = {};
+for(const it of SHOP_ITEMS){ (byCat[it.cat] = byCat[it.cat] || []).push(it); }
+return `<p class="hint" style="margin-bottom:10px">系统000 的商城，只认灵石。你现有 <b style="color:var(--gold)">${state.stone}</b> 灵石。功法买下即领悟（限购 1）；改造类买下即生效；其余入背包。</p>` +
+SHOP_CATS.map(cat => `<div class="sec-title">${cat}</div>` + byCat[cat].map(it => {
+const learned = it.kind === "gongfa" && state.learned.includes(it.name);
+const cant = learned || state.stone < it.price;
+return `<div class="shop-item">
+<div class="si-top"><span class="si-name">${esc(it.name)}</span><span class="si-price">${it.price} 灵石</span></div>
+<p class="si-desc">${esc(it.desc)}${state.shopBought[it.name] ? `（已购 ${state.shopBought[it.name]}）` : ""}</p>
+<button class="si-buy" data-act="buy" data-name="${esc(it.name)}" ${cant ? "disabled" : ""}>${learned ? "已领悟" : state.stone < it.price ? "灵石不足" : "购买"}</button>
+</div>`; }).join("")).join("");
+},
+alchemy(){
+const rate = alchemyRate(state);
+const own = n => { const it = state.inventory.find(i => i.name === n); return it ? it.count : 0; };
+return `<p class="hint" style="margin-bottom:10px">丹房简版：备齐材料即可开炉。当前成丹率约 <b>${rate}%</b>（随灵力属性与体质浮动）；另有极品（双倍产出）与功效走偏的可能，失败也有小概率沾染丹气。</p>` +
+ALCHEMY_RECIPES.map((r, i) => {
+const needTxt = Object.entries(r.needs).map(([m, n]) => `${m} ${own(m)}/${n}`).join(" · ");
+const ok = Object.entries(r.needs).every(([m, n]) => own(m) >= n);
+return `<div class="shop-item">
+<div class="si-top"><span class="si-name">${esc(r.out)}</span><span class="q-reward">${ITEM_CATALOG[r.out] ? ITEM_CATALOG[r.out].grade : ""}</span></div>
+<p class="si-desc">材料：${needTxt}</p>
+<button class="si-buy" data-act="craft" data-i="${i}" ${ok ? "" : "disabled"}>${ok ? "开炉炼制" : "材料不足"}</button>
+</div>`; }).join("") +
+`<p class="hint">材料多来自剧情与秘境掉落（如凝露草、朱果、雪莲、月光花）。</p>`;
+},
+lottery(){
+const tickets = state.inventory.filter(i => i.name === "抽奖券").reduce((s, i) => s + i.count, 0);
+return `<div class="lottery-box">
+<p class="hint">概率（系统000 亲口承认的）：R 55% · SR 28% · SSR 12% · UR 5%。<br>费用：抽奖券 ×1${tickets ? `（现有 ${tickets} 张）` : ""}，或 ${LOTTERY_COST_STONE} 灵石（现有 ${state.stone}）。</p>
+<div class="lottery-result" id="lottery-result">奖池里都是原设定表上的东西，放心抽。</div>
+<button class="btn-big" id="btn-draw" data-act="draw">抽 一 次</button>
+</div>`;
+},
+heart(){
+if(!state.heartVoices.length) return `<p class="hint">还未曾听见谁的心声。剧情推进时，在场之人没有说出口的话，会悄悄记在这里——只有你能看。</p>`;
+return state.heartVoices.slice().reverse().map(h => `
+<div class="heart-item"><span class="hi-npc">${esc(h.npc)}</span>
+<div class="hi-txt">${esc(h.text)}</div><div class="hi-when">${esc(h.when)} · 第 ${h.turn} 回合</div></div>`).join("");
+},
+realm(){
+if(state.secretRun){
+const sr = state.secretRun;
+return `<div class="sec-title">正在探索</div>
+<div class="realm-card"><div class="si-top"><span class="si-name">秘境 · ${esc(sr.name)}</span><span class="q-reward">剩 ${sr.turnsLeft} 回合</span></div>
+<p class="si-desc">${sr.modded ? "已按改造规则运行，奖励 ×1.5。" : ""}在剧情页继续行动即可推进探索；走完最后一回合，系统000 会自动结算奖励与掉落。</p></div>`;
+}
+const hasTicket = state.inventory.some(i => i.name === "秘境改造券");
+return `<p class="hint" style="margin-bottom:10px">选一处秘境进入，连续探索数个回合（复用剧情推进），出境时按秘境的欢愉区间结算，另有掉落与限时状态的可能。${hasTicket ? "你持有秘境改造券，可选择「改造进入」：奖励 ×1.5，消耗 1 张。" : ""}</p>` +
+SECRET_REALMS.map((r, i) => `
+<div class="realm-card">
+<div class="si-top"><span class="si-name">${esc(r.name)}</span><span class="q-reward">${r.turns} 回合 · 欢愉 ${r.joy[0]}~${r.joy[1]}</span></div>
+<p class="si-desc">${esc(r.rule)}</p>
+<div style="display:flex;gap:7px">
+<button class="mini-btn" data-act="realm-enter" data-i="${i}">进入</button>
+${hasTicket ? `<button class="mini-btn" data-act="realm-mod" data-i="${i}">改造进入（×1.5）</button>` : ""}
+</div></div>`).join("");
 },
 system(){
 return `
+<div class="sec-title">界面与动效</div>
+<div class="f-row"><label>动效</label>
+<label class="switch"><input type="checkbox" id="sys-fx" ${settings.fx ? "checked" : ""}><i></i></label>
+<span class="hint" style="align-self:center">开 = 环境灵光粒子与系统000 的呼吸浮动；关 = 全部静止（晕动或省电时关掉它）</span></div>
 <div class="sec-title">API 设置（OpenAI 兼容）</div>
 <div id="sys-api"></div>
 <div class="sec-title">预设（酒馆式条目）</div>
@@ -334,7 +487,15 @@ return `
 }
 };
 const PANEL_BIND = {
-system(){ renderApiSection(); renderPresetSection(); renderWBSection(); renderSavesSection();}
+system(){
+renderApiSection(); renderPresetSection(); renderWBSection(); renderSavesSection();
+const fxT = $("#sys-fx");
+if(fxT) fxT.addEventListener("change", () => {
+settings.fx = fxT.checked; saveSettings(settings);
+document.body.classList.toggle("fx-off", !settings.fx);
+if(window.FX) FX.setEnabled(settings.fx);
+});
+}
 };
 
 /* 抽屉内事件委托 */
@@ -358,6 +519,53 @@ if(act === "fix-aff"){
 const n = state.npcs[el.dataset.id]; if(!n) return;
 const v = prompt(`手动修正 ${n.name} 的好感（当前 ${n.affection}，范围 0~100）`, n.affection);
 if(v!== null &&!isNaN(+v)){ n.affection = clamp(Math.floor(+v), 0, 100); saveToSlot("auto", state, "自动存档"); openPanel("char");}
+}
+if(act === "cave") openPanel(el.dataset.k);
+if(act === "buy"){
+const r = buyShopItem(state, el.dataset.name);
+toast(r.msg, 2600);
+if(r.ok){ saveToSlot("auto", state, "自动存档"); openPanel("shop"); renderHome(); if(window.FX) FX.burstAt(0.5, 0.35); }
+}
+if(act === "q-go"){
+const q = state.quests.active.find(x => x.qid === el.dataset.qid);
+if(!q) return;
+closePanel(); enterStory();
+doTurn(`我来完成任务：${q.title}（编号 ${q.qid}）`);
+}
+if(act === "q-skip"){
+const q = state.quests.active.find(x => x.qid === el.dataset.qid);
+if(!q) return;
+if(!state.inventory.some(i => i.name === "跳过任务券")){ toast("没有跳过任务券"); return; }
+removeItem(state, "跳过任务券", 1);
+skipQuest(state, q);
+saveToSlot("auto", state, "自动存档"); openPanel("quest");
+toast(`已用券跳过《${q.title}》`);
+}
+if(act === "realm-enter" || act === "realm-mod"){
+const def = SECRET_REALMS[+el.dataset.i];
+const r = enterSecretRealm(state, def, act === "realm-mod");
+if(!r.ok){ toast(r.msg); return; }
+saveToSlot("auto", state, "自动存档");
+closePanel(); enterStory();
+state.story.push({ role:"note", text:`你踏入了秘境「${def.name}」。${def.rule}`});
+state.choices = [];
+renderStory(); renderHome();
+toast("已进入秘境：" + def.name);
+}
+if(act === "craft"){
+const r = craftAlchemy(state, ALCHEMY_RECIPES[+el.dataset.i]);
+toast(r.msg, 2800);
+if(r.ok){ saveToSlot("auto", state, "自动存档"); openPanel("alchemy"); renderHome(); if(window.FX) FX.burstAt(0.5, 0.35); }
+}
+if(act === "draw"){
+const r = drawLottery(state);
+if(!r.ok){ toast(r.msg); return; }
+saveToSlot("auto", state, "自动存档"); renderHome();
+openPanel("lottery");
+const box = $("#lottery-result");
+if(box) box.innerHTML = `${r.rarity} · ${esc(r.prize)}`;
+if(window.FX) FX.burstAt(0.5, 0.45);
+floatText(r.rarity + "！", "gold");
 }
 });
 
@@ -412,10 +620,30 @@ renderStory(); renderHome();
 floatText(`好感 ${npc.name} ${r.delta >= 0? "+": ""}${r.delta}`, r.delta < 0? "neg": "");
 toast(`已赠予${npc.name}（好感结算由代码完成：${r.why}）`);
 }
-/* 使用（代码侧简易效果，一期）：丹药→修为，食物/酒食→欢愉，书籍→修为 */
+/* 使用（代码侧效果）：丹药→修为，食物/酒食→欢愉，书籍→修为；券类各有去处 */
 function useItem(iid){
 const it = state.inventory.find(i => i.iid === iid);
 if(!it) return;
+/* 券类 */
+if(it.name === "道具试用券"){
+const pool = SHOP_ITEMS.filter(x => x.cat === "道具/法器");
+const g = pool[Math.floor(Math.random() * pool.length)];
+it.history.push(`${fmtTime(state.time)} · 被使用`);
+removeItem(state, it.name, 1);
+addItem(state, { name: g.name, cat: g.gameCat, tags: g.tags, grade: g.grade, desc: g.desc }, "试用券领取");
+saveToSlot("auto", state, "自动存档"); closeModal(); closePanel(); renderHome();
+toast(`试用券兑现：「${g.name}」已入背包`); return;
+}
+if(it.name === "双倍欢愉券"){
+it.history.push(`${fmtTime(state.time)} · 被使用`);
+removeItem(state, it.name, 1);
+state.statuses.push({ id:"st"+Date.now().toString(36), name:"双倍欢愉", source:"道具", expiresDay: absDay(state.time) + 1, note:"1 日内欢愉值收益翻倍" });
+saveToSlot("auto", state, "自动存档"); closeModal(); closePanel(); renderHome();
+toast("双倍欢愉生效（1 日）"); return;
+}
+if(it.name === "抽奖券"){ closeModal(); openPanel("lottery"); return; }
+if(it.name === "秘境改造券"){ closeModal(); openPanel("realm"); return; }
+if(it.name === "跳过任务券" || it.name === "拒绝免罚券"){ closeModal(); openPanel("quest"); return; }
 let msg = "";
 if(it.cat === "丹药"){ state.exp += 15; msg = `服下「${it.name}」，修为 +15`;}
 else if(it.cat === "食物" || it.cat === "酒食"){ state.joy += 10; state.joyTotal += 10; msg = `享用「${it.name}」，欢愉值 +10`;}
@@ -428,17 +656,17 @@ closeModal(); closePanel(); renderHome();
 floatText(msg, "gold"); toast(msg);
 }
 
-/* 括号造物确认卡（定版7）：分类预填可改，品阶默认「待鉴定」，可在卡上自选定级 */
+/* 新物品登记确认卡（定版7）：分类预填可改，品阶默认「待鉴定」，可在卡上自选定级 */
 function openItemConfirm(dir){
 const c = dir.classified;
 openModal(`
-<h3>🎁 导演造物 · 确认入池</h3>
-<p class="hint">代码已按「查表 → 关键词词典」预分类，你可以改。确认后它将正式登记进物品池，参与一切结算。</p>
+<h3>✨ 新物品 · 确认登记</h3>
+<p class="hint">系统已按「查表 → 关键词词典」预分类，你可以改。确认后它将正式登记进物品池，参与一切结算。</p>
 <div class="f-row"><label>名称</label><input id="ci-name" value="${esc(dir.name)}"></div>
 <div class="f-row"><label>大类</label><select id="ci-cat">${ITEM_CATS.map(x => `<option ${x === c.cat? "selected": ""}>${x}</option>`).join("")}</select></div>
 <div class="f-row"><label>标签</label><input id="ci-tags" value="${esc(c.tags.join("、"))}" placeholder="从 ${ITEM_TAGS.slice(0,6).join("/")}… 中选，用顿号分隔"></div>
 <div class="f-row"><label>品阶</label><select id="ci-grade">${ITEM_GRADES.map(x => `<option ${x === c.grade? "selected": ""}>${x}</option>`).join("")}</select></div>
-<p class="hint">品阶默认为「待鉴定」：首次在剧情中使用时，按你当时的境界定发挥上限；你也可以现在就在上面直接定级——你是导演，你说了算。</p>
+<p class="hint">品阶默认为「待鉴定」：首次在剧情中使用时，按你当时的境界定发挥上限；你也可以现在就在上面直接定级，你说了算。</p>
 <div class="f-row"><label>来历</label><textarea id="ci-desc" rows="2" placeholder="一句话来历（可空，代码会补一句）">${esc(dir.declared.desc || "")}</textarea></div>
 <div class="m-actions"><button class="btn-cancel" id="ci-cancel">取消</button><button class="btn-ok" id="ci-ok">确认入池</button></div>`);
 $("#ci-cancel").addEventListener("click", closeModal);
@@ -446,8 +674,8 @@ $("#ci-ok").addEventListener("click", () => {
 const name = $("#ci-name").value.trim() || dir.name;
 const tags = $("#ci-tags").value.split(/[、,，]/).map(s => s.trim()).filter(t => ITEM_TAGS.includes(t));
 const inst = addItem(state, { name, cat: $("#ci-cat").value, tags, grade: $("#ci-grade").value,
-desc: $("#ci-desc").value.trim()}, "导演造物");
-state.story.push({ role:"note", text:`${LB}导演台${RB}「${inst.name}」已登记入池（${inst.cat} · ${inst.grade}），收录于图鉴「造化」。`});
+desc: $("#ci-desc").value.trim()}, "造化");
+state.story.push({ role:"note", text:`「${inst.name}」已登记入池（${inst.cat} · ${inst.grade}），收录于图鉴「造化」。`});
 state.choices = [];
 saveToSlot("auto", state, "自动存档");
 closeModal(); renderStory();
@@ -639,7 +867,7 @@ saveToSlot(b.dataset.saveTo, state); renderSavesSection(); toast("已保存");
 box.querySelectorAll("[data-load-from]").forEach(b => b.addEventListener("click", () => {
 const s = loadSaves()[b.dataset.loadFrom];
 if(!s) return;
-state = s.state;
+state = ensureState(s.state);
 saveToSlot("auto", state, "自动存档");
 closePanel(); renderHome(); showView("#view-home");
 toast("已读取存档：" + s.name);
@@ -655,7 +883,7 @@ file.text().then(txt => {
 try{
 const st = JSON.parse(txt);
 if(!st.card ||!st.card.name) throw new Error("bad");
-state = st; saveToSlot("auto", state, "自动存档");
+state = ensureState(st); saveToSlot("auto", state, "自动存档");
 closePanel(); renderHome(); showView("#view-home");
 toast("存档导入成功");
 }catch(err){ toast("导入失败：不是有效的存档文件");}

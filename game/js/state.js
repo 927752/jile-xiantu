@@ -8,17 +8,32 @@ const LS_SAVES = "jlt_saves_v1";
 
 /* ── 全局设置：API 配置组 / 预设 / 世界书（酒馆惯例：全局共享，不随存档走） ── */
 function loadSettings(){
+  let s = null;
   try{
     const raw = localStorage.getItem(LS_SETTINGS);
-    if(raw){ const s = JSON.parse(raw); if(s && s.apiProfiles) return s; }
+    if(raw){ const p = JSON.parse(raw); if(p && p.apiProfiles) s = p; }
   }catch(e){}
-  return {
-    apiProfiles: [],            // {id, name, base, key, model}
-    activeProfileId: "",
-    demoMode: true,             // 无可用配置时自动演示模式；有配置后可手动开关
-    worldbook: defaultWorldBook(),
-    preset: defaultPreset()
-  };
+  if(!s){
+    s = {
+      apiProfiles: [],            // {id, name, base, key, model}
+      activeProfileId: "",
+      demoMode: true,             // 无可用配置时自动演示模式；有配置后可手动开关
+      worldbook: defaultWorldBook(),
+      preset: defaultPreset()
+    };
+  }
+  /* 动效开关：默认开；系统要求减少动效时默认关 */
+  if(typeof s.fx !== "boolean"){
+    let reduced = false;
+    try{ reduced = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); }catch(e){}
+    s.fx = !reduced;
+  }
+  /* 锁定条目（结算协议）由代码持有：每次加载都刷新为当前版本 */
+  if(Array.isArray(s.preset)){
+    const locked = s.preset.find(p => p.locked);
+    if(locked) locked.content = SETTLEMENT_PROTOCOL;
+  }
+  return s;
 }
 function saveSettings(s){ try{ localStorage.setItem(LS_SETTINGS, JSON.stringify(s)); }catch(e){} }
 
@@ -45,8 +60,31 @@ function newGameState(card){
     eventLog: [],                                 // 结算事件流水（供梗概生成与调试）
     snapshots: [],                                // 每回合快照（回溯用），上限 30
     settleLog: [],                                // 结算解析日志（失败也记录，清单：解析失败要留痕）
-    mockIdx: 0                                    // 演示模式剧本轮转下标
+    mockIdx: 0,                                   // 演示模式剧本轮转下标
+    /* ── 二期系统状态 ── */
+    quests: { active: [], done: 0, dailyDay: -1, weeklyWeek: -1, mainClaimed: [] }, // 任务：进行中/累计完成/刷新标记/主线已领
+    heartVoices: [],                              // 心声存档 {npc, text, when, turn}
+    secretRun: null,                              // 秘境进行中 {name, turnsLeft, turnsTotal, modded}
+    learned: [],                                  // 已领悟功法（商城功法类，限购 1）
+    titles: [],                                   // 称号（抽奖等授予）
+    shopBought: {},                               // 商城购买计数 {商品名: 次数}
+    stats: { breakthroughs: 0, realmsDone: 0 }    // 主线触发计数
   };
+}
+
+/* 旧存档迁移：补齐后加的字段，防新系统读到 undefined */
+function ensureState(st){
+  if(!st) return st;
+  if(!st.quests) st.quests = { active: [], done: 0, dailyDay: -1, weeklyWeek: -1, mainClaimed: [] };
+  if(!Array.isArray(st.heartVoices)) st.heartVoices = [];
+  if(st.secretRun === undefined) st.secretRun = null;
+  if(!Array.isArray(st.learned)) st.learned = [];
+  if(!Array.isArray(st.titles)) st.titles = [];
+  if(!st.shopBought) st.shopBought = {};
+  if(!st.stats) st.stats = { breakthroughs: 0, realmsDone: 0 };
+  /* 旧存档物品来源文案迁移（统一为「造化」） */
+  if(Array.isArray(st.inventory)) for(const it of st.inventory){ if(it.origin === "导演造物") it.origin = "造化"; }
+  return st;
 }
 
 /* 绝对天数（时间联动统一口径） */
