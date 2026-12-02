@@ -1,0 +1,48 @@
+/* ════════════════ 启动装配 ════════════════ */
+"use strict";
+
+document.addEventListener("DOMContentLoaded", () => {
+  initCreate();
+
+  /* 主界面 */
+  $("#btn-enter-story").addEventListener("click", enterStory);
+  $("#btn-new-game").addEventListener("click", () => {
+    if(state && !confirm("开始新游戏？当前进度已自动存档，可在系统面板的存档管理中找回。")) return;
+    state = null; rerollLeft = 3;
+    $("#create-form").reset();
+    $$("#chips-root-attr .chip").forEach(c => c.classList.remove("on"));
+    $$("#chips-root-attr .chip")[1].classList.add("on");
+    rollAndRenderAttrs(readCardDraft());
+    showView("#view-create");
+  });
+  $("#btn-load-game").addEventListener("click", () => openPanel("system"));
+  $$(".rail-btn").forEach(b => b.addEventListener("click", () => openPanel(b.dataset.panel)));
+  $("#quest-tracker").addEventListener("click", () => openPanel("quest"));
+
+  /* 抽屉与模态 */
+  $("#drawer-close").addEventListener("click", closePanel);
+  $("#drawer-mask").addEventListener("click", closePanel);
+  $("#modal-mask").addEventListener("click", closeModal);
+
+  /* 剧情页 */
+  $("#story-back").addEventListener("click", () => { renderHome(); showView("#view-home"); });
+  $("#btn-undo").addEventListener("click", undoTurn);
+  const send = () => { const v = $("#story-input").value; $("#story-input").value = ""; doTurn(v); };
+  $("#btn-send").addEventListener("click", send);
+  $("#story-input").addEventListener("keydown", e => { if(e.key === "Enter") send(); });
+  $$(".dir-btn").forEach(b => b.addEventListener("click", () => {
+    const d = b.dataset.dir;
+    if(d === "time") doTurn("（时间推进：1天）");
+    if(d === "item"){ const name = prompt("想造什么？（例：玄天印）"); if(name) doTurn(`（获得物品：${name}）`); }
+    if(d === "rest") doTurn("我寻了一处僻静之地，休整调息，恢复精神。");
+  }));
+
+  /* 启动：有自动存档则恢复到主界面，否则先建角 */
+  const auto = loadSaves()["auto"];
+  if(auto && auto.state && auto.state.card){
+    state = auto.state;
+    renderHome(); showView("#view-home");
+  }else{
+    renderHome(); showView("#view-create");
+  }
+});
