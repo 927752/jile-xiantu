@@ -7,6 +7,16 @@ document.addEventListener("DOMContentLoaded", () => {
   /* 主界面 */
   $("#btn-enter-story").addEventListener("click", enterStory);
   /* v25：「新游戏」「存档」主页钮已撤除——新游戏入口在系统面板内（ui25 的 #sys-new-game 绑定），存档管理本就在系统面板 */
+  /* v27：主页左下两枚小方玉牌（圆圆 15:09 定案）——「新」走与系统面板 #sys-new-game 相同的确认流；
+     「存」开系统抽屉并把存档管理区滚到眼前（系统面板「新的开始」区保留，两处入口并存） */
+  $("#btn-quick-new").addEventListener("click", () => {
+    if(state && !confirm("开始新游戏？当前进度已自动存档，可在系统面板的存档管理中找回。")) return;
+    beginNewGame();
+  });
+  $("#btn-quick-save").addEventListener("click", () => {
+    openPanel("system");
+    requestAnimationFrame(() => { const el = $("#sys-saves"); if(el) el.scrollIntoView({ block:"start" }); });
+  });
   $$(".rail-btn").forEach(b => b.addEventListener("click", () => openPanel(b.dataset.panel)));
   $("#quest-tracker").addEventListener("click", () => openPanel("quest"));
 
