@@ -29,6 +29,12 @@ function loadSettings(){
   }
   /* 系统000 气泡开关：默认开（关掉后点光球不出台词，光球与拖动不受影响） */
   if(typeof s.orbTalk !== "boolean") s.orbTalk = true;
+  /* v16 AI 自动摘要开关：默认开（关掉后核心记忆只走规则流水账梗概） */
+  if(typeof s.autoSummary !== "boolean") s.autoSummary = true;
+  /* v16 主/副 API 分工：老设置迁移——当前启用配置自动视为主 API，副 API 留空；
+     两个字段只存配置 id，配置本体仍在 apiProfiles 里 */
+  if(typeof s.mainApiId !== "string") s.mainApiId = s.activeProfileId || (s.apiProfiles[0] ? s.apiProfiles[0].id : "");
+  if(typeof s.subApiId !== "string") s.subApiId = "";
   /* 锁定条目（结算协议）由代码持有：每次加载都刷新为当前版本 */
   if(Array.isArray(s.preset)){
     const locked = s.preset.find(p => p.locked);
@@ -79,7 +85,7 @@ function newGameState(card){
     turn: 0,
     questStep: 0,                                 // 主线骨架进度（MAIN_QUEST_STEPS 下标）
     stage: "bind",                                // 开局流程锚点：bind→enter→master→daily（主线追踪条与主线触发用）
-    memory: { core: [], long: [] },               // 核心记忆（梗概行）/ 长期记忆（大事记行）
+    memory: { core: [], long: [], summarizedUpTo: 0 },  // 核心记忆（梗概行）/ 长期记忆（大事记行）/ v16 AI 摘要水位线（已摘要到的 story 下标）
     eventLog: [],                                 // 结算事件流水（供梗概生成与调试）
     snapshots: [],                                // 每回合快照（回溯用），上限 30
     settleLog: [],                                // 结算解析日志（失败也记录，清单：解析失败要留痕）
@@ -105,6 +111,11 @@ function ensureState(st){
   if(!st.shopBought) st.shopBought = {};
   if(!st.stats) st.stats = { breakthroughs: 0, realmsDone: 0 };
   if(!Array.isArray(st.locRegistry)) st.locRegistry = [];   // v14：动态地点注册表
+  /* v16：记忆结构补齐 + AI 摘要水位线迁移（老档默认 0 = 尚未摘要过） */
+  if(!st.memory) st.memory = { core: [], long: [] };
+  if(!Array.isArray(st.memory.core)) st.memory.core = [];
+  if(!Array.isArray(st.memory.long)) st.memory.long = [];
+  if(typeof st.memory.summarizedUpTo !== "number") st.memory.summarizedUpTo = 0;
   if(st.card && !st.card.portrait) st.card.portrait = nextPortrait("", st.card.sex, st.card.name);   // v14：旧档补主角肖像（按性别）
   /* v14 地点兼容：旧版写死的「青云宗 · 山门」已改为按宗门动态生成——
      旧档若正停在那里，按其本人宗门改名（青云宗弟子同名不变）；散修旧档回落霞坊市。 */
@@ -182,8 +193,52 @@ function popSnapshot(state){
   return snap;
 }
 
-/* ── 梗概（核心记忆）生成：一期用事件流水摘要（二期改 AI 总结，接口不变） ── */
+/* ── v16：核心记忆里的 AI 摘要行（前情提要 / 前情总述）──
+   摘要由 ui16 的 AI 自动摘要写入 memory.core；refreshCoreMemory 每次重建规则
+   梗概时必须原样保留这些行，并执行注入封顶：单条正文 ≤400 字、核心记忆总长
+   ≤1800 字；超出时把最旧的两条摘要合并压成一条更短的总述（纯字符串拼接截断，
+   不再调 API），合并永远从最旧的开始——最近的提要优先保留。 */
+const CORE_SUMMARY_MAX = 400;
+const CORE_TOTAL_MAX = 1800;
+function isSummaryLine(l){
+  return typeof l === "string" && (l.startsWith("前情提要（第") || l.startsWith("前情总述（第") || l.startsWith("前情总述："));
+}
+function summaryRangeOf(l){
+  const m = typeof l === "string" && l.match(/^前情(?:提要|总述)（第(\d+)[-–—](\d+)回合）/);
+  return m ? [parseInt(m[1], 10), parseInt(m[2], 10)] : null;
+}
+function summaryBodyOf(l){
+  const i = typeof l === "string" ? l.indexOf("：") : -1;
+  return i >= 0 ? l.slice(i + 1) : l;
+}
+function capCoreMemory(lines){
+  const rules = [], sums = [];
+  for(const l of lines){ if(typeof l !== "string") continue; (isSummaryLine(l) ? sums : rules).push(l); }
+  const truncSum = (l, n) => {
+    const i = l.indexOf("：");
+    const head = i >= 0 ? l.slice(0, i + 1) : "";
+    const body = summaryBodyOf(l);
+    return body.length > n ? head + body.slice(0, n) + "…" : l;
+  };
+  let ss = sums.map(l => truncSum(l, CORE_SUMMARY_MAX));
+  const total = () => rules.join("").length + ss.join("").length;
+  while(total() > CORE_TOTAL_MAX && ss.length > 1){
+    const ra = summaryRangeOf(ss[0]), rb = summaryRangeOf(ss[1]);
+    const head = (ra && rb) ? `前情总述（第${ra[0]}–${rb[1]}回合）：` : "前情总述：";
+    const body = (summaryBodyOf(ss[0]) + " " + summaryBodyOf(ss[1])).slice(0, 300);
+    ss = [head + body, ...ss.slice(2)];
+  }
+  if(total() > CORE_TOTAL_MAX && ss.length === 1){
+    ss = [truncSum(ss[0], Math.max(120, CORE_TOTAL_MAX - rules.join("").length - 16))];
+  }
+  return [...rules, ...ss];
+}
+
+/* ── 梗概（核心记忆）生成：规则梗概按事件流水生成；v16 起 AI 摘要行（前情提要）
+   由自动摘要另行写入 memory.core，本函数保留它们并封顶（接口不变） ── */
 function refreshCoreMemory(state){
+  const prev = (state.memory && Array.isArray(state.memory.core)) ? state.memory.core : [];
+  const sums = prev.filter(isSummaryLine);
   const lines = [];
   const who = state.card.route === "rogue" ? "散修"
     : state.card.route === "master" ? state.card.sect + "师尊（坐镇" + (state.card.peak || "师尊峰") + "）"
@@ -193,5 +248,5 @@ function refreshCoreMemory(state){
   if(npcNames.length) lines.push(`已结识：${npcNames.join("；")}。`);
   const key = state.memory.long.slice(-4);
   if(key.length) lines.push(`近来大事：${key.join("；")}。`);
-  state.memory.core = lines;
+  state.memory.core = capCoreMemory([...lines, ...sums]);
 }

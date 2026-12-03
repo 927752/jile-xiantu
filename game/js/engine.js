@@ -346,17 +346,29 @@ messages.push({role:"user", content: playerInput});
 return messages;
 }
 
-/* ═══════════ LLM 调用（OpenAI 兼容） ═══════════ */
-function activeProfile(settings){
-return settings.apiProfiles.find(p => p.id === settings.activeProfileId) || settings.apiProfiles[0] || null;
+/* ═══════════ LLM 调用（OpenAI 兼容） ═══════════
+v16：主/副 API 分工（定版「双模型分工」的落地）——剧情生成走主 API；
+摘要等杂活走副 API，副未设置时回退主 API。后续杂活（心声润色、NPC 建卡等）
+统一经 pickApi(settings, "sub") 取配置，不再各自找配置。 */
+function pickApi(settings, role){
+const list = settings.apiProfiles || [];
+const byId = id => list.find(p => p.id === id) || null;
+if(role === "sub") return byId(settings.subApiId) || pickApi(settings, "main");
+return byId(settings.mainApiId) || byId(settings.activeProfileId) || list[0] || null;
 }
+function activeProfile(settings){ return pickApi(settings, "main"); }
 /* 是否已连接可用的模型：无配置或缺地址/密钥时，剧情页只显示引导卡，不生成任何内容 */
 function hasApi(settings){
 const p = activeProfile(settings);
 return!!(p && p.base && p.key);
 }
-async function callLLM(settings, messages){
-const p = activeProfile(settings);
+/* 杂活是否有 API 可用：副 API 未设置时回退主 API，故只看回退后的结果 */
+function hasSubApi(settings){
+const p = pickApi(settings, "sub");
+return!!(p && p.base && p.key);
+}
+async function callLLM(settings, messages, role){
+const p = pickApi(settings, role || "main");
 if(!p) throw new Error("未配置 API");
 const url = p.base.replace(/\/+$/,"") + "/chat/completions";
 const res = await fetch(url, {
