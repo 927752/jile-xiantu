@@ -110,6 +110,7 @@ function initOrb(){
     if(window.FX) FX.burstAt(0.22, 0.72);
     $("#sys-bubble-txt").textContent = SYS000_LINES[Math.floor(Math.random() * SYS000_LINES.length)];
   }
+  wrap.addEventListener("contextmenu", e => e.preventDefault());
   wrap.addEventListener("touchstart", e => { dragStart(e.touches[0].clientX, e.touches[0].clientY); }, { passive:true });
   document.addEventListener("touchmove", e => { if(drag){ e.preventDefault(); dragMove(e.touches[0].clientX, e.touches[0].clientY); } }, { passive:false });
   document.addEventListener("touchend", () => { if(drag){ lastTouchEnd = Date.now(); dragEnd(); } });
