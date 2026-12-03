@@ -1444,3 +1444,41 @@ button .ic{pointer-events:none}
 .api-model-item:active{filter:brightness(.96)}
 .api-model-item.cur{border-color:var(--gold);box-shadow:inset 0 0 0 1.5px var(--gold);font-weight:700}
 .api-models-err{margin-top:7px;font-size:.76rem;line-height:1.55;color:#b03a2e}
+
+/* ═══ v60：剧情框九宫格化——文字永远在框内（2026-12-03） ═══
+   病灶（圆圆真机投诉「字都飘出去了」）：.turn / .note-turn 此前把整幅框图
+   background-size:100% 100% 拉满盒子，而内边距是固定 px——框图里的宣纸区是
+   按比例长的：短卡图被压扁、长卡（≥300 字）图被拉高，底部画带（01 的山峦/
+   莲花、06 的卷轴杆与流苏）随盒高成比例增厚（500px 高时底带 ≈125px），
+   固定 42px 的下内边距根本挡不住，末几行字直接骑到画上；顶部同理。
+   改法（沿用全站 .btn-primary / .dir-btn 的 border-image 既有口径）：整幅图改
+   九宫格切片 + fill，框厚恒定、只有中央宣纸区随内容伸展，文字区永远落在
+   边框+内边距之内，与卡高无关。切片按图实测（PIL 扫描，见 BUILD_NOTES v60）：
+   · 01 对话框（993×557）：切片 20% 13% 50% 13%——左玉佩圆盘+流苏（x<14%、
+     y>50%）整只落左下角片，右下莲花（x>74%、y>50%）落底片/右下角片，
+     顶部金角饰（y<20%）落顶片；中央片（y 20%–50%）是纯宣纸，纵向拉伸无痕。
+     边框厚 38/44/91/44 ≈ 图在卡宽 ~330px 时的自然比例（缩放 ≈0.33）。
+   · 06 提示框（960×533）：切片 17% 11% 45% 11%——两侧卷轴杆（x<9.5%/
+     x>90.5%）落左右片，顶部莲花牌（y<17%）落顶片，底部云纹/莲花/三穗流苏
+     （y>55%）整幅落底片；中央片只有宣纸与淡山影（晕染纹理，拉伸无痕）。
+   安全核算（任意卡高 H）：01 内金线渲染位——上 18px / 下 H−51px / 左 29px /
+   右 W−29px，文字区在 42px / H−97px / 54px / W−54px 之内，四边留白
+   24–46px，恒成立；06 同理（文字底比下金线高 28px）。短卡（一行）中心片
+   近自然高，长卡只有宣纸伸长、框厚一分不变——版式不破。
+   配套：① background 清空——框图自带透明边距（圆盘/流苏垂在框外），要让页面
+   底图照旧透出，不能垫一层纸色矩形（v37 薄膜教训）；② 收藏星/重演钮是按
+   padding 盒定位的，边框变厚后 padding 盒内移，用负偏移把两钮钉回原来的
+   border 盒坐标（星 top 10/right 13、重演 top 10/right 51，一像素不差）；
+   ③ has-reroll 顶距改 14px（38 边框 + 14 = 文字起于 52px，仍在两钮下沿
+   40px 之下）；④ 契约卡内边距 10px 原样复述（防被本段 .turn 内边距盖掉）；
+   ⑤ 引导卡不用框图，明示 border-image:none 回到它自己的 1px 描边；
+   ⑥ 正文段落补 overflow-wrap:anywhere——无空格长串（网址/英文/数字串）
+   此前能横向顶出框线，一并堵死。 */
+.story-feed .turn{background:none;border-style:solid;border-width:38px 44px 91px 44px;border-image:url("../assets/ui/01_dialogue_panel.png") 20% 13% 50% 13% fill;padding:4px 10px 6px}
+.story-feed .turn.note-turn{background:none;border-width:31px 36px 82px 36px;border-image:url("../assets/ui/06_story_notice_panel.png") 17% 11% 45% 11% fill;padding:4px 8px 6px}
+.story-feed .turn.guide-card{border-image:none;border-width:1px}
+.turn.contract-turn{padding:10px}
+.story-feed .turn.has-reroll{padding-top:14px}
+.fav-btn{top:-28px;right:-31px}
+.reroll-btn{top:-28px;right:7px}
+.story-feed .turn p{overflow-wrap:anywhere}
