@@ -986,3 +986,55 @@ body.fx-off .amb-mist{animation:none}
 .tb-badge{z-index:3;right:auto;left:-6px;bottom:3px}
 .btn-enter{bottom:20px;right:12px}
 .home-quick{left:auto;right:210px;bottom:20px;gap:8px}
+
+/* ═══════════ v31 五图接入（2026-12-03，圆圆自生五图：资源条框 / 灵石图标 / 任务卷轴 / 朱砂印框 / 姓名铭牌）═══════════
+   五图均按 v18/v22/v30 管线加工（近白掩膜连通域清透 + 最近核心色去污染 + alpha
+   侵蚀 1px，撕边一张另走软 alpha 收边），产物在 game/assets/ui/，几何实测见
+   BUILD_NOTES 的 v31 条目。本段只做引用与版式对位，旧规则保留被覆盖。
+   ① 姓名铭牌：.tb-user::before 晕染停用（content:none）；铭牌改由 .tb-namebox
+      的 ::before 承载——namebox 转相对定位 + 自成层叠上下文（z-index:0），牌图
+      宽 = 名牌盒宽 + 19px、左探 −19px（9px 是 .tb-user 的 gap、10px 压进头像框
+      下，框图 ::after 的 z-index 2 在上、压住关系成立），纵向居中对齐两行字；
+      牌面平整区 x 6.2%–93.8% / y 15.5%–83.2%，写字区取 x 11%–90%，姓名
+      #F7EFDB、境界 #E8D19A 在深玉牌面上对比达标（均沿用 v25 色）；.tb-realm
+      字号 .68 → .64rem 给长宗门名让宽。徽章位置维持 v30。
+   ② 资源条：.res-chip 换 res_frame 实图框满铺（128×32；原图比例 5.36、条盒
+      比例 4.0，纵向约 1.34 倍拉伸，云纹为团块纹样、目检可接受）；v27 的 8 层
+      L 形金线背景与 v25 的 1px 金边随 background 简写与 border:none 一并退役。
+      内腔（x 7.9%–91.8% / y 16.8%–81.7%）垫半透明深玉 ::before 托字（inset
+      按内腔几何取 left 8% / right 8.5% / top 17% / bottom 18.5%）；图标落内腔
+      左端（padding-left 10%）、数值右对齐让开右端云纹（padding-right 9%）；
+      .res-ico-img 改 18px / contain / 去圆角与金圈阴影——灵石换晶石实图
+      icon_stone.png（index.html src 同步更换）、欢愉仍 icon_lotus，两者都是
+      透明底立件、不再裁圆。
+   ③ 任务卡：.quest-tracker 换 quest_scroll 整图作底（满铺 + aspect-ratio
+      1024/549 定高，宽 272–324px 时高约 146–174px），panel_bg 纸纹罩与不规则
+      圆角退役，位置维持 bottom:182px；内边距按纸面几何——左 9.5%（让开占左端
+      约 7.5% 的轴杆、印落在纸面左端）、右 11%（字不压右端撕口，可写区
+      x 11.5%–88% / y 20%–80%），纵向由既有 align-items:center 落在纸面行带
+      （y 10.0%–90.5%）中央。CSS 朱印（v27 的 .qt-tag 印面）退役：.qt-tag 改
+      42px 见方承载 seal_frame 实图印框（内腔安全矩形为中央约六成见方），
+      「主线」二字以朱砂 #A83C2A 竖排（writing-mode 沿用 v27）写进印框内腔，
+      字号 .68rem、字距 .02em 按安全矩形口径排两字。 */
+.tb-user::before{content:none}
+.tb-namebox{position:relative;z-index:0;flex:1 1 auto;min-width:0;
+  display:flex;flex-direction:column;justify-content:center;gap:1px}
+.tb-namebox::before{content:"";position:absolute;left:-19px;top:50%;transform:translateY(-50%);
+  width:calc(100% + 19px);aspect-ratio:1024/328;z-index:-1;pointer-events:none;
+  background:url("../assets/ui/name_plate.png") center/100% 100% no-repeat}
+.tb-realm{font-size:.64rem}
+.res-chip{width:128px;height:32px;border:none;border-radius:0;
+  background:url("../assets/ui/res_frame.png") center/100% 100% no-repeat;
+  box-shadow:0 3px 8px rgba(20,40,44,.28);
+  padding:2px 9% 2px 10%}
+.res-chip::before{content:"";display:block;position:absolute;z-index:-1;
+  left:8%;right:8.5%;top:17%;bottom:18.5%;border-radius:999px;
+  background:rgba(41,76,80,.45)}
+.res-chip .res-ico-img{width:18px;height:18px;border-radius:0;object-fit:contain;box-shadow:none}
+.quest-tracker{aspect-ratio:1024/549;height:auto;
+  background:url("../assets/ui/quest_scroll.png") center/100% 100% no-repeat;
+  border:none;border-radius:0;box-shadow:0 8px 18px rgba(70,60,30,.20);
+  padding:6px 11% 6px 9.5%}
+.qt-tag{width:42px;height:42px;flex:none;padding:0;border:none;border-radius:0;box-shadow:none;
+  background:url("../assets/ui/seal_frame.png") center/contain no-repeat;
+  color:#A83C2A;font-size:.68rem;letter-spacing:.02em;line-height:1.15;text-shadow:none}
