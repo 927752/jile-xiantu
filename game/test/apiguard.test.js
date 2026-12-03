@@ -270,6 +270,51 @@ function ok(cond, msg) { if (cond) { pass++; console.log("  ✓ " + msg); } else
     ok(ui.includes('id="sys-last-usage"') && ui.includes("lastUsageText()"), "ui：API 设置区挂 #sys-last-usage 且文案走 lastUsageText()");
   }
 
+  /* ── 6) v68 结算补票：解析层口径（noSettle 标记 / reissue 不重记日志不重数心魔 / 补票提示词） ── */
+  console.log("6) v68 结算补票解析口径");
+  {
+    const { sandbox } = boot(DS_SETTINGS());
+    const LB = String.fromCharCode(0x3010), RB = String.fromCharCode(0x3011);
+    const TICKET = LB + "结算" + RB + "\n灵石+50\n" + LB + "/结算" + RB + "\n"
+      + LB + "选项" + RB + "\n上前见礼\n绕道而行\n" + LB + "/选项" + RB;
+    const mkState = () => sandbox.newGameState({ name: "测试", route: "disciple", sect: "青云宗", sex: "女", attrs: { "道心": 60, "资质": 55 } });
+
+    /* 6a) 第一遍无票：noSettle 标记 + ✗ 日志，正文一字不动 */
+    const st1 = mkState();
+    const r1 = sandbox.parseAndApplySettlement(st1, "青云山门前，云雾初散。");
+    ok(r1.noSettle === true && r1.text === "青云山门前，云雾初散。", "无票解析：noSettle 标记立起、正文原样");
+    ok(st1.settleLog.length === 1 && st1.settleLog[0].ok === false, "无票解析：结算日志记一条 ✗");
+
+    /* 6b) 补票遍（reissue）：同套解析落账，日志条目带 reissued；失败时不另记日志 */
+    const r2 = sandbox.parseAndApplySettlement(st1, TICKET, { reissue: true });
+    ok(r2.noSettle !== true && st1.stone === 150 && r2.choices.length === 2, "补票解析：票面落账（灵石 150）、选项摘出 2 条");
+    const okEntry = st1.settleLog[st1.settleLog.length - 1];
+    ok(okEntry.ok === true && okEntry.reissued === true, "补票解析：落账日志条目带 reissued 标记（显示层据此缀「（补开）」）");
+    const st2 = mkState();
+    const r3 = sandbox.parseAndApplySettlement(st2, "补录员什么也没写出来。", { reissue: true });
+    ok(r3.noSettle === true && st2.settleLog.length === 0, "补票解析：补回的仍无票——noSettle 照立、但不另记 ✗（第一遍那条留作本回合的账）");
+
+    /* 6c) 心魔劫回合不许数两遍：第一遍失败出口数一次，补票遍不再数 */
+    const st3 = mkState();
+    st3.xinmo = { active: true, turns: 1, targetRealm: "筑基", pendingNotes: [] };
+    sandbox.parseAndApplySettlement(st3, "幻象之中，师父的声音自雾里传来。");
+    ok(st3.xinmo.turns === 2, `心魔：无票回合在第一遍数一次（turns=2，实际 ${st3.xinmo.turns}）`);
+    sandbox.parseAndApplySettlement(st3, TICKET, { reissue: true });
+    ok(st3.xinmo.turns === 2, `心魔：补票遍不再重复计数（turns 仍为 2，实际 ${st3.xinmo.turns}）`);
+
+    /* 6d) 补票提示词：只许回票的口径与格式标记齐全；超长正文截断 */
+    const msgs = sandbox.buildReissueMessages(st1, "青云山门前，云雾初散。", "四处张望");
+    ok(msgs[0].content.includes("补开结算单") && msgs[0].content.includes(LB + "结算" + RB) && msgs[0].content.includes(LB + "选项" + RB), "补票提示词：含补开结算单口径与结算/选项两块的原样格式标记");
+    ok(msgs[0].content.includes("不续写正文") && msgs[1].content.includes("青云山门前"), "补票提示词：明令不许续写正文、正文全文随请求发出");
+    const longMsgs = sandbox.buildReissueMessages(st1, "长".repeat(5000), "走");
+    ok(longMsgs[1].content.includes("中间略") && longMsgs[1].content.length < 3400, "补票提示词：超长正文截到 3000 字（首尾保留、中段略去）");
+
+    /* 6e) ui 源码断言：doTurn 的补票接线与日志「（补开）」渲染在位 */
+    const ui = fs.readFileSync(__dirname + "/../js/ui.js", "utf8");
+    ok(ui.includes("tryReissueTicket") && ui.includes("parsed0.noSettle") && ui.includes("{ reissue: true }"), "ui：doTurn 无票时经 tryReissueTicket 补票、补回文本以 reissue 口径重解析");
+    ok(ui.includes("removeFailedSettleLog") && ui.includes("（补开）"), "ui：补开成功撤 ✗ 换 ✓、结算日志渲染缀「（补开）」");
+  }
+
   console.log(`\n结果：${pass} 通过，${fail} 失败`);
   process.exit(fail ? 1 : 0);
 })().catch(e => { console.error("测试异常：", e); process.exit(1); });

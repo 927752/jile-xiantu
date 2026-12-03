@@ -427,7 +427,7 @@ function assertTurnSucceeded(snap, label) {
     ok(!css.includes("--band:23vh") && !css.includes("--band:32vh"), "v66：veil 的 --band 晕染层已删（纸面渐变全撤）");
     ok(!css.includes("mask-image:linear-gradient(180deg,transparent 0,#000 3.5vh"), "v66：feed 上下渐隐 mask 已连源头一并删除（不再靠后置覆盖摘除）");
     ok(ui.includes('classList.toggle("paper-on"') && ui.includes('classList.toggle("pf2"'), "v63：renderStory 给 view/feed 打 paper-on/pf2 标（心魔劫中不打）");
-    ok(html.includes("?v=67") && !html.includes("?v=66"), "v67：index.html 引用统一 ?v=67");
+    ok(html.includes("?v=68") && !html.includes("?v=67"), "v68：index.html 引用统一 ?v=68");
   }
 
   /* ── 8) v65 真机热修：纸面不糊 / 拖得动 / 墨色接管 ── */
@@ -510,8 +510,92 @@ function assertTurnSucceeded(snap, label) {
     ok(!feedHTML.includes('<div class="turn"><button class="fav-btn'), "v67：回合开头不再是浮钮星（旧浮钮结构消失）");
   }
 
-  /* ── 10) 游离异步异常清点 ── */
-  console.log("10) 游离异步异常");
+  /* ── 10) v68 结算补票：无票触发 / 补回落账 / 补不出维持原口径 / 有票不触发 ── */
+  console.log("10) v68 结算补票（主无票+副给票→落账+选项+日志补开 / 副也无票→原口径 / 主有票→零补票 / 流式同路）");
+  {
+    const TICKET = LB + "结算" + RB + "\n修为+30\n灵石+50\n" + LB + "/结算" + RB + "\n"
+      + LB + "选项" + RB + "\n上前见礼\n绕道而行\n" + LB + "/选项" + RB;
+    const REISSUE_MARK = "补开结算单";   /* 与 engine.buildReissueMessages 的系统提示同字（桩据此认补票调用） */
+    /* 在 arrange 的单主配置之上再挂一个副配置（独立域名），补票走它、与主调用分得清 */
+    const arrangeSub = sandbox => vm.runInContext(`
+      settings.apiProfiles.push({ id: "s", name: "副", base: "https://sub.example.com/v1", key: "sk-sub", model: "sub-model" });
+      settings.subApiId = "s";
+    `, sandbox);
+    /* 路由桩：带补票标记的请求 → 票面响应；其余副域名请求（杂活）→ 无害空转；主域名 → 主响应 */
+    const routedFetch = (counts, mainResponder, ticketContent) => async (url, opts) => {
+      const body = (opts && opts.body) || "";
+      if (body.includes(REISSUE_MARK)) { counts.reissue++; return jsonResponse({ choices: [{ message: { content: ticketContent } }] }); }
+      if (String(url).includes("sub.example")) { counts.subOther++; return jsonResponse({ choices: [{ message: { content: "{}" } }] }); }
+      counts.main++;
+      return mainResponder();
+    };
+    const logOf = sandbox => JSON.parse(vm.runInContext("JSON.stringify(state.settleLog)", sandbox));
+
+    /* 10a) 非流式：主只给正文、副补票 → 落账成功、选项出现、日志只剩一条 ✓ 且标补开 */
+    {
+      const { sandbox, clock } = boot();
+      await arrange(sandbox, { stream: false }); arrangeSub(sandbox);
+      const counts = { main: 0, reissue: 0, subOther: 0 };
+      sandbox.fetch = routedFetch(counts, () => jsonResponse({ choices: [{ message: { content: PROSE } }] }), TICKET);
+      await vm.runInContext("doTurn('四处张望')", sandbox);
+      await clock.flush();
+      const snap = snapOf(sandbox);
+      ok(counts.reissue === 1, `补票：主无票时恰好补一次（实际 ${counts.reissue} 次）`);
+      ok(snap.turn === 1 && snap.stone === 150, `补票：补回的票照常落账（turn=1、灵石 100+50=150，实际 turn=${snap.turn}、灵石 ${snap.stone}）`);
+      ok(snap.choices.length === 2, `补票：选项由补票生成（2 条，实际 ${snap.choices.length}）`);
+      const t1 = logOf(sandbox).filter(l => l.turn === 1);
+      ok(t1.length === 1 && t1[0].ok === true && t1[0].reissued === true, "补票：结算日志该回合只剩一条 ✓ 且带补开标记（第一遍的 ✗ 已撤下）");
+      ok(!snap.story.some(t => t.role === "note" && t.text.includes("未完整落账")), "补票：剧情流里没有「未完整落账」的注记");
+      const lastStory = [...snap.story].reverse().find(t => t.role === "story");
+      ok(!!lastStory && lastStory.text.includes("青云山门前"), "补票：正文仍是主笔的正文（补票没动正文）");
+    }
+
+    /* 10b) 非流式：副也给不出票 → 维持原口径（跳过结算、正文保留、日志记 ✗、只补一次不连环） */
+    {
+      const { sandbox, clock } = boot();
+      await arrange(sandbox, { stream: false }); arrangeSub(sandbox);
+      const counts = { main: 0, reissue: 0, subOther: 0 };
+      sandbox.fetch = routedFetch(counts, () => jsonResponse({ choices: [{ message: { content: PROSE } }] }), "补录员想了想，实在补不出来。");
+      await vm.runInContext("doTurn('四处张望')", sandbox);
+      await clock.flush();
+      const snap = snapOf(sandbox);
+      ok(counts.reissue === 1, `补票：补不出也只试一次、绝不连环补（实际 ${counts.reissue} 次）`);
+      ok(snap.turn === 1 && snap.stone === 100 && snap.choices.length === 0, `补票：维持原口径——正文保留、回合照常推进、结算跳过（灵石仍 100、无选项）`);
+      const t1 = logOf(sandbox).filter(l => l.turn === 1);
+      ok(t1.length === 1 && t1[0].ok === false && !t1[0].reissued, "补票：日志仍记一条 ✗、无补开标记");
+      ok(snap.story.some(t => t.role === "note" && t.text.includes("未完整落账")), "补票：剧情流保留原「未完整落账」注记");
+    }
+
+    /* 10c) 主响应自带票 → 绝不触发补票（副调用次数为 0） */
+    {
+      const { sandbox, clock } = boot();
+      await arrange(sandbox, { stream: false }); arrangeSub(sandbox);
+      const counts = { main: 0, reissue: 0, subOther: 0 };
+      sandbox.fetch = routedFetch(counts, () => jsonResponse({ choices: [{ message: { content: FULL } }] }), TICKET);
+      await vm.runInContext("doTurn('四处张望')", sandbox);
+      await clock.flush();
+      ok(counts.reissue === 0, `补票：主响应有票时零补票调用（实际 ${counts.reissue} 次）`);
+      assertTurnSucceeded(snapOf(sandbox), "有票不补");
+    }
+
+    /* 10d) 流式：主只流正文、副补票 → 同样落账（流式/非流式共用补票路） */
+    {
+      const { sandbox, clock } = boot();
+      await arrange(sandbox, { stream: true }); arrangeSub(sandbox);
+      const counts = { main: 0, reissue: 0, subOther: 0 };
+      sandbox.fetch = routedFetch(counts, () => sseResponse(sseTextOf(PROSE, 5)), TICKET);
+      await vm.runInContext("doTurn('四处张望')", sandbox);
+      await clock.flush();
+      const snap = snapOf(sandbox);
+      ok(counts.reissue === 1, `补票（流式）：主无票时恰好补一次（实际 ${counts.reissue} 次）`);
+      ok(snap.turn === 1 && snap.stone === 150 && snap.choices.length === 2, `补票（流式）：落账与选项与非流式一致（turn=${snap.turn}、灵石 ${snap.stone}、选项 ${snap.choices.length}）`);
+      const t1 = logOf(sandbox).filter(l => l.turn === 1);
+      ok(t1.length === 1 && t1[0].ok === true && t1[0].reissued === true, "补票（流式）：日志同样只剩一条 ✓ 补开");
+    }
+  }
+
+  /* ── 11) 游离异步异常清点 ── */
+  console.log("11) 游离异步异常");
   await new Promise(r => setTimeout(r, 30));
   ok(!strayErrors.some(e => e.includes("is not defined")), `无游离 ReferenceError（收集到 ${strayErrors.length} 条游离异常，均非未定义引用）`);
 
