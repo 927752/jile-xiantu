@@ -443,3 +443,50 @@ body,button,input,select,textarea{font-family:var(--body)}
 /* 动效开关关闭（body.fx-off，与光球静止同一套路）/ 系统减动效：雾层静止（保留静态雾形，不漂移不呼吸） */
 body.fx-off .amb-mist{animation:none}
 @media (prefers-reduced-motion: reduce){.amb-mist{animation:none}}
+
+/* ════════════════ v12 视觉修复 + 纸面暗纹（2026-12-03）════════════════
+   ① 分段按钮两态尺寸统一（根因修复，见 BUILD_NOTES 37）；② 建角页大按钮去旧蓝皮；
+   ③ 大面积纸色区域叠祥云暗纹；④ 单项重随小按钮与混沌灵根 chips 锁定态样式。 */
+
+/* ── ① .seg-btn 两态统一 ──
+   根因：旧规则（第 96 行）.seg-btn.on 的 background 简写带 center/cover，特异度 (0,2,0)，
+   压过 v10 基础规则（第 397 行，(0,1,0)）的 100% 100%；而 v10 的 .on 规则（第 398 行）
+   只改了 background-image、没改 background-size —— 于是选中态实际按 cover 渲染：
+   图（约 588×188，宽高比 3.13）按高度撑满、横向溢出，两端莲花装饰被盒子边缘竖切。
+   本段在文件末尾以同等特异度重声明全部背景长属性，两态只差一张图：
+   同盒、同尺寸（100% 100% 整幅贴合，与全站皮肤的统一口径）、同定位，切换不跳版。
+   两图宽高比 596/188≈3.170 与 588/188≈3.128 相差约 1.3%，同盒切换无可见形变差。 */
+.seg-btn{background-size:100% 100%;background-position:center;background-repeat:no-repeat}
+.seg-btn.on{background-image:url("../assets/ui/btn_choice_selected.png");background-size:100% 100%;background-position:center;background-repeat:no-repeat;border-color:transparent;box-shadow:none}
+/* 灵根属性 chips 选中态同病同治：旧规则（第 99 行）用的还是 v6 亮蓝 btn_skin + cover，
+   换新色板深玉→黛青渐变 + 古金边 + 浅金字（小方片不贴整幅图，避免拉伸变形） */
+.chip.on{background:linear-gradient(165deg,#315F5D,#294C50);border-color:#b08d3e;color:#E8D19A;text-shadow:0 1px 2px rgba(10,30,34,.45);box-shadow:0 3px 8px rgba(35,64,70,.28),inset 0 1px 0 rgba(232,209,154,.35)}
+/* 混沌灵根：chips 全选锁定态（JS 拦截点击，这里只做视觉示意） */
+.chips.locked .chip{cursor:default}
+.chips.locked .chip.on{outline:1px solid rgba(176,141,62,.5);outline-offset:-1px}
+
+/* ── ② 建角页大按钮去旧蓝皮（btn_skin 边框图）──
+   改 CSS 渐变：深玉 #315F5D → 黛青 #294C50 + 古金描边 + 浅金字；
+   padding 按原 border-image 的边框宽度逐项补偿，总尺寸与点击区保持不变。 */
+.btn-primary{background:linear-gradient(165deg,#315F5D,#294C50);border:1.5px solid var(--gold-l);border-image:none;border-radius:14px;color:#E8D19A;padding:14px 10px;text-shadow:0 1px 3px rgba(10,30,34,.55);box-shadow:0 8px 20px rgba(35,64,70,.35),inset 0 1px 0 rgba(232,209,154,.30)}
+.head-act{background:linear-gradient(165deg,#315F5D,#294C50);border:1px solid var(--gold-l);border-image:none;border-radius:999px;color:#E8D19A;padding:6px 19px;text-shadow:0 1px 3px rgba(10,30,34,.5);box-shadow:0 3px 8px rgba(35,64,70,.28)}
+.mini-btn{background:linear-gradient(165deg,#315F5D,#294C50);border:1px solid var(--gold-l);border-image:none;border-radius:999px;color:#E8D19A;padding:7px 21px;text-shadow:0 1px 3px rgba(10,30,34,.5);box-shadow:0 3px 9px rgba(35,64,70,.30)}
+
+/* ── ③ 纸面暗纹（祥云纹）──
+   内联 SVG 平铺：单朵祥云（云头 + 内卷螺旋 + 云尾）置于 120px 瓦片中央，另在四角各放
+   一朵同纹（被瓦片边缘裁开、与相邻瓦片拼合），无缝平铺。竹青 #4A7C7E，填充不透明度
+   .055、描边 .05 —— 只在近看时隐约可见；对纸面亮度的最大压暗约 5%，正文（墨色对宣纸
+   本约 10:1）对比度仍远高于 4.5:1。只叠大面积纸色区域；剧情回合卡已有整幅皮肤图，
+   不叠（.story-feed .turn 不在此列）。 */
+:root{--pat:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='120' height='120' viewBox='0 0 120 120'%3E%3Cdefs%3E%3Cg id='c'%3E%3Cpath d='M-24 8 C-27 2 -22 -6 -15 -5 C-13 -12 -4 -15 1 -11 C6 -16 15 -13 16 -6 C22 -7 25 -1 21 4 C18 8 13 8 9 7 L-16 10 C-19 11 -22 10 -24 8 Z' fill='%234A7C7E' fill-opacity='0.055'/%3E%3Cpath d='M-6 2 a6.5 6.5 0 1 1 6.5 6.5 a4.6 4.6 0 1 0 -4.6 -4.6' fill='none' stroke='%234A7C7E' stroke-opacity='0.05' stroke-width='2.6' stroke-linecap='round'/%3E%3Cpath d='M13 6 q7 1 9 -3' fill='none' stroke='%234A7C7E' stroke-opacity='0.05' stroke-width='2.6' stroke-linecap='round'/%3E%3C/g%3E%3C/defs%3E%3Cuse href='%23c' x='60' y='62'/%3E%3Cuse href='%23c' x='0' y='0'/%3E%3Cuse href='%23c' x='120' y='0'/%3E%3Cuse href='%23c' x='0' y='120'/%3E%3Cuse href='%23c' x='120' y='120'/%3E%3C/svg%3E")}
+.page-scroll{background-image:var(--pat)}
+#view-create .page-scroll{background-image:var(--pat),linear-gradient(rgba(246,239,221,.38),rgba(246,239,221,.55))}
+.drawer{background-image:var(--pat),linear-gradient(rgba(246,239,221,.90),rgba(246,239,221,.94)),var(--skin-panel);background-size:120px 120px,100% 100%,cover;background-position:0 0,0 0,center;background-repeat:repeat,no-repeat,no-repeat}
+.page-head{background-image:var(--pat),linear-gradient(rgba(251,247,234,.90),rgba(251,247,234,.93)),var(--skin-panel);background-size:120px 120px,100% 100%,cover;background-position:0 0,0 0,center;background-repeat:repeat,no-repeat,no-repeat}
+.attr-box{background-image:var(--pat)}
+.npc-card{background-image:var(--pat)}
+.bag-cell{background-image:var(--pat)}
+
+/* ── ④ 属性行单项重随小按钮 ── */
+.attr-reroll{flex:none;width:22px;height:22px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--bamboo-d);font-size:.8rem;line-height:1;display:flex;align-items:center;justify-content:center;padding:0}
+.attr-reroll:active{transform:rotate(-40deg);border-color:var(--gold-l)}
