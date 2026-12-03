@@ -614,6 +614,134 @@ throw e2;
 }
 }
 
+/* ═══════════ v57：主剧情流式输出 ═══════════
+   只供主剧情回合（ui 的 doTurn）使用；副 API 杂活仍走上面的 callLLM 非流式，
+   一行不沾。设计口径（圆圆定版）：
+   - 请求带 stream:true，按 OpenAI 兼容 SSE（data: 行 / [DONE] / delta.content）
+     逐块拼全文；每拼一段就把全文交给 onText 回调，ui 侧只渲染
+     streamVisibleText 剥过块尾的正文，半截结算/选项/心声块绝不外泄；
+   - 超时改「静默超时」：连续 STREAM_IDLE_MS 收不到新块（首包也算在内）
+     才中止，不再设总时长上限——长回合慢慢写不会被腰斩；
+   - 兼容兜底：响应不是 SSE（中转不给流、或返回整段 JSON）时，本次响应
+     直接按非流式整段读完返回，onText 一次性喂全文，玩家无感；
+   - 失败口径与 callLLM 对齐：429/5xx/网络错误/静默超时自动重试 1 次；
+     已接收的部分文本不落账（落账只认最终返回的完整原文，与非流式一致）；
+   - 玩家手动停止走 ctl（makeStreamControl）：中止后不重试、立即抛错，
+     ui 按现行失败回合处理（回滚 + 回填 + 重试钮）。 */
+const STREAM_IDLE_MS = 45000;
+function makeStreamControl(){
+const ctl = { aborted: false, _ac: null,
+abort(){ ctl.aborted = true; if(ctl._ac){ try{ ctl._ac.abort(); }catch(e){} } },
+_attach(ac){ ctl._ac = ac; if(ctl.aborted){ try{ ac.abort(); }catch(e){} } } };
+return ctl;
+}
+/* 流式中途的可见正文：截掉第一个块标记（结算/选项/心声）起的全部内容；
+   标记只流出一半（如尾巴是「【结」）时，若它是某块标记的前缀也截掉——
+   半截标记与半截块内容都不给玩家看见。块标记由 LB/RB 运行时生成（data.js） */
+function streamVisibleText(full){
+if(!full) return "";
+let cut = full.length;
+for(const tag of ["结算", "选项", "心声"]){
+const idx = full.indexOf(LB + tag + RB);
+if(idx >= 0 && idx < cut) cut = idx;
+}
+const lb = full.lastIndexOf(LB);
+if(lb >= 0 && lb < cut){
+const tail = full.slice(lb);
+if(!tail.includes(RB) && tail.length <= 5
+&& ["结算", "选项", "心声"].some(t => (LB + t + RB).startsWith(tail))) cut = lb;
+}
+return full.slice(0, cut).replace(/\s+$/, "");
+}
+async function callLLMStreamOnce(url, p, body, onText, ctl){
+const ac = new AbortController();
+if(ctl && ctl._attach) ctl._attach(ac);
+let idleTimer = null, reader = null;
+const armIdle = () => { clearTimeout(idleTimer); idleTimer = setTimeout(() => { try{ ac.abort(); }catch(e){} }, STREAM_IDLE_MS); };
+try{
+armIdle();   /* 首包等待同样受静默超时管辖 */
+const res = await fetch(url, {
+method:"POST",
+headers:{ "Content-Type":"application/json", "Authorization":"Bearer " + p.key},
+body: JSON.stringify(Object.assign({}, body, { stream: true })),
+signal: ac.signal
+});
+if(!res.ok){ const e = new Error("API 请求失败：" + res.status); e.status = res.status; throw e; }
+const ct = (res.headers && typeof res.headers.get === "function") ? (res.headers.get("content-type") || "") : "";
+if(!/event-stream/i.test(ct) || !res.body || typeof res.body.getReader !== "function"){
+/* 兜底：不是 SSE——按非流式整段读（中转可能直接回整段 JSON） */
+const rawText = await res.text();
+let data = null;
+try{ data = JSON.parse(rawText); }catch(e){}
+const txt = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
+if(!txt) throw new Error("API 返回为空");
+if(onText) onText(txt);
+return txt;
+}
+reader = res.body.getReader();
+const decoder = new TextDecoder("utf-8");
+let buf = "", full = "";
+const eatLine = line => {
+line = line.trim();
+if(!line.startsWith("data:")) return;
+const payload = line.slice(5).trim();
+if(!payload || payload === "[DONE]") return;
+let delta = "";
+try{
+const j = JSON.parse(payload);
+const d = j && j.choices && j.choices[0] && j.choices[0].delta;
+if(d && typeof d.content === "string") delta = d.content;
+}catch(e){}   /* 坏行跳过，不掀翻整回合 */
+if(delta){ full += delta; if(onText) onText(full); }
+};
+armIdle();
+for(;;){
+const chunk = await reader.read();
+if(chunk.done) break;
+armIdle();   /* 每来一块重置静默计时 */
+buf += decoder.decode(chunk.value, { stream: true });
+let nl;
+while((nl = buf.indexOf("\n")) >= 0){
+eatLine(buf.slice(0, nl));
+buf = buf.slice(nl + 1);
+}
+}
+if(buf.trim()) eatLine(buf);   /* 收尾残行（末行无换行符时） */
+if(!full) throw new Error("API 返回为空");
+return full;
+}catch(e){
+if(ctl && ctl.aborted){
+const ae = new Error("已停止生成");
+ae.name = "AbortError"; ae.userAborted = true;
+throw ae;
+}
+if(e && e.name === "AbortError"){
+const te = new Error("API 请求超时（45 秒无新内容），请稍后重试");
+te.name = "AbortError"; te.streamIdle = true;
+throw te;
+}
+throw e;
+}finally{
+clearTimeout(idleTimer);
+if(reader){ try{ reader.cancel(); }catch(e){} }
+}
+}
+async function callLLMStream(settings, messages, onText, ctl){
+const p = pickApi(settings, "main");
+if(!p) throw new Error("未配置 API");
+const url = p.base.replace(/\/+$/,"") + "/chat/completions";
+const body = { model: p.model || "gpt-4o-mini", messages, temperature: 0.85 };
+try{
+return await callLLMStreamOnce(url, p, body, onText, ctl);
+}catch(e){
+if(ctl && ctl.aborted) throw e;   /* 玩家手动停止：不重试，立即走失败回合 */
+const retryable = (e && (e.status === 429 || e.status === 500 || e.status === 502 || e.status === 503 || e.status === 504)) || (e && e.name === "AbortError") || (e instanceof TypeError);
+if(!retryable) throw e;
+await new Promise(r => setTimeout(r, 2000));
+return await callLLMStreamOnce(url, p, body, onText, ctl);
+}
+}
+
 /* ═══════════ 结算解析与落账 ═══════════
 三保险（清单）：宽容解析 → 失败保留正文跳过结算并记录 → 状态可在角色面板手改。
 解析失败绝不吞正文：正文照常入剧情流，错误写进 settleLog。 */
