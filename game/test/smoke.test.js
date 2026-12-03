@@ -427,7 +427,7 @@ function assertTurnSucceeded(snap, label) {
     ok(!css.includes("--band:23vh") && !css.includes("--band:32vh"), "v66：veil 的 --band 晕染层已删（纸面渐变全撤）");
     ok(!css.includes("mask-image:linear-gradient(180deg,transparent 0,#000 3.5vh"), "v66：feed 上下渐隐 mask 已连源头一并删除（不再靠后置覆盖摘除）");
     ok(ui.includes('classList.toggle("paper-on"') && ui.includes('classList.toggle("pf2"'), "v63：renderStory 给 view/feed 打 paper-on/pf2 标（心魔劫中不打）");
-    ok(html.includes("?v=66") && !html.includes("?v=65"), "v66：index.html 引用统一 ?v=66");
+    ok(html.includes("?v=67") && !html.includes("?v=66"), "v67：index.html 引用统一 ?v=67");
   }
 
   /* ── 8) v65 真机热修：纸面不糊 / 拖得动 / 墨色接管 ── */
@@ -478,8 +478,40 @@ function assertTurnSucceeded(snap, label) {
     ok(wrap.classList.contains("paper") && !wrap.classList.contains("blurred"), "v65：劫毕回纸面且仍无 blurred");
   }
 
-  /* ── 9) 游离异步异常清点 ── */
-  console.log("9) 游离异步异常");
+  /* ── 9) v67 收藏星/重演钮回合末行内化 + 正文字重 700 ── */
+  console.log("9) v67 星/重演钮入行内末行（不挡字）/ 正文 700 字重 + 字色回退");
+  {
+    const css = fs.readFileSync(__dirname + "/../css/style.css", "utf8");
+    const ui = fs.readFileSync(__dirname + "/../js/ui.js", "utf8");
+    const html = fs.readFileSync(__dirname + "/../index.html", "utf8");
+    /* 星/重演钮：模板里住回合末尾的 .turn-acts 行内行，不再是回合开头的浮钮 */
+    ok(ui.includes('class="turn-acts"'), "v67：ui.js 回合模板含行内控件行 .turn-acts");
+    ok(ui.indexOf('class="turn-acts"') > ui.indexOf('.map(renderStoryPara).join("")'), "v67：.turn-acts 排在正文段落 join 之后（回合末尾、不压字）");
+    ok(!ui.includes('canReroll ? " has-reroll"'), "v67：模板不再给回合加 has-reroll 让位类（浮钮退役）");
+    /* CSS：两钮 static 行内排布；星摘金圈底、只留 18px 描边星，已收藏填实 */
+    ok(css.includes(".story-feed .turn-acts{") && css.includes("justify-content:flex-end"), "v67：.turn-acts 是右对齐的行内 flex 行（占自己的一行）");
+    ok(css.includes(".story-feed .fav-btn{position:static"), "v67：收藏星改 static——不再是回合内的绝对定位浮钮");
+    ok(css.includes(".story-feed .reroll-btn{position:static"), "v67：重演钮同样改 static、行内小字呈现");
+    ok(css.includes(".story-feed .fav-btn .ic{width:18px;height:18px}"), "v67：星形约 18px（摘金圈底、只留描边星形）");
+    ok(css.includes(".story-feed .fav-btn.on .ic{fill:currentColor}"), "v67：已收藏时星形填实（.on .ic fill:currentColor）");
+    ok(css.includes(".story-feed .turn.has-reroll{padding-top:0}"), "v67：has-reroll 顶部让位 padding 退役（行内行不需要让位）");
+    /* 正文字重：霞鹜文楷 fontsource 包无 600（600.css 实测 404、包内字重仅 300/500/700）→ 走 700 + 字色回退一档 */
+    ok(html.includes("@fontsource/lxgw-wenkai@5.2.5/700.css"), "v67：index.html 补引霞鹜文楷 700 字重 CSS（包内无 600，走 700 路线）");
+    ok(css.includes("font-weight:700;color:#45423C"), "v67：剧情正文字重钉 700、字色由 #3B3A36 回退一档到 #45423C（平衡粗黑感）");
+    ok(css.includes(".story-feed .turn:not(.guide-card) > p:not(.player-line)"), "v67：字重/字色作用域只挂剧情正文段（玩家行/注记/赠礼/契约/等待行不跟粗）");
+    /* DOM 级：渲染后星住在回合末尾的 .turn-acts 里、回合开头不再是浮钮 */
+    const { sandbox, document } = boot();
+    await arrange(sandbox, { stream: false });
+    vm.runInContext("renderStory();", sandbox);
+    const feedHTML = document._registry.get("#story-feed").innerHTML;
+    const actsAt = feedHTML.indexOf('class="turn-acts"');
+    const favAt = feedHTML.indexOf("fav-btn");
+    ok(actsAt > -1 && favAt > actsAt, "v67：渲染后收藏星位于 .turn-acts 行内（回合末尾），不是浮在回合开头");
+    ok(!feedHTML.includes('<div class="turn"><button class="fav-btn'), "v67：回合开头不再是浮钮星（旧浮钮结构消失）");
+  }
+
+  /* ── 10) 游离异步异常清点 ── */
+  console.log("10) 游离异步异常");
   await new Promise(r => setTimeout(r, 30));
   ok(!strayErrors.some(e => e.includes("is not defined")), `无游离 ReferenceError（收集到 ${strayErrors.length} 条游离异常，均非未定义引用）`);
 
