@@ -55,9 +55,10 @@ return {
 v14：固定地点扩至 11 个；「本宗山门 / 师尊峰头」不在此表，由 engine.allLocations()
 按玩家宗门动态生成并置于列表首位（旧版写死的「青云宗 · 山门」条目已移除）。
 img = assets/locations/ 下的文件名（不带扩展名）；无专属图的地点给 cat，
-取图走 LOC_CAT_IMG 分类兜底（分类图正图待补，暂借同类现有地点图）。 */
+取图走 LOC_CAT_IMG 分类兜底（v19：分类正图已补，圆圆自生 P7 五图 →
+assets/locations/cat_*.webp；林、谷两类暂借「山」图，等后续补图）。 */
 const LOC_CATS = ["山","水","城","秘境","荒原","林","谷"];
-const LOC_CAT_IMG = {"山":"loc_yunmeng","水":"loc_yunmeng","城":"loc_fangshi","秘境":"loc_youming","荒原":"loc_youming","林":"loc_wanhua","谷":"loc_wanhua"};
+const LOC_CAT_IMG = {"山":"cat_shan","水":"cat_shui","城":"cat_cheng","秘境":"cat_mijing","荒原":"cat_huangye","林":"cat_shan","谷":"cat_shan"};
 const LOCATIONS = [
 {id:"fangshi", name:"落霞坊市", desc:"散修与宗门弟子混杂的坊市，五店林立，消息最灵通的地方。", img:"loc_fangshi", cat:"城"},
 {id:"wanhua", name:"万花谷", desc:"四季花开不败，谷中多医修与花灵，香气有安神之效。", img:"loc_wanhua", cat:"谷"},
