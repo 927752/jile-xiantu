@@ -953,3 +953,36 @@ body.fx-off .amb-mist{animation:none}
 .home-date::before{left:-2px}
 .home-date::after{right:-2px}
 .tb-user::before{background:linear-gradient(95deg,rgba(35,64,68,.92) 0%,rgba(41,76,80,.86) 45%,rgba(49,95,93,.78) 72%,rgba(49,95,93,.62) 85%,rgba(49,95,93,.18) 95%,rgba(49,95,93,0) 100%)}
+
+/* ═══════════ v30 头像框实图 + 底部排位（2026-12-03，圆圆自生头像框图 + Gemini 排位建议）═══════════
+   ① 头像框换实图：圆圆自生的金 + 米白云纹圆框（顶部莲花冠嵌青珠、底部菱形坠、
+      纯白底）已按 v18/v22 管线加工为 avatar_frame.png（连通域抠外围白底、内圆
+      封闭白区一并清透、边缘去污染 + alpha 侵蚀 1px，三背景 QA 存档
+      assets/ui/audit/avatar_frame_audit.png，深底无白边、宣纸底无灰边）。
+      内圆几何实测（原图 2048 口径，对内圆白区逐行宽做圆拟合）：圆心
+      (49.95%, 51.23%)、开口直径 71.86%（左右最大横距 72.85%）；CSS 里头像
+      img 放 73.5%（比开口大一圈压边，溢出部分被框图环带盖住，不留透光月牙）。
+      .tb-ava-wrap 放大到 88×88；v27 的 CSS 齿纹环 ::before 停用（content:none）、
+      ::after 改职承载框图（满铺、最上层、pointer-events:none 不挡头像点击——
+      点击绑定在 .tb-avatar 本体、落点在内圆里）；头像 img 撤 v15 的双环金边与
+      阴影（框图自带环带），按内圆几何绝对定位内嵌（left 13.20% / top 14.48% /
+      73.5% 见方、border-radius:50%、object-fit:cover）。
+      「弟子/师尊」徽章保留：由右下改压框图左下角外侧（left:-6px、bottom:3px、
+      z-index 3 在框图之上），避开底部菱坠与左右云纹主体。
+   ② 底部排位（Gemini 建议、圆圆在看）：.home-quick 两枚方钮撤出左下角，移
+      到右下与「进入剧情」牌同一水平线——整组底边对齐 bottom:20px：进入剧情
+      牌 right:12px（由 16px 收齐到主页右网格），方钮组在其左侧、与牌留 8px，
+      即 right = 12 + 190（牌宽）+ 8 = 210px，顺序 [新][存][进入剧情]；方钮
+      间距 9px → 8px 与组间距统一。左侧只剩系统000 球（默认位 bottom:118px，
+      与方钮新位一右一左、纵深也错开，不重叠）。系统面板内「新的开始」入口
+      本轮不动。 */
+.tb-ava-wrap{width:88px;height:88px}
+.tb-ava-wrap::before{content:none}
+.tb-ava-wrap::after{content:"";position:absolute;inset:0;width:auto;height:auto;z-index:2;pointer-events:none;
+  transform:none;border:none;box-shadow:none;
+  background:url("../assets/ui/avatar_frame.png") center/contain no-repeat}
+.tb-avatar{position:absolute;z-index:1;left:13.20%;top:14.48%;width:73.50%;height:73.50%;
+  border:none;border-radius:50%;box-shadow:none;object-fit:cover}
+.tb-badge{z-index:3;right:auto;left:-6px;bottom:3px}
+.btn-enter{bottom:20px;right:12px}
+.home-quick{left:auto;right:210px;bottom:20px;gap:8px}
