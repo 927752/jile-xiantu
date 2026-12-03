@@ -427,7 +427,7 @@ function assertTurnSucceeded(snap, label) {
     ok(!css.includes("--band:23vh") && !css.includes("--band:32vh"), "v66：veil 的 --band 晕染层已删（纸面渐变全撤）");
     ok(!css.includes("mask-image:linear-gradient(180deg,transparent 0,#000 3.5vh"), "v66：feed 上下渐隐 mask 已连源头一并删除（不再靠后置覆盖摘除）");
     ok(ui.includes('classList.toggle("paper-on"') && ui.includes('classList.toggle("pf2"'), "v63：renderStory 给 view/feed 打 paper-on/pf2 标（心魔劫中不打）");
-    ok(html.includes("?v=73") && !html.includes("?v=72"), "v73：index.html 引用统一 ?v=73");
+    ok(html.includes("?v=74") && !html.includes("?v=73"), "v74：index.html 引用统一 ?v=74");
   }
 
   /* ── 8) v65 真机热修：纸面不糊 / 拖得动 / 墨色接管 ── */
@@ -1060,16 +1060,145 @@ function assertTurnSucceeded(snap, label) {
       ok(snapQ.includes("宗门归属：主角是青云宗的人"), "v73 快照：青云宗玩家本人的防串宗行照常点名青云宗");
     }
 
-    /* index.html 源码：顶栏占位不再写死青云宗、版本统一 ?v=73 */
+    /* index.html 源码：顶栏占位不再写死青云宗、版本统一 ?v=74 */
     {
       const html = fs.readFileSync(__dirname + "/../index.html", "utf8");
       ok(!html.includes('id="story-loc">青云宗'), "v73 源码：剧情顶栏占位文本不再写死青云宗");
-      ok(!html.includes("?v=72") && (html.match(/\?v=73/g) || []).length === 7, "v73 源码：index.html 全部引用统一 ?v=73");
+      ok(!html.includes("?v=73") && (html.match(/\?v=74/g) || []).length === 7, "v74 源码：index.html 全部引用统一 ?v=74");
     }
   }
 
-  /* ── 18) 游离异步异常清点 ── */
-  console.log("18) 游离异步异常");
+  /* ── 19) v74 上下文经济包 ── */
+  console.log("19) v74 上下文经济包（拼装顺序为缓存让路 / 窗口 30 可调 / 阈值 50 可调+摘要加长 / 手动压缩）");
+  {
+    const { sandbox, clock } = boot();
+    await arrange(sandbox, { stream: false });
+    const ev = s => vm.runInContext(s, sandbox);
+    const CARDJ = JSON.stringify(CARD);
+
+    /* 默认预设顺序：marker 依次 世界书前/后→核心→长期→近期→快照，快照垫底、结算协议紧挨其前 */
+    {
+      const ids = ev(`defaultPreset().map(p => p.id)`);
+      ok(ids[ids.length - 1] === "p-char" && ids[ids.length - 2] === "p-settle", "v74 预设：默认顺序里快照垫底、结算协议紧挨其前");
+      const markers = ev(`defaultPreset().filter(p => p.type === "marker").map(p => p.marker)`);
+      ok(JSON.stringify(markers) === JSON.stringify(["worldInfoBefore", "worldInfoAfter", "memoryCore", "memoryLong", "history", "charState"]),
+        "v74 预设：marker 顺序 = 世界书前/后 → 核心记忆 → 长期记忆 → 近期剧情 → 状态快照");
+    }
+
+    /* loadSettings 存量迁移：旧序一次性挪正；标记落盘后玩家手动排序不再被干预 */
+    {
+      const r = ev(`(() => {
+        const old = defaultPreset();
+        const [ch] = old.splice(old.findIndex(p => p.id === "p-char"), 1);
+        old.splice(2, 0, ch);   /* 伪造 v73 旧序：快照排在第 3 位 */
+        localStorage.setItem("jlt_settings_v1", JSON.stringify({ apiProfiles: [], worldbook: defaultWorldBook(), preset: old }));
+        const s1 = loadSettings();
+        const last1 = s1.preset[s1.preset.length - 1].id;
+        const flag = s1.ctxOrderV74 === true;
+        const [ch2] = s1.preset.splice(s1.preset.findIndex(p => p.id === "p-char"), 1);
+        s1.preset.unshift(ch2);   /* 玩家手动把快照挪到最前并落盘 */
+        localStorage.setItem("jlt_settings_v1", JSON.stringify(s1));
+        const s2 = loadSettings();
+        return { last1, flag, first2: s2.preset[0].id };
+      })()`);
+      ok(r.last1 === "p-char" && r.flag, "v74 迁移：老设置旧序被一次性挪正（快照垫底 + ctxOrderV74 标记）");
+      ok(r.first2 === "p-char", "v74 迁移：标记后玩家手动把快照挪到最前，loadSettings 不再干预");
+    }
+
+    /* 新设置：默认值与钳制（窗口 30 / 阈值 50；越界钳回 60 / 10） */
+    {
+      const d = ev(`(() => { localStorage.removeItem("jlt_settings_v1"); const s = loadSettings(); return { w: s.recentWindow, t: s.summaryThreshold }; })()`);
+      ok(d.w === 30 && d.t === 50, `v74 设置：recentWindow 默认 30、summaryThreshold 默认 50（实际 ${d.w}/${d.t}）`);
+      const c = ev(`(() => { localStorage.setItem("jlt_settings_v1", JSON.stringify({ apiProfiles: [], worldbook: defaultWorldBook(), preset: defaultPreset(), recentWindow: 999, summaryThreshold: 3 })); const s = loadSettings(); return { w: s.recentWindow, t: s.summaryThreshold }; })()`);
+      ok(c.w === 60 && c.t === 10, `v74 设置：越界值钳回窗口上限 60 / 阈值下限 10（实际 ${c.w}/${c.t}）`);
+    }
+
+    /* 拼装顺序实测：快照在结算协议与自定义条目之后、紧贴玩家输入之前 */
+    {
+      const contents = ev(`(() => {
+        const st = newGameState(JSON.parse(JSON.stringify(${CARDJ})));
+        st.story.push({ role: "player", text: "旧话一" }, { role: "story", text: "旧事一" });
+        return assembleMessages(settings, st, "本回合输入XYZ").map(m => m.content);
+      })()`);
+      const idx = frag => contents.findIndex(c => String(c).includes(frag));
+      const iSnap = idx("主控与当前状态"), iSettle = idx("输出协议 · 结算"), iCustom = idx("（待填写）");
+      const iStyle = idx("请续写这一回合"), iHist = contents.findIndex(c => c === "旧事一");
+      ok(iSnap > -1 && iSettle > -1 && iSnap > iSettle, "v74 拼装：状态快照排在结算协议之后");
+      ok(iCustom > -1 && iSnap > iCustom, "v74 拼装：状态快照排在自定义条目之后");
+      ok(iHist > -1 && iStyle > iHist && iSettle > iStyle, "v74 拼装：近期剧情 → 输出要求 → … → 结算协议的相对次序成立");
+      ok(contents[contents.length - 1] === "本回合输入XYZ" && String(contents[contents.length - 2]).includes("主控与当前状态"),
+        "v74 拼装：快照紧贴玩家输入之前（整表倒数第二条）");
+    }
+
+    /* 原文窗口：默认 30 条入列；改设置即生效（账面与逻辑同读一处设置） */
+    {
+      const counts = ev(`(() => {
+        const st = newGameState(JSON.parse(JSON.stringify(${CARDJ})));
+        st.story = [];
+        for(let i = 0; i < 40; i++) st.story.push({ role: i % 2 ? "story" : "player", text: "条目" + i });
+        const n30 = assembleMessages(settings, st, "x").filter(m => String(m.content).startsWith("条目")).length;
+        settings.recentWindow = 10;
+        const n10 = assembleMessages(settings, st, "x").filter(m => String(m.content).startsWith("条目")).length;
+        settings.recentWindow = 30;
+        return { n30, n10 };
+      })()`);
+      ok(counts.n30 === 30 && counts.n10 === 10, `v74 窗口：默认带最近 30 条、滑杆改 10 即只带 10（实际 ${counts.n30}/${counts.n10}）`);
+    }
+
+    /* 阈值 50：49 条未摘要不触发；攒到 50 条触发一次并推进水位、提要入核心记忆 */
+    {
+      ev(`settings.autoSummary = true;`);
+      let calls = 0;
+      sandbox.fetch = async () => { calls++; return jsonResponse({ choices: [{ message: { content: "这是收束好的前情提要正文，记着旧事种种。" } }] }); };
+      ev(`state = (() => { const st = newGameState(JSON.parse(JSON.stringify(${CARDJ}))); st.story = [];
+        for(let i = 0; i < 79; i++) st.story.push({ role: i % 2 ? "story" : "player", text: "事" + i }); return st; })();`);
+      ok(ev(`summaryPendingCount(state)`) === 49, "v74 阈值：79 条剧情、窗口 30、水位 0 → 待摘要恰 49 条");
+      ev(`maybeAutoSummarize();`);
+      await clock.flush();
+      ok(calls === 0, "v74 阈值：49 条未攒够 50，自动摘要不触发（零调用）");
+      ev(`state.story.push({ role: "story", text: "事79" });`);
+      ev(`maybeAutoSummarize();`);
+      await clock.flush(); await clock.flush();
+      ok(calls === 1, `v74 阈值：攒到 50 条触发一次摘要调用（实际 ${calls} 次）`);
+      ok(ev(`state.memory.summarizedUpTo`) === 50, "v74 阈值：摘要后水位推进到窗口边缘（50）");
+      ok(ev(`state.memory.core.some(l => l.includes("前情提要"))`), "v74 阈值：前情提要已存进核心记忆");
+      ok(ev(`summaryPendingCount(state)`) === 0, "v74 阈值：触发后待摘要清零");
+    }
+
+    /* 手动压缩：低于阈值也一键清零未摘要；接口失败 → 收束 0 条、水位不推进 */
+    {
+      ev(`state = (() => { const st = newGameState(JSON.parse(JSON.stringify(${CARDJ}))); st.story = [];
+        for(let i = 0; i < 42; i++) st.story.push({ role: i % 2 ? "story" : "player", text: "事" + i }); return st; })();`);
+      ok(ev(`summaryPendingCount(state)`) === 12, "v74 手动：42 条剧情、窗口 30 → 待压缩 12 条（远低于阈值 50）");
+      let calls = 0;
+      sandbox.fetch = async () => { calls++; return jsonResponse({ choices: [{ message: { content: "手动收束好的提要正文。" } }] }); };
+      await ev(`runManualCompress()`);
+      await clock.flush();
+      ok(calls === 1 && ev(`summaryPendingCount(state)`) === 0, `v74 手动：立即压缩一次清零未摘要（调用 ${calls} 次）`);
+      ok(ev(`state.memory.summarizedUpTo`) === 12, "v74 手动：水位推进到窗口边缘（12）");
+      ev(`for(let i = 0; i < 5; i++) state.story.push({ role: "story", text: "新事" + i });`);
+      sandbox.fetch = async () => { throw new Error("network down"); };
+      const r = await ev(`runAutoSummary(state, { manual: true })`);
+      await clock.flush();
+      ok(r === 0 && ev(`state.memory.summarizedUpTo`) === 12, "v74 手动：接口失败 → 收束 0 条、水位不推进（与自动同口径）");
+      ok(ev(`summaryPendingCount(state)`) === 5, "v74 手动：失败后 5 条仍挂在待压缩里，等下次再试");
+    }
+
+    /* 源码断言：窗口/阈值的新控件在位，写死的 14 与 8 已从逻辑里退场 */
+    {
+      const ui = fs.readFileSync(__dirname + "/../js/ui.js", "utf8");
+      const eng = fs.readFileSync(__dirname + "/../js/engine.js", "utf8");
+      ok(ui.includes('id="sys-recent-window"') && ui.includes('id="sys-summary-threshold"') && ui.includes('id="sys-compress-now"'),
+        "v74 源码：系统面板两根新滑杆 + 「立即压缩」钮在位");
+      ok(ui.includes("sys-compress-count") && ui.includes("summaryPendingCount(state)"), "v74 源码：待收束计数显示读 summaryPendingCount（与逻辑同口径）");
+      ok(!eng.includes("slice(-14)") && !ui.includes("story.length - 14") && !ui.includes("summaryPendingCount(state) < 8"),
+        "v74 源码：拼装与摘要逻辑里再无写死的窗口 14 / 阈值 8");
+      ok(ui.includes("300–450") && ui.includes("text.length > 600"), "v74 源码：摘要目标放宽到 300–450 字、单条截断放宽到 600");
+    }
+  }
+
+  /* ── 20) 游离异步异常清点 ── */
+  console.log("20) 游离异步异常");
   await new Promise(r => setTimeout(r, 30));
   ok(!strayErrors.some(e => e.includes("is not defined")), `无游离 ReferenceError（收集到 ${strayErrors.length} 条游离异常，均非未定义引用）`);
 
