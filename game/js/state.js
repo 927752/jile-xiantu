@@ -33,6 +33,8 @@ function loadSettings(){
   if(typeof s.autoSummary !== "boolean") s.autoSummary = true;
   /* v17 NPC 人设小传开关：默认开（关掉后新人物不再生成小传，已生成的小传保留展示与注入） */
   if(typeof s.npcPersona !== "boolean") s.npcPersona = true;
+  /* v21 世界自运转开关：默认开（关掉后时间流逝不再触发江湖演化，已存传闻保留） */
+  if(typeof s.worldTurn !== "boolean") s.worldTurn = true;
   /* v16 主/副 API 分工：老设置迁移——当前启用配置自动视为主 API，副 API 留空；
      两个字段只存配置 id，配置本体仍在 apiProfiles 里 */
   if(typeof s.mainApiId !== "string") s.mainApiId = s.activeProfileId || (s.apiProfiles[0] ? s.apiProfiles[0].id : "");
@@ -98,7 +100,10 @@ function newGameState(card){
     learned: [],                                  // 已领悟功法（商城功法类，限购 1）
     titles: [],                                   // 称号（抽奖等授予）
     shopBought: {},                               // 商城购买计数 {商品名: 次数}
-    stats: { breakthroughs: 0, realmsDone: 0 }    // 主线触发计数
+    stats: { breakthroughs: 0, realmsDone: 0 },   // 主线触发计数
+    /* ── v21 世界自运转 ── */
+    rumors: [],                                   // 江湖传闻 {id, date, type, rel, text, read}，上限 30 条
+    marketBuzz: null                              // 坊市价格风声 {cat, factor, expiresDay}，同一时间只留最新一条
   };
 }
 
@@ -113,6 +118,9 @@ function ensureState(st){
   if(!st.shopBought) st.shopBought = {};
   if(!st.stats) st.stats = { breakthroughs: 0, realmsDone: 0 };
   if(!Array.isArray(st.locRegistry)) st.locRegistry = [];   // v14：动态地点注册表
+  /* v21：江湖传闻与坊市风声字段迁移（老档默认空） */
+  if(!Array.isArray(st.rumors)) st.rumors = [];
+  if(st.marketBuzz === undefined) st.marketBuzz = null;
   /* v16：记忆结构补齐 + AI 摘要水位线迁移（老档默认 0 = 尚未摘要过） */
   if(!st.memory) st.memory = { core: [], long: [] };
   if(!Array.isArray(st.memory.core)) st.memory.core = [];
@@ -166,6 +174,11 @@ function advanceTime(state, days){
      公式见 BUILD_NOTES 第 46 条；typeof 守卫保证单独加载 state.js 时不报错 */
   if(typeof onTimeAdvanced === "function") onTimeAdvanced(state, days, notes);
   if(after !== before) state.eventLog.push(`${fmtTime(state.time)}：时间推进 ${days} 天。`);
+  /* v21：世界自运转——单次推进 ≥3 天时，请 ui 侧异步演化江湖（江湖传闻，副 API 杂活）；
+     typeof 守卫 + try 包裹：ui 未加载/开关关时静默跳过，绝不影响时间结算本身 */
+  if(days >= 3 && typeof maybeWorldEvolve === "function"){
+    try{ maybeWorldEvolve(state, days); }catch(e){}
+  }
   return notes;
 }
 
