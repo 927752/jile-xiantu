@@ -107,7 +107,10 @@ function newGameState(card){
     rumors: [],                                   // 江湖传闻 {id, date, type, rel, text, read}，上限 30 条
     marketBuzz: null,                             // 坊市价格风声 {cat, factor, expiresDay}，同一时间只留最新一条
     /* ── v23 NPC 来信 ── */
-    letters: []                                   // 来信 {id, npcId, name, date, absDay, text, read, replied, replyText}，上限 30 封
+    letters: [],                                  // 来信 {id, npcId, name, date, absDay, text, read, replied, replyText}，上限 30 封
+    /* ── v24 名场面收藏 ── */
+    scenes: [],                                   // 名场面 {id, sid, date, loc, text, speaker}，上限 50 条（满提示先删，不自动删）
+    storySeq: 0                                   // story 条目稳定 id（sid）分配计数：只增不减，收藏按 sid 判定
   };
 }
 
@@ -127,6 +130,15 @@ function ensureState(st){
   if(st.marketBuzz === undefined) st.marketBuzz = null;
   /* v23：来信字段迁移（老档默认空信匣） */
   if(!Array.isArray(st.letters)) st.letters = [];
+  /* v24：名场面字段迁移（老档默认空画廊）+ story 条目稳定 id（sid）补齐——
+     已有 sid 的条目原样保留并把计数推到其最大值之后，缺号的按条目顺序依次
+     分配，保证同一条目在历次加载间号码稳定（收藏按 sid 判定，不能漂移） */
+  if(!Array.isArray(st.scenes)) st.scenes = [];
+  if(typeof st.storySeq !== "number" || !(st.storySeq >= 0)) st.storySeq = 0;
+  if(Array.isArray(st.story)) for(const t of st.story){
+    if(t && typeof t.sid === "number"){ if(t.sid > st.storySeq) st.storySeq = t.sid; }
+    else if(t) t.sid = ++st.storySeq;
+  }
   /* v16：记忆结构补齐 + AI 摘要水位线迁移（老档默认 0 = 尚未摘要过） */
   if(!st.memory) st.memory = { core: [], long: [] };
   if(!Array.isArray(st.memory.core)) st.memory.core = [];
