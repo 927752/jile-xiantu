@@ -549,6 +549,26 @@ if(state.story.length === 0 &&!sending){
 doTurn(state.card.route === "master" ? "开局：我端坐于峰顶洞府之中，俯瞰宗门上下。" : "开局：我睁开眼，环顾四周。", true);
 }
 }
+/* v38：最新剧情正文回合（role=story）的下标与重演钮显隐判定——抽成纯函数，
+   供渲染调用与 Node 逻辑断言共用同一份代码（断言见 BUILD_NOTES 的 v38 条目）。
+   v60 紧急修复：这三个函数自 v38 起一直误嵌在 renderStory 函数体内（函数级作用域），
+   renderStory 内部调用没事，但 doTurn 在置位/复位 sending 后调用的 syncRerollDisabled
+   够不着它——真机 v59 发送回合在发请求前就被 ReferenceError 打断（报错原文
+   「syncRerollDisabled is not defined」，且 v57 时代该异常被旧失败路径吞掉、
+   表现为无字无报错）。现按 v38 本意提升到文件顶层：定义内容一字未改，
+   renderStory 与 doTurn 共用同一份。冒烟测试见 test/smoke.test.js。 */
+function lastStoryIndex(st){
+let idx = -1;
+if(st && Array.isArray(st.story)) st.story.forEach((t, i) => { if(t.role === "story") idx = i; });
+return idx;
+}
+function showReroll(idx){
+return !!state && idx >= 0 && idx === lastStoryIndex(state)
+&& Array.isArray(state.snapshots) && state.snapshots.length > 0 && !!lastTurnInput;
+}
+function syncRerollDisabled(){
+$$("#story-feed .reroll-btn").forEach(b => { b.disabled = sending; });
+}
 /* 剧情段落：以「NPC名：」开头的段落渲染为带头像的说话人行，其余为普通叙述段 */
 function renderStoryPara(p){
 const m = p.match(/^([^：:\n]{1,10})：(.*)$/s);
@@ -587,20 +607,9 @@ if(feedEl) feedEl.addEventListener("click", e => { if(e.target === feedEl) toggl
 }
 fxSyncMood();   /* v14：地点可能因结算旅行变化，氛围跟着换 */
 const feed = $("#story-feed");
-/* v38：最新剧情正文回合（role=story）的下标与重演钮显隐判定——抽成纯函数，
-   供渲染调用与 Node 逻辑断言共用同一份代码（断言见 BUILD_NOTES 的 v38 条目） */
-function lastStoryIndex(st){
-let idx = -1;
-if(st && Array.isArray(st.story)) st.story.forEach((t, i) => { if(t.role === "story") idx = i; });
-return idx;
-}
-function showReroll(idx){
-return !!state && idx >= 0 && idx === lastStoryIndex(state)
-&& Array.isArray(state.snapshots) && state.snapshots.length > 0 && !!lastTurnInput;
-}
-function syncRerollDisabled(){
-$$("#story-feed .reroll-btn").forEach(b => { b.disabled = sending; });
-}
+/* v60：lastStoryIndex / showReroll / syncRerollDisabled 三个纯函数已提升到
+   renderStoryPara 之前的文件顶层（见彼处 v60 注）——此前它们误嵌在本函数体内，
+   doTurn 里的调用够不着，v59 真机发送回合当场 ReferenceError。此处不再重复定义。 */
 feed.innerHTML = state.story.map((t, idx) => {
 /* v24：story 条目稳定 id（sid）惰性补齐——ensureState 已给老档批量分配，这里兜住
    本回合刚 push、还没经迁移的新条目；收藏钮按 sid 判定，渲染前人人有号 */
