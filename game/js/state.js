@@ -175,6 +175,7 @@ function newGameState(card){
     npcSeq: 0,
     statuses: [],                                 // {id,name,source,expiresDay,note} 结构化状态（生命周期）
     story: [],                                    // {role:'story'|'player'|'note', text}
+    openingPlayed: false,                         // v76 开局首幕标记：开场回合成功落账后才置 true（engine.settleOpeningTurn），防重复触发的唯一真相
     choices: [],
     turn: 0,
     questStep: 0,                                 // 主线骨架进度（MAIN_QUEST_STEPS 下标）
@@ -405,6 +406,12 @@ function ensureState(st){
   for(const k of ["clothes","pendant","accessory","weapon"]) if(!(k in st.worn)) st.worn[k] = null;
   if(!Array.isArray(st.keepsakeBadges)) st.keepsakeBadges = [];
   if(typeof ensureBatchmate === "function") ensureBatchmate(st);
+  /* v76：开局首幕标记迁移——老档没有此字段时，按「是否已有真实回合」定值：
+     已有玩家言行/剧情正文的存档一律视为开局已过（永不补演开场）；尚无任何
+     真实回合的（v76 前建的空白新档）置 false，等配好 API 后首次进剧情补触发。
+     失败 note、引导卡条目都不算真实回合，不拦补触发 */
+  if(typeof st.openingPlayed !== "boolean")
+    st.openingPlayed = Array.isArray(st.story) && st.story.some(t => t && (t.role === "player" || t.role === "story"));
   capLogs(st);    /* v33：导入的旧档两本流水一并封顶（审查 P2-11） */
   capStory(st);   /* v33：导入的超长 story 一并执行硬上限（审查 P0-1） */
   return st;
