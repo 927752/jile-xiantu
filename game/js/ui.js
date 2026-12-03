@@ -2,6 +2,7 @@
    v49（2026-12-03）约定写死：本文件自本轮起定名 ui.js，后续轮次直接改此
    文件、不再逐轮复制改名；缓存版本号靠 index.html 的统一 ?v= 每轮 +1。
    下方历轮版本头注释保留为变更沿革，不得删。 */
+/* ui77（2026-12-04）：v77 剧情滚动定位修正（圆圆真机反馈：每回合生成完画面坠到最后一个字、还得自己往前翻到刚生成那段的开头）——三件：① 生成中跟随改「贴底才跟」：paintStream 每块先量 feedNearBottom（距底 ≤ STREAM_FOLLOW_PX=120 才算贴底），贴底才跟随尾部滚动，玩家已往上翻走就不拽回底部；② 落账定位到新正文开头：doTurn 成功落账后 renderStory 改走 {keepScroll}（renderStory 新增 opts，默认仍落底——首次进剧情页开老存档的初始定位维持现状），再由 positionFeedAtTurn 按本回合正文条目的 sid 找到 .turn 元素、turnScrollTarget 纯函数算目标（元素顶部对齐阅读区顶部下 TURN_ANCHOR_GAP=12 处），平滑滚过去顺着往下读；正文短、开头与底部本就同屏时目标经钳制自然落底（atBottom 直落、不做无谓跳动）。普通回合/重试/重演/v68 补票回合/v76 开局首幕凡 doTurn 成功落账都走同一定位（定位点是正文开头、不是其后的选项）。③ 失败回合不定位到正文头：catch 里 renderStory 同走 keepScroll，只由 ensureFeedNoteVisible 把失败注记以最小滚动送进视口（在底部就滚到注记、已在视口内不动）。阅读区既有口径（选项在流内/虚线/首字放大等）一律未动。其余逻辑与 ui76 一致 */
 /* ui76（2026-12-04）：v76 开局首幕（自动开场）——新角色第一次进剧情时不再等玩家开口：enterStory 改走 maybePlayOpening 判定（未落开场标记 openingPlayed + 尚无任何玩家/剧情真实回合 + 已配 API + 非生成中），命中即以 engine.openingDirectiveFor 拼的代码侧开场指令走 doTurn(isOpening) 主线通道（流式/等待卡/结算/补票全套照常，指令不落玩家气泡）；弟子线写「入门记」（登门→测灵根→按已落定等阶宣布来由→被收下→第一个照面），师尊线镜像写「立峰记」（受峰/印信与仙袂来历/峰上第一个人）。开场回合成功落账后 doTurn 调 engine.settleOpeningTurn 落标记 + 补推阶段 + 节拍链头三拍记成已演（自第 4 拍续接，防后续重演登门测验）；失败照普通失败回合回滚、不落标记，之后进剧情自动补发，玩家先自己开口则 openingPending 自然判否、永不补演；没配 API 先不出（只出引导卡），配好后第一次进剧情补触发；老存档由 state.ensureState 迁移直接置 openingPlayed=true，永不触发。取代 v14 起「开局：我睁开眼，环顾四周」的旧一句式开场。其余逻辑与 ui75 一致 */
 /* ui75（2026-12-04）：v75「按人设生成数值」抢修（圆圆真机实测：每次要点好几下、提示「没读出数值」/「API 返回为空」、数值纹丝不动）——根因三层：① maxTokens 300 被推理型模型先耗在思考上、正文没出来就截断；② deepseek-flash 这类模型把输出全写进 reasoning_content、content 为空，旧取值直接报「返回为空」；③ 旧解析「首 { 到末 }」一刀切，带围栏/夹长推理必炸。本轮：maxTokens 300→1000；解析器加固在 engine.parseAiAttrs（剥围栏→配平块 parse→末块 parse→正则扫名值对）；取值经 callLLM 的 allowReasoning/returnFull 兜底——content 为空时对 reasoning_content 用同一解析器再抠一遍（只此定数线，全局取值口径不动）；第一次（副口径）无论调用失败还是解析失败，自动换另一口径（主）再试一次，只有一份可用配置时同线降温 0.2 再试，两次都失败才 toast 并写明两次各自原因；成功 toast 报「已按人设生成数值」+ 数值区短暂高亮（#attr-grid.attr-flash）。忙碌态「推演中…」+ disabled + aiAttrsBusy 同步守卫防触摸连点，finally 必放开。其余逻辑与 ui74 一致 */
 /* ui74（2026-12-04）：v74 上下文经济包（圆圆连问命中率/手动压缩/记不住事，亲点窗口 30、阈值 50）——四件：① 拼装顺序为缓存让路：易变的状态快照 marker 挪到预设整表之末（默认表在 data.js、存量迁移在 state.loadSettings），assembleMessages 的近期剧情窗口改读 settings.recentWindow（engine 侧）；世界书「角色前/角色后」锚点改以剧情区为界（口径见 engine assembleMessages 头注）。② 原文窗口可调：settings.recentWindow（默认 30，滑杆 6–60），summaryPendingCount 与拼装同口径读它，再无写死的 14。③ 摘要阈值可调 + 加长：settings.summaryThreshold（默认 50，滑杆 10–100）替代写死的 8；摘要目标 150–250 字放宽到 300–450 字，本文件单条截断 400→600，state 侧核心记忆封顶同步放宽（单条 600 / 总量 3000 / 合并体 450）。④ 手动压缩：系统面板「立即压缩」钮（#sys-compress-now）——runAutoSummary 抽出 {manual} 入口并回传收束条数：手动忽略阈值、把滑出窗口的未摘要条目一次清零，忙碌态防连点（与自动摘要共用 summarizing 守卫），完成 toast 报条数，失败不推进水位（与自动同口径）；无待压缩条目时按钮置灰、说明行实时带当前待压缩条数。两个新滑杆在自动摘要行下方（#sys-recent-window / #sys-summary-threshold，徽标显当前值），绑定照 v55 心魔滑杆口径（input 即存、change 补 toast）。另：预设页「＋ 添加条目」的插入点由「末位之前」改为「锁定条目之前」——快照 marker 垫底后，末位之前是快照，新条目须仍落在自定义区（结算协议之前）。其余逻辑与 ui72 一致 */
@@ -658,6 +659,77 @@ return !!state && idx >= 0 && idx === lastStoryIndex(state)
 function syncRerollDisabled(){
 $$("#story-feed .reroll-btn").forEach(b => { b.disabled = sending; });
 }
+/* ─────────── v77：剧情流滚动定位 ───────────
+   病灶：renderStory 此前每次渲染都把 feed 无条件拽到底，回合落账后玩家
+   落在最后一个字上，要自己往前翻找本回合正文的开头。口径分三段：
+   生成中——贴底才跟随（feedNearBottom），玩家上翻回看就不打扰；
+   落账后——positionFeedAtTurn 把视口平滑定位到本回合新正文的开头；
+   失败时——不定位正文头，只把失败注记最小滚动送进视口。
+   初始打开存档的定位不在此列：renderStory 默认仍落底（见其 opts）。 */
+const STREAM_FOLLOW_PX = 120;   /* 流式跟随阈值：距底在此以内算「贴底」，跟随尾部 */
+const TURN_ANCHOR_GAP = 12;     /* 落账定位时，新正文顶部停在阅读区顶部之下的小间隙（px） */
+function feedNearBottom(feed){
+if(!feed) return false;
+return (feed.scrollHeight - feed.scrollTop - feed.clientHeight) <= STREAM_FOLLOW_PX;
+}
+/* 按条目 sid 在 feed 里找它渲染出的 .turn 元素——正文回合的收藏钮带
+   data-sid（renderStory 渲染时落），closest 回到回合外框 */
+function feedTurnEl(feed, entry){
+if(!feed || !entry || typeof entry.sid !== "number" || typeof feed.querySelector !== "function") return null;
+const btn = feed.querySelector('.fav-btn[data-sid="' + entry.sid + '"]');
+if(!btn || typeof btn.closest !== "function") return null;
+return btn.closest(".turn");
+}
+/* 纯函数：由 feed 与目标元素的视口几何算落账定位的 scrollTop。
+   元素顶部（内容坐标）= 两 rect 的 top 差 + 当前 scrollTop；目标 = 顶部
+   再让出 TURN_ANCHOR_GAP。正文短、开头与底部本就同屏时，目标不小于
+   最大滚动量 → atBottom（直落底部、不做无谓跳动）。几何取不到回 null。 */
+function turnScrollTarget(feed, el){
+if(!feed || !el || typeof el.getBoundingClientRect !== "function" || typeof feed.getBoundingClientRect !== "function") return null;
+const fr = feed.getBoundingClientRect(), er = el.getBoundingClientRect();
+if(!fr || !er) return null;
+const turnTop = er.top - fr.top + feed.scrollTop;
+const maxScroll = Math.max(0, feed.scrollHeight - feed.clientHeight);
+const target = turnTop - TURN_ANCHOR_GAP;
+if(target >= maxScroll) return { top: maxScroll, atBottom: true };
+return { top: Math.max(0, target), atBottom: false };
+}
+/* 落账定位：平滑滚到本回合新正文的开头（选项在其后同流出现、不是定位点）；
+   atBottom 时直接落底。找不到元素/几何就静默不滚——定位是锦上添花，
+   绝不许反过来把落账路径带崩。老 WebView 无 scrollTo 时直设 scrollTop。 */
+function positionFeedAtTurn(entry){
+try{
+const feed = $("#story-feed"); if(!feed) return false;
+const el = feedTurnEl(feed, entry); if(!el) return false;
+const r = turnScrollTarget(feed, el); if(!r) return false;
+if(r.atBottom){ feed.scrollTop = r.top; return true; }
+if(typeof feed.scrollTo === "function") feed.scrollTo({ top: r.top, behavior: "smooth" });
+else feed.scrollTop = r.top;
+return true;
+}catch(e){ return false; }
+}
+/* 失败注记入视口：失败回合不做正文头定位，但刚落的那条失败注记（流内
+   最后一个 .note-turn）要看得见——只做最小滚动：注记下沿超出视口就往下
+   滚到刚好露出，已在视口内一寸不动；注记在上方（玩家停在更下边）同理上滚。 */
+function ensureFeedNoteVisible(){
+try{
+const feed = $("#story-feed");
+if(!feed || typeof feed.querySelectorAll !== "function" || typeof feed.getBoundingClientRect !== "function") return;
+const notes = feed.querySelectorAll(".note-turn");
+if(!notes || !notes.length) return;
+const el = notes[notes.length - 1];
+if(!el || typeof el.getBoundingClientRect !== "function") return;
+const fr = feed.getBoundingClientRect(), er = el.getBoundingClientRect();
+if(!fr || !er) return;
+const MARGIN = 8;
+const maxScroll = Math.max(0, feed.scrollHeight - feed.clientHeight);
+if(er.bottom > fr.bottom - MARGIN){
+feed.scrollTop = Math.min(feed.scrollTop + (er.bottom - (fr.bottom - MARGIN)), maxScroll);
+}else if(er.top < fr.top + MARGIN){
+feed.scrollTop = Math.max(0, feed.scrollTop - (fr.top + MARGIN - er.top));
+}
+}catch(e){ /* 注记滚动只是可见性兜底，失败静默 */ }
+}
 /* 剧情段落：以「NPC名：」开头的段落渲染为带头像的说话人行，其余为普通叙述段 */
 function renderStoryPara(p){
 const m = p.match(/^([^：:\n]{1,10})：(.*)$/s);
@@ -709,7 +781,7 @@ return html;
    v27：顶部地点横幅条（#story-banner）整条删除——与全屏背景同图重复、还挤占阅读
    高度；peek 入口迁到背景层本身 + 原有的点流内空白处，两处都在，不丢功能 */
 let storyBgPeek = false, storyBgLoc = "";
-function renderStory(){
+function renderStory(opts){
 if(!state) return;
 $("#story-loc").textContent = state.location;
 $("#story-time").textContent = fmtTime(state.time) + ` · 第 ${state.turn} 回合`;
@@ -794,7 +866,10 @@ const canReroll = showReroll(idx);
 const rerollBtn = canReroll ? `<button class="reroll-btn" data-act="reroll" title="不喜欢这一回合？回滚并按原来的输入重新生成">${ICO_REROLL}<span>重试</span></button>` : "";
 return `<div class="turn">${t.text.split(/\n+/).filter(Boolean).map(renderStoryPara).join("")}<div class="turn-acts">${rerollBtn}<button class="fav-btn${fav ? " on" : ""}" data-act="fav" data-sid="${t.sid}" title="${fav ? "已收藏 · 再点取消" : "收藏这一幕"}">${ICO_STAR}</button></div></div>`;
 }).join("") + choicesHTML;
-feed.scrollTop = feed.scrollHeight;
+/* v77：默认渲染完落底（首次进剧情页开老存档的初始定位维持此现状）；
+   doTurn 落账/失败两条路径传 {keepScroll:true}——滚动由定位逻辑接管
+   （成功定位到新正文开头、失败只送注记入视口），不在这里先坠一次底 */
+if(!(opts && opts.keepScroll)) feed.scrollTop = feed.scrollHeight;
 /* v63：选项钮的点击绑定随选项一起搬进流内（点中即以该选项文本走 doTurn，
    与旧独立条行为一致）；选项的出现/消失仍只由 state.choices 决定——发送时
    doTurn 先清 choices 再 renderStory，流内自然不留残影，重演/失败重试同理。
@@ -962,16 +1037,19 @@ const paintStream = full => {
 if(state !== st) return;   /* 已切档：预览卡是别人家的，别再往上刷 */
 const vis = streamVisibleText(full);   /* engine：块尾（结算/选项/心声）及其半截标记一律截掉 */
 if(!vis) return;
+const feedEl2 = $("#story-feed");
+/* v77：跟随与否要在动内容之前量——玩家本来贴在底部附近（阈值内）才跟随
+   尾部；她已经往上翻走回看时，新字再长也不许把她拽回底部 */
+const followTail = feedNearBottom(feedEl2);
 if(!streamEl){
 if(waitEl){ waitEl.remove(); waitEl = null; }   /* v58：首段正文已到——撤等待卡，改看逐字落笔 */
 streamEl = document.createElement("div");
 streamEl.className = "turn stream-turn";
 streamEl.innerHTML = `<div class="stream-body"></div>`;
-$("#story-feed").appendChild(streamEl);
+feedEl2.appendChild(streamEl);
 }
 streamEl.firstChild.innerHTML = vis.split(/\n+/).filter(Boolean).map(renderStoryPara).join("");
-const feedEl2 = $("#story-feed");
-feedEl2.scrollTop = feedEl2.scrollHeight;
+if(followTail) feedEl2.scrollTop = feedEl2.scrollHeight;
 };
 let streamCtl = null;
 try{
@@ -1023,7 +1101,8 @@ achievements: p2.achievements, reissued: true, rankNotes: (parsed0.rankNotes || 
 }
 }
 }
-st.story.push({ role:"story", text: parsed.text});
+const newStoryEntry = { role:"story", text: parsed.text };   /* v77：留住本回合正文条目的引用，落账渲染后按它的 sid 定位视口到正文开头 */
+st.story.push(newStoryEntry);
 st.choices = parsed.choices;
 st.turn++;
 if(isOpening) settleOpeningTurn(st);   /* v76：开场回合落账衔接——落开场标记 + 补推阶段 + 节拍头三拍记已演（失败走 catch 回滚、不到此处，标记不落） */
@@ -1038,7 +1117,8 @@ if(parsed.rankNotes && parsed.rankNotes.length) for(const rn of parsed.rankNotes
 flushXinmoNotes(st);   /* v50：本回合若入劫/劫满判定，提示入流（判定结果另有 toast） */
 refreshCoreMemory(st);
 saveToSlot("auto", st, "自动存档");
-renderStory(); renderHome();
+renderStory({ keepScroll: true }); renderHome();   /* v77：落账渲染不先坠底——紧接着定位到本回合正文开头 */
+positionFeedAtTurn(newStoryEntry);
 if(parsed.applied.length) showFloats(parsed.applied.slice(0, 5));
 if(parsed.achievements && parsed.achievements.length) parsed.achievements.forEach((f, i) => setTimeout(() => toast(`成就达成：「${f.ach.name}」${f.rewardText ? `（${f.rewardText}）` : ""}`, 2800), 500 + i * 450));   /* v48：本回合新解锁成就播报（奖励已在落账时入账） */
 maybeAutoSummarize();   /* v16：回合落账后异步蒸馏老剧情（不 await、不阻塞、失败静默） */
@@ -1061,7 +1141,8 @@ if(state){
 state.story.push({ role:"note", text:"（这一回合没能写出来：" + reason + "。刚才的话已回填输入框，可直接重试；若反复如此，去「系统 → API 设置」核对接口地址、模型名与密钥。）" });
 saveToSlot("auto", state, "自动存档");
 }
-renderStory();
+renderStory({ keepScroll: true });   /* v77：失败回合不定位到正文头——停在原地，只把刚落的失败注记最小滚动送进视口 */
+ensureFeedNoteVisible();
 offerRetry(text, isOpening, e instanceof TypeError ? new Error(reason) : e);   /* v33：失败提示带重试钮 + 输入回填（审查 P2-14 / P2-10） */
 }finally{
 sending = false;
