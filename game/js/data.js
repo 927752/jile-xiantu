@@ -623,14 +623,20 @@ const FESTIVALS = [
 {name:"冬至围炉", month:11, day:1}
 ];
 
-/* ── 默认世界书（酒馆规格条目；玩家可增删改，可导入 ST JSON 覆盖/追加） ── */
+/* ── 默认世界书（酒馆规格条目；玩家可增删改，可导入 ST JSON 覆盖/追加） ──
+   v73 串宗纠偏：wb-qingyun 的触发词旧值「青云宗,山门,入门」里的「山门/入门」
+   是通用词——任何宗门的弟子剧情里都满是这两个词，于是这条青云宗档案对
+   十五宗人人触发，把青云宗设定喂给别宗的主笔、诱导它串宗（玩家真机实证：
+   非青云宗角色第 2 回合被写成青云宗）。现收窄为只认「青云宗」本名：真正
+   写到青云宗时才激活。老玩家设置里存量条目的同值 key 由 state.loadSettings
+   的 v73 迁移同步收窄（玩家自改过的 key 不动）。 */
 function defaultWorldBook(){
 return [
 {uid:"wb-world", comment:"世界观总纲", key:"", content:LB+"世界观"+RB+"此界名唤九州，灵气沛然，修士皆以灵根纳灵入道。修为凡九境：炼气、筑基、金丹、元婴、化神、炼虚、合体、大乘、渡劫，每境分初、中、后三阶。九州宗门林立，正魔并立；秘境之中，机缘与凶险并存。天下通行灵石，商贾交易皆入坊市。",
 constant:true, disable:false, position:0, depth:4, insertion_order:10, probability:100, useProbability:false, use_regex:false, role:0},
 {uid:"wb-sys000", comment:"系统000", key:"", content:LB+"系统000"+RB+"主控所缚之灵枢，自号「系统000」，具自主神智，口吻不正经、自来熟且爱吐槽，然行事极稳妥。司职派发差事、点评主控言行，并于紧要关头提点一二。出言时以系统口吻切入叙事（如于段首作"+LB+"000：…"+RB+"），切忌喧宾夺主、抢主角之戏。",
 constant:true, disable:false, position:1, depth:4, insertion_order:10, probability:100, useProbability:false, use_regex:false, role:0},
-{uid:"wb-qingyun", comment:"青云宗", key:"青云宗,山门,入门", content:LB+"青云宗"+RB+"正道魁首，立宗凡三千载，门规森严却极护短。山门石阶九千级，巅顶常鸣晨钟暮鼓。宗内分剑、丹、符、器四峰，凡欲入门者，必先过测灵根一关。",
+{uid:"wb-qingyun", comment:"青云宗", key:"青云宗", content:LB+"青云宗"+RB+"正道魁首，立宗凡三千载，门规森严却极护短。山门石阶九千级，巅顶常鸣晨钟暮鼓。宗内分剑、丹、符、器四峰，凡欲入门者，必先过测灵根一关。",
 constant:false, disable:false, position:0, depth:4, insertion_order:20, probability:100, useProbability:false, use_regex:false, role:0},
 {uid:"wb-fangshi", comment:"落霞坊市", key:"坊市,落霞,黑市", content:LB+"落霞坊市"+RB+"九州至大散修坊市，内设五肆：丹铺、器阁、符楼、灵植行，及消息最灵通的听风茶馆。市间不问来历出身，唯认灵石；入夜之后西巷另有黑市，专售见不得光之物。",
 constant:false, disable:false, position:0, depth:4, insertion_order:20, probability:100, useProbability:false, use_regex:false, role:0},
