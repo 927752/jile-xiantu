@@ -96,7 +96,8 @@ function newGameState(card){
     snapshots: [],                                // 每回合快照（回溯用），上限 30
     settleLog: [],                                // 结算解析日志（失败也记录，清单：解析失败要留痕）
     /* ── 二期系统状态 ── */
-    quests: { active: [], done: 0, dailyDay: -1, weeklyWeek: -1, mainClaimed: [] }, // 任务：进行中/累计完成/刷新标记/主线已领
+    quests: { active: [], done: 0, dailyDay: -1, weeklyWeek: -1, mainClaimed: [], pendingGen: null, recentTitles: [], lastStoryDay: -999999 }, // 任务：进行中/累计完成/刷新标记/主线已领/v44 生成待办·近期标题（防重复）·上条剧情委托日
+    acceptProfile: { plain:{done:0,opened:0,expired:0}, tease:{done:0,opened:0,expired:0}, explicit:{done:0,opened:0,expired:0} }, // v44 接受度记账：三风味 ×（完成/点开/晾过期），只记账不设防，供任务生成的软调频
     heartVoices: [],                              // 心声存档 {npc, text, when, turn}
     secretRun: null,                              // 秘境进行中 {name, turnsLeft, turnsTotal, modded}
     learned: [],                                  // 已领悟功法（商城功法类，限购 1）
@@ -117,7 +118,7 @@ function newGameState(card){
 /* 旧存档迁移：补齐后加的字段，防新系统读到 undefined */
 function ensureState(st){
   if(!st) return st;
-  if(!st.quests) st.quests = { active: [], done: 0, dailyDay: -1, weeklyWeek: -1, mainClaimed: [] };
+  if(!st.quests) st.quests = { active: [], done: 0, dailyDay: -1, weeklyWeek: -1, mainClaimed: [], pendingGen: null, recentTitles: [], lastStoryDay: -999999 };
   if(!Array.isArray(st.heartVoices)) st.heartVoices = [];
   if(st.secretRun === undefined) st.secretRun = null;
   if(!Array.isArray(st.learned)) st.learned = [];
@@ -206,6 +207,21 @@ function ensureState(st){
     if(!Array.isArray(st.quests.active)) st.quests.active = [];
     if(!Array.isArray(st.quests.mainClaimed)) st.quests.mainClaimed = [];
   }
+  /* v44：任务生成待办 / 防重复标题 / 剧情委托冷却 + 接受度记账迁移（老档默认空） */
+  if(st.quests){
+    if(!("pendingGen" in st.quests)) st.quests.pendingGen = null;
+    if(!Array.isArray(st.quests.recentTitles)) st.quests.recentTitles = [];
+    st.quests.lastStoryDay = Math.round(num(st.quests.lastStoryDay, -999999));
+  }
+  if(!st.acceptProfile || typeof st.acceptProfile !== "object" || Array.isArray(st.acceptProfile)) st.acceptProfile = {};
+  for(const fid of ["plain","tease","explicit"]){
+    const p = (st.acceptProfile[fid] && typeof st.acceptProfile[fid] === "object") ? st.acceptProfile[fid] : {};
+    st.acceptProfile[fid] = {
+      done: Math.max(0, Math.round(num(p.done, 0))),
+      opened: Math.max(0, Math.round(num(p.opened, 0))),
+      expired: Math.max(0, Math.round(num(p.expired, 0)))
+    };
+  }
   if(st.stats){
     st.stats.breakthroughs = Math.max(0, Math.round(num(st.stats.breakthroughs, 0)));
     st.stats.realmsDone = Math.max(0, Math.round(num(st.stats.realmsDone, 0)));
@@ -255,6 +271,11 @@ function advanceTime(state, days){
      同样 typeof 守卫 + try 包裹，绝不影响时间结算本身 */
   if(typeof maybeNpcLetter === "function"){
     try{ maybeNpcLetter(state, days); }catch(e){}
+  }
+  /* v44：任务按剧情生成——日子一动，若今日委托待生成（ensureQuests 在刷新时
+     立下 quests.pendingGen），请 ui 侧异步请副 API 拟稿；同样的守卫口径 */
+  if(typeof maybeGenerateDailyQuests === "function"){
+    try{ maybeGenerateDailyQuests(state); }catch(e){}
   }
   capLogs(state);   /* v33：eventLog 随手封顶（审查 P2-11） */
   return notes;

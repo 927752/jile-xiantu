@@ -681,9 +681,96 @@ const rnd = (a,b)=> Math.round(a + Math.random()*(b-a));
 const pickOne = arr => arr[Math.floor(Math.random()*arr.length)];
 
 /* ─────────── 任务系统 ───────────
-日常：每日刷新 3 条（类型不重复，随机 0~1 条修饰）；周常：每 7 天 1 条（奖励 ×2）。
-完成判定走结算协议「任务完成：编号」一行，由 completeQuest 代码落账。 */
+v44 改造（圆圆定版口径）：日常/周常不再主要靠固定类型表随机拼——每日刷新时
+先由固定表补位（source:"local"，面板标注「本地生成」），随后界面层异步请
+副 API 照当前剧情上下文拟稿（buildQuestGenMessages），合格者经
+applyGeneratedQuests 换上（source:"ai"）；副 API 不可用/解析失败时本地
+委托就此顶着，即「回落固定表」。剧情委托（kind:"story"）由新结识的人、
+新登记的地点、江湖传闻偶发触发（门控在 storyQuestGate，生成在界面层），
+同走生成通道，挂 3 天过期、不接无罚。奖励一律代码按风味档定
+（questRewardFor），AI 只写标题与说明。完成判定仍走结算协议
+「任务完成：编号」一行，由 completeQuest 代码落账。
+接受度（acceptProfile）只记账不设防：完成/点开/晾过期三信号按风味累计，
+仅用于生成提示词的软调频（常做的多来、总晾的少来）与面板一句话；
+原设定口味默认放行，代码层不拦截任何一档。 */
 let questSeq = 0;
+/* 风味三档：清水事务 / 情感暧昧 / 露骨情欲——任务生成、接受度记账共用一把尺 */
+const QUEST_FLAVORS = [
+  { id:"plain", label:"清水事务" },
+  { id:"tease", label:"情感暧昧" },
+  { id:"explicit", label:"露骨情欲" }
+];
+const FLAVOR_LABEL = { plain:"清水事务", tease:"情感暧昧", explicit:"露骨情欲" };
+/* 固定表类型名 → 风味（关键词口径）：回落委托与 AI 未标注时的兜底归类 */
+const QUEST_EXPLICIT_KEYS = ["自慰","露出","插入","多人","双穴","高潮","交合","媚药","体内","轮换","围观","供体"];
+const QUEST_TEASE_KEYS = ["触碰","被摸","为他人","双修","幻境","束缚","惩罚","附体","发情","角色扮演","以身为礼","交换","赌约","胁迫","睡着","昏迷","酒醉","采集","玩弄"];
+function questFlavorOf(text){
+  const s = String(text || "");
+  if(QUEST_EXPLICIT_KEYS.some(k => s.includes(k))) return "explicit";
+  if(QUEST_TEASE_KEYS.some(k => s.includes(k))) return "tease";
+  return "plain";
+}
+function flavorOfQuest(q){
+  return (q && FLAVOR_LABEL[q.flavor]) ? q.flavor : questFlavorOf((q && (q.type || q.title)) || "");
+}
+/* 奖励档位（代码定，沿现行固定表的欢愉区间口径）：清水 20–45 / 暧昧 35–70 /
+   露骨 50–110；周常 ×2（与旧口径一致） */
+const QUEST_REWARD_BY_FLAVOR = { plain:[20,45], tease:[35,70], explicit:[50,110] };
+function questRewardFor(flavor, kind){
+  const r = QUEST_REWARD_BY_FLAVOR[flavor] || QUEST_REWARD_BY_FLAVOR.tease;
+  let v = rnd(r[0], r[1]);
+  if(kind === "weekly") v *= 2;
+  return v;
+}
+/* 接受度记账：三信号（done 完成 / opened 点开去完成 / expired 晾过期），
+   只增不改，ensureState 负责老档补齐与类型校验 */
+function recordAccept(state, flavor, signal){
+  if(!state || !FLAVOR_LABEL[flavor]) return;
+  if(!state.acceptProfile || typeof state.acceptProfile !== "object") state.acceptProfile = {};
+  const p = state.acceptProfile[flavor] || (state.acceptProfile[flavor] = { done:0, opened:0, expired:0 });
+  if(signal === "done") p.done++;
+  else if(signal === "opened") p.opened++;
+  else if(signal === "expired") p.expired++;
+}
+/* 生成提示词的口味引导段（软调频）：常做的注明多来、总晾的注明少出现；
+   冷启动（尚无情欲向完成记录）先按下情欲向——全是提示词层的倾斜，
+   不是禁令：原设定口味默认放行，代码层不拦截 */
+function acceptGuidanceText(state){
+  const ap = (state && state.acceptProfile) || {};
+  const get = id => ap[id] || { done:0, opened:0, expired:0 };
+  const lines = [];
+  if(get("explicit").done <= 0)
+    lines.push("宿主偏好未明，先以事务向与情感向为主，情欲向暂缓（她尚无情欲向任务的完成记录；等她完成过同类任务、记录里有了意愿信号，口味谱再逐步放开）。");
+  for(const f of QUEST_FLAVORS){
+    const p = get(f.id);
+    if(p.done >= 2 && p.done >= p.expired) lines.push(`「${f.label}」一类她很愿意做（已完成 ${p.done} 条），可以多来。`);
+    else if(p.expired >= 2 && p.expired > p.done) lines.push(`「${f.label}」一类她总晾着过期（过期 ${p.expired} 条、只完成 ${p.done} 条），少出现。`);
+  }
+  if(!lines.length) lines.push("她的口味还在摸索中，各档均衡着出即可，不必刻意偏向哪一类。");
+  return lines.join("\n");
+}
+/* 任务面板的接受度一句话（朴素口径，不工程化） */
+function acceptProfileLine(state){
+  const ap = (state && state.acceptProfile) || {};
+  const rows = QUEST_FLAVORS.map(f => ({ label:f.label, p: ap[f.id] || { done:0, opened:0, expired:0 } }));
+  const totalDone = rows.reduce((s, r) => s + r.p.done, 0);
+  const totalExpired = rows.reduce((s, r) => s + r.p.expired, 0);
+  if(!totalDone && !totalExpired) return "委托口味：还在摸索中，先以事务与情感向的委托为主。";
+  const top = rows.slice().sort((a, b) => b.p.done - a.p.done)[0];
+  const shunned = rows.filter(r => r.p.expired >= 2 && r.p.expired > r.p.done).map(r => r.label);
+  let s = "委托口味：";
+  s += totalDone ? `近来多办「${top.label}」一类` : "还没有办成的委托";
+  if(shunned.length) s += `；「${shunned.join("」「")}」常被晾着过期，派活时已少安排`;
+  return s + "。";
+}
+/* 近期出过的任务标题（防重复清单的料，上限 12 条）：生成提示词会带着它，
+   解析时也按它去重——圆圆的第一诉求就是「不要重复的」 */
+function noteQuestTitle(state, title){
+  if(!state.quests) return;
+  if(!Array.isArray(state.quests.recentTitles)) state.quests.recentTitles = [];
+  state.quests.recentTitles.push(title);
+  while(state.quests.recentTitles.length > 12) state.quests.recentTitles.shift();
+}
 function makeQuest(state, kind){
   const used = state.quests.active.filter(q => q.kind === kind).map(q => q.type);
   const pool = QUEST_TYPES.filter(t => !used.includes(t.name));
@@ -692,11 +779,13 @@ function makeQuest(state, kind){
   let reward = rnd(t.joy[0], t.joy[1]);
   if(mod) reward = Math.round(reward * mod.mult);
   if(kind === "weekly") reward *= 2;
+  const title = t.name + (mod ? " · " + mod.name : "");
+  noteQuestTitle(state, title);
   return {
     qid: "Q" + Date.now().toString(36) + (questSeq++),
     kind, type: t.name, modifier: mod ? mod.name : "",
-    title: t.name + (mod ? " · " + mod.name : ""),
-    reward,
+    title, reward,
+    flavor: questFlavorOf(t.name), source: "local",   /* v44：固定表回落生成，面板标注本地生成 */
     desc: kind === "weekly" ? "本周的周常委托，完成后欢愉值翻倍计。" : "系统000 今日推送的委托，在剧情中完成它，再回来对账。",
     day: absDay(state.time)
   };
@@ -705,15 +794,30 @@ function ensureQuests(state){
   ensureState(state);
   const today = absDay(state.time);
   const week = Math.floor(today / 7);
+  /* v44：剧情委托到期清退（挂 3 天、不接无罚）——清退即记一笔「晾过期」 */
+  state.quests.active = state.quests.active.filter(q => {
+    if(q.kind === "story" && typeof q.expiresDay === "number" && today > q.expiresDay){
+      recordAccept(state, flavorOfQuest(q), "expired");
+      return false;
+    }
+    return true;
+  });
   if(state.quests.dailyDay !== today){
+    /* 昨日未办的日常随刷新作罢，逐条记「晾过期」（已完成的早已离场，不会误记） */
+    for(const q of state.quests.active) if(q.kind === "daily") recordAccept(state, flavorOfQuest(q), "expired");
     state.quests.active = state.quests.active.filter(q => q.kind !== "daily");
     for(let i = 0; i < 3; i++) state.quests.active.push(makeQuest(state, "daily"));
     state.quests.dailyDay = today;
+    /* 先由固定表补位，同时立下待办：界面层随后请副 API 照剧情拟稿换上 */
+    state.quests.pendingGen = { day: today, weekly: state.quests.weeklyWeek !== week };
   }
   if(state.quests.weeklyWeek !== week){
+    for(const q of state.quests.active) if(q.kind === "weekly") recordAccept(state, flavorOfQuest(q), "expired");
     state.quests.active = state.quests.active.filter(q => q.kind !== "weekly");
     state.quests.active.push(makeQuest(state, "weekly"));
     state.quests.weeklyWeek = week;
+    if(state.quests.pendingGen) state.quests.pendingGen.weekly = true;
+    else state.quests.pendingGen = { day: today, weekly: true };
   }
 }
 function completeQuest(state, q){
@@ -721,6 +825,7 @@ function completeQuest(state, q){
   if(idx < 0) return null;
   state.quests.active.splice(idx, 1);
   state.quests.done++;
+  recordAccept(state, flavorOfQuest(q), "done");   /* v44：接受度记账——完成信号 */
   let joy = q.reward;
   if(state.statuses.some(s => s.name.includes("双倍欢愉"))) joy *= 2;
   state.joy += joy; state.joyTotal += joy;
@@ -735,6 +840,174 @@ function skipQuest(state, q){
   if(idx < 0) return false;
   state.quests.active.splice(idx, 1);
   return true;
+}
+
+/* ─────────── v44：副 API 拟稿——提示词组装 / 解析 / 落账（纯逻辑，调用在界面层） ───────────
+   输入要素：近期剧情（核心记忆提要 + 最近数条原文）、当前地点、在场/近期
+   NPC 及宗门门风、江湖传闻、玩家宗门与恩怨、口味引导、防重复清单。
+   AI 只写标题与说明，奖励由代码按风味档定（questRewardFor）。 */
+const QUEST_GEN_SYSTEM_PROMPT = "你是修仙文字游戏《极乐仙途》里系统000 的委托拟稿人。下面会给你主角当前的剧情处境，请量身拟定委托——从她眼下的人、事、地里长出来，不要套用固定模板，不要与「不要重复」清单里的标题雷同。\n输出格式（严格遵守：每条一行，不要编号、不要标题、不要任何多余文字）：\n日常|标题|说明|风味\n（如需周常委托，行首换成「周常」。）\n标题不超过 14 字；说明一句话、不超过 50 字，写清要做什么、与谁或何地相关。\n风味三选一，如实标注：清水事务（修炼、护送、采集、门派事务、探听消息之类）、情感暧昧（心意试探、亲近互动、若即若离）、露骨情欲（原设定的欢愉委托一类）。\n奖励不用你写，由代码按风味定。";
+function questContextText(st){
+  const c = st.card;
+  const camp = playerCamp(st);
+  const who = c.route === "rogue" ? "散修（无门无派）"
+    : `${c.sect}${c.route === "master" ? "师尊" : "弟子"}${camp ? "，" + camp + "阵营" : ""}`;
+  const foeTxt = [
+    ...SECT_FOES.mutual.map(p => `${p[0]}↔${p[1]}（双向敌对）`),
+    ...SECT_FOES.oneway.map(p => `${p[0]}独厌${p[1]}`)
+  ].join("；");
+  const curLoc = findLocation(st, st.location);
+  /* 近期剧情：核心记忆的提要打底 + 最近 6 条原文收尾（单条截断，防上下文膨胀） */
+  const coreTail = (st.memory && Array.isArray(st.memory.core)) ? st.memory.core.slice(-2) : [];
+  const recentCtx = st.story.slice(-8).filter(t => t.role === "player" || t.role === "story").map(t => t.text).join("\n");
+  const recent = st.story.slice(-6).filter(t => t.role === "player" || t.role === "story")
+    .map(t => (t.role === "player" ? "主角：" : "剧情：") + String(t.text).slice(0, 160)).join("\n");
+  const npcs = Object.values(st.npcs).filter(n => n.affection >= 60 || recentCtx.includes(n.name));
+  const npcTxt = npcs.length ? npcs.map(n => {
+    const w = n.sect && SECT_LORE[n.sect] ? SECT_LORE[n.sect].门风 : "";
+    return `${n.name}（${n.identity}${n.sect ? "，" + n.sect : ""}，好感 ${n.affection}${w ? "，门风：" + w : ""}）`;
+  }).join("；") : "（暂无）";
+  const rumors = (Array.isArray(st.rumors) ? st.rumors : []).slice(-3);
+  const noRepeat = [...new Set([...(Array.isArray(st.quests.recentTitles) ? st.quests.recentTitles : []), ...st.quests.active.map(q => q.title)])];
+  return [
+    `当前时间：${fmtTime(st.time)}`,
+    `主角：${c.name}，${who}，境界 ${REALMS[st.realmIdx]}${REALM_STAGES[st.stageIdx]}，声望 ${attrOf(st, "声望")}`,
+    (c.route !== "rogue" && SECT_LORE[c.sect]) ? `主角宗门的江湖关系：${SECT_LORE[c.sect].关系}` : "",
+    `宗门恩怨（档案明载）：${foeTxt}`,
+    `当前地点：${st.location}${curLoc && curLoc.desc ? "（" + curLoc.desc + "）" : ""}`,
+    `在场/亲近的人物：${npcTxt}`,
+    rumors.length ? `最近的江湖传闻：\n${rumors.map(r => "· " + r.text).join("\n")}` : "",
+    coreTail.length ? `前情提要：\n${coreTail.join("\n")}` : "",
+    recent ? `近期剧情：\n${recent}` : "",
+    noRepeat.length ? `不要重复（这些标题最近出过或正在进行，换新花样）：${noRepeat.join("、")}` : ""
+  ].filter(Boolean).join("\n");
+}
+function buildQuestGenMessages(st, wantWeekly){
+  const sys = QUEST_GEN_SYSTEM_PROMPT + "\n口味引导（务必照办，但这是倾斜不是禁令，各档都可以出）：\n" + acceptGuidanceText(st);
+  const ask = "请拟 3 条日常委托" + (wantWeekly ? "，外加 1 条周常委托（周常更郑重些，行首标「周常」）。" : "。");
+  return [ { role:"system", content: sys }, { role:"user", content: questContextText(st) + "\n\n" + ask } ];
+}
+/* 风味标注解析：认全称/简称；认不出返回 null，由调用方按标题+说明关键词兜底归类 */
+function parseFlavorTag(s){
+  const t = String(s || "");
+  if(/露骨|情欲/.test(t)) return "explicit";
+  if(/暧昧|情感/.test(t)) return "tease";
+  if(/清水|事务/.test(t)) return "plain";
+  return null;
+}
+/* 拟稿验价：逐行解析「日常/周常|标题|说明|风味」——格式不对、标题长度出界、
+   与进行中/近期标题雷同的整条丢弃；说明超长截断到 60 字 */
+function parseGeneratedQuests(st, raw){
+  const out = [];
+  const seen = new Set([...st.quests.active.map(q => q.title), ...(Array.isArray(st.quests.recentTitles) ? st.quests.recentTitles : [])]);
+  for(const ln of String(raw || "").split("\n").map(s => s.trim()).filter(Boolean)){
+    const parts = ln.split("|").map(s => s.trim());
+    if(parts.length < 4) continue;
+    const kind = parts[0] === "周常" ? "weekly" : parts[0] === "日常" ? "daily" : null;
+    if(!kind) continue;
+    const title = parts[1].replace(/\s+/g, " ");
+    let desc = parts[2].replace(/\s+/g, " ");
+    if(title.length < 2 || title.length > 20) continue;
+    if(desc.length < 4) continue;
+    if(desc.length > 60) desc = desc.slice(0, 60);
+    if(seen.has(title)) continue;
+    seen.add(title);
+    out.push({ kind, title, desc, flavor: parseFlavorTag(parts[3]) || questFlavorOf(title + desc) });
+  }
+  return out;
+}
+function generatedQuestObj(st, g){
+  noteQuestTitle(st, g.title);
+  return {
+    qid: "Q" + Date.now().toString(36) + (questSeq++),
+    kind: g.kind, type: g.title, modifier: "",
+    title: g.title, desc: g.desc,
+    reward: questRewardFor(g.flavor, g.kind),
+    flavor: g.flavor, source: "ai",
+    day: absDay(st.time)
+  };
+}
+/* 拟稿落账：AI 日常换下本地补位（已完成的早已离场，不受影响）；AI 给得
+   不够 3 条时余位仍由固定表补齐。周常仅在拟出且板上有本地周常时才换。 */
+function applyGeneratedQuests(st, list){
+  if(!st.quests || !Array.isArray(list) || !list.length) return 0;
+  let added = 0;
+  const dailies = list.filter(x => x.kind === "daily");
+  const weeklies = list.filter(x => x.kind === "weekly");
+  if(dailies.length){
+    st.quests.active = st.quests.active.filter(q => !(q.kind === "daily" && q.source === "local"));
+    for(const g of dailies){
+      if(st.quests.active.filter(q => q.kind === "daily").length >= 3) break;
+      st.quests.active.push(generatedQuestObj(st, g));
+      added++;
+    }
+    while(st.quests.active.filter(q => q.kind === "daily").length < 3) st.quests.active.push(makeQuest(st, "daily"));
+  }
+  if(weeklies.length && st.quests.active.some(q => q.kind === "weekly" && q.source === "local")){
+    st.quests.active = st.quests.active.filter(q => q.kind !== "weekly");
+    st.quests.active.push(generatedQuestObj(st, weeklies[0]));
+    added++;
+  }
+  return added;
+}
+
+/* ─────────── v44：剧情委托（软触发，与日常同走生成通道） ───────────
+   江湖里的事自己找上门：新结识的人、新抵达的地点、闹大的传闻偶发引出
+   一条。门控在此（同时只挂一条、至少隔两天），概率与调用在界面层。 */
+const STORY_QUEST_SYSTEM_PROMPT = "你是修仙文字游戏《极乐仙途》里系统000 的委托拟稿人。眼下发生了一桩际遇（见下文），请顺着它拟一条「剧情委托」——是江湖里的事找上门，不是系统派单：与当事人、当地点或这桩传闻真正相关。\n输出格式（严格遵守：只输出一行，不要编号、不要标题、不要任何多余文字）：\n标题|说明|风味\n标题不超过 14 字；说明一句话、不超过 50 字，写清要做什么。\n风味三选一，如实标注：清水事务、情感暧昧、露骨情欲。奖励不用你写，由代码按风味定。";
+function storyQuestGate(st){
+  if(!st || !st.quests) return false;
+  if(st.quests.active.some(q => q.kind === "story")) return false;   /* 同时只挂一条，不刷屏 */
+  const last = typeof st.quests.lastStoryDay === "number" ? st.quests.lastStoryDay : -999999;
+  return absDay(st.time) - last >= 2;                                /* 至少隔两天才再有际遇 */
+}
+function storyTriggerText(st, trigger){
+  if(!trigger) return "";
+  if(trigger.kind === "npc" && trigger.npc){
+    const n = trigger.npc;
+    const w = n.sect && SECT_LORE[n.sect] ? SECT_LORE[n.sect].门风 : "";
+    return `际遇：主角刚结识了${n.name}（${n.identity}${n.sect ? "，" + n.sect : ""}${w ? "，门风：" + w : ""}），现身在 ${st.location}。`;
+  }
+  if(trigger.kind === "loc" && trigger.loc) return `际遇：主角刚抵达新地点「${trigger.loc.name}」（${trigger.loc.desc || ""}），现身在当地。`;
+  if(trigger.kind === "rumor") return `际遇：江湖传闻——${trigger.text || ""}。主角现身在 ${st.location}。`;
+  return "";
+}
+function buildStoryQuestMessages(st, trigger){
+  return [
+    { role:"system", content: STORY_QUEST_SYSTEM_PROMPT + "\n口味引导（倾斜不是禁令）：\n" + acceptGuidanceText(st) },
+    { role:"user", content: questContextText(st) + "\n\n" + storyTriggerText(st, trigger) }
+  ];
+}
+function parseStoryQuest(st, raw){
+  const seen = new Set([...st.quests.active.map(q => q.title), ...(Array.isArray(st.quests.recentTitles) ? st.quests.recentTitles : [])]);
+  for(const ln of String(raw || "").split("\n").map(s => s.trim()).filter(Boolean)){
+    const parts = ln.split("|").map(s => s.trim());
+    if(parts.length < 3) continue;
+    const title = parts[0].replace(/\s+/g, " ");
+    let desc = parts[1].replace(/\s+/g, " ");
+    if(title.length < 2 || title.length > 20) continue;
+    if(desc.length < 4) continue;
+    if(desc.length > 60) desc = desc.slice(0, 60);
+    if(seen.has(title)) continue;
+    return { title, desc, flavor: parseFlavorTag(parts[2]) || questFlavorOf(title + desc) };
+  }
+  return null;
+}
+function addStoryQuest(st, g){
+  const today = absDay(st.time);
+  const q = {
+    qid: "Q" + Date.now().toString(36) + (questSeq++),
+    kind: "story", type: g.title, modifier: "",
+    title: g.title, desc: g.desc,
+    reward: questRewardFor(g.flavor, "story"),
+    flavor: g.flavor, source: "ai",
+    day: today, expiresDay: today + 3      /* 挂三天，不接无罚，过期自动作罢 */
+  };
+  st.quests.active.push(q);
+  st.quests.lastStoryDay = today;
+  noteQuestTitle(st, g.title);
+  st.eventLog.push(`剧情委托《${g.title}》因际遇而生。`);
+  return q;
 }
 /* 主线触发点：条件达成即发放（系统000 记账），每条只领一次 */
 function checkMainTriggers(state, applied){
