@@ -408,3 +408,38 @@ body,button,input,select,textarea{font-family:var(--body)}
 .map-card .mc-body{padding:10px 14px 13px}
 .map-card .mc-name{font-size:1.06rem}
 .map-card .mc-desc{font-size:.82rem;line-height:1.6;margin:3px 0 9px}
+
+/* ════════════════ v11 全局背景 + 氛围层（2026-12-03）════════════════
+   主背景 = 圆圆自生的仙山云海长卷（assets/main_bg.webp，1080×1920：上部云海远山、
+   中部大面积宣纸留白、下部莲池飞瀑），全界面共用一张；氛围 = 两层 CSS 云雾漂移
+   + fx.js 花瓣/灵光粒子。面板类原有半透明纸色衬底全部保留，文字不直接压图纹。 */
+/* 全局底图：落在 #app 上，所有 .view 透明处透出同一张图；底色 --paper 作加载兜底 */
+#app{background-color:var(--paper);background-image:url("../assets/main_bg.webp");background-size:cover;background-position:center;background-repeat:no-repeat}
+/* 主页原 .home-bg（旧一期主背景图）换为同一张新图，几何与 #app 一致、无缝重合；::after 柔光罩保留 */
+.home-bg{background:url("../assets/main_bg.webp") center/cover no-repeat}
+/* 建角页内容区补一层极淡的纸色雾罩：表单文字不直接落在图纹上（中部本就近留白，仅作保险） */
+#view-create .page-scroll{background:linear-gradient(rgba(246,239,221,.38),rgba(246,239,221,.55))}
+
+/* ── 云雾漂移层 ──
+   两层超宽（170%）雾团层：多个径向渐变椭圆雾团 + 横移（位移量以层宽计，A ±4.5% / B ±3.5%）
+   + 透明度呼吸，速度刻意错开（A 74s / B 109s，呼吸 11s / 14s），不产生规律感。
+   层级：z-index 1——在 #app 底图之上、fx 粒子层（z 3）与各 UI 铬件（z≥5）之下；
+   pointer-events:none 不挡操作。雾色为暖白纸色 + 一团极淡竹青，alpha 上限 .5，压在图上只见流动不见形。 */
+.amb-mist{position:absolute;top:0;bottom:0;left:-35%;width:170%;pointer-events:none;z-index:1}
+.amb-mist-a{background:
+  radial-gradient(ellipse 42% 13% at 22% 20%,rgba(252,249,238,.50),rgba(252,249,238,0) 70%),
+  radial-gradient(ellipse 36% 11% at 68% 34%,rgba(252,249,238,.38),rgba(252,249,238,0) 70%),
+  radial-gradient(ellipse 30% 9% at 45% 8%,rgba(214,228,218,.30),rgba(214,228,218,0) 70%);
+  animation:mistDriftA 74s ease-in-out infinite alternate,mistBreathA 11s ease-in-out infinite}
+.amb-mist-b{background:
+  radial-gradient(ellipse 46% 12% at 30% 62%,rgba(252,249,238,.34),rgba(252,249,238,0) 70%),
+  radial-gradient(ellipse 34% 10% at 74% 78%,rgba(252,249,238,.28),rgba(252,249,238,0) 70%),
+  radial-gradient(ellipse 26% 8% at 58% 50%,rgba(217,188,114,.10),rgba(217,188,114,0) 70%);
+  animation:mistDriftB 109s ease-in-out infinite alternate-reverse,mistBreathB 14s ease-in-out infinite}
+@keyframes mistDriftA{from{transform:translateX(-4.5%)}to{transform:translateX(4.5%)}}
+@keyframes mistDriftB{from{transform:translateX(3.5%)}to{transform:translateX(-3.5%)}}
+@keyframes mistBreathA{0%,100%{opacity:.55}50%{opacity:.85}}
+@keyframes mistBreathB{0%,100%{opacity:.40}50%{opacity:.70}}
+/* 动效开关关闭（body.fx-off，与光球静止同一套路）/ 系统减动效：雾层静止（保留静态雾形，不漂移不呼吸） */
+body.fx-off .amb-mist{animation:none}
+@media (prefers-reduced-motion: reduce){.amb-mist{animation:none}}
