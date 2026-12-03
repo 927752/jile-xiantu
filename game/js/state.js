@@ -289,6 +289,7 @@ function ensureState(st){
     if(typeof st.card.name !== "string" || !st.card.name) st.card.name = "无名";
     if(!st.card.attrs || typeof st.card.attrs !== "object") st.card.attrs = {};
     for(const n of ATTR_NAMES) st.card.attrs[n] = num(st.card.attrs[n], 50);
+    if(typeof st.card.persona !== "string") st.card.persona = "";   // v71：主控人设——老存档无此字段按空处理（快照不拼、不占位）
   }
   for(const it of st.inventory){ if(it && typeof it === "object") it.count = Math.max(1, Math.round(num(it.count, 1))); }
   for(const n of Object.values(st.npcs)){ if(n && typeof n === "object") n.affection = clamp(num(n.affection, 50), 0, 100); }

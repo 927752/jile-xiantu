@@ -2,6 +2,7 @@
    v49（2026-12-03）约定写死：本文件自本轮起定名 ui.js，后续轮次直接改此
    文件、不再逐轮复制改名；缓存版本号靠 index.html 的统一 ?v= 每轮 +1。
    下方历轮版本头注释保留为变更沿革，不得删。 */
+/* ui71（2026-12-04）：v71 主控人设格（圆圆点破：建角页「外貌」「触发偏好」两个 200 字小框是主控人设的雏形，但格子小、有字数限制，主角没有一段能自由写的人设）——补正式的「主控人设」：建角页在触发偏好后新增长文本域（rows=8、maxlength=PERSONA_MAX 3000、计数小字「已写 N / 3000」，与外貌/触发偏好并存不合并），readCardDraft 落 card.persona（slice 钳制兜底），快速开局留空不拦；角色面板在所在地行与十维属性之间加「主控人设」一节（同款长文本域 + 保存钮，data-act=save-persona 写回 card.persona 并即存自动档）；计数走一份 document 委托 input 监听（建角页/面板两处共用）。注入侧在 engine.buildStateSnapshot：主角档案处独拼一节【主控人设】，非空才拼、原文照拼不裁剪；state.ensureState 给老档 card.persona 缺失按空补齐。persona 随 card 走存档序列化，导出导入不丢。其余逻辑与 ui70 一致 */
 /* ui70（2026-12-04）：v70 等阶世界观接线 + 通用携带栏 + 性别明示（素材：Gemini《宗门等阶_Gemini回稿.md》一、二逐字落 data.js RANK_WORLD_SKELETON / SECT_RANK_LORE）——快照拼装在 engine.buildStateSnapshot：弟子线拼「宗门等阶」小节（骨架全文 + 本宗词条一段，只拼本宗）、师尊线拼镜像提示一句 + 本宗词条；RANK_TREAT_HINT 换成骨架提炼句；入门节拍追加画风分流（外门熬/抱团、高阶惊座/盛名之累）；engine.ensureBatchmate 建角/迁移自动记一名同批旧相识（同宗、低一等、好感 55、batchmateId 防重）。携带栏（玩家纠正概念后的定版：行头是穿戴、不是背包物品——先前「信物入背包」方案已整套作废）：等阶行头是 RANK_OUTFIT 派生名目，按等自动着装、晋升自动换、旧腰牌记 state.keepsakeBadges 在携带栏留旧物纪念位；通用穿戴在 engine（wearItem/unwearItem/wornDisplay，四位 衣/佩/饰/器，穿戴中的物品不在背包里、天然不可赠售耗）；本文件动五处：角色面板身份行下方加「性别」明示行（sexTextOf：card.sex 优先、缺失按头像池口径兜底）与「携带」栏（四位小标签、空位淡字「空」、行头缀「行头」、自选件旁「卸下」钮、旧物纪念位）、物品档案卡加「穿戴」入口（类别不对不显示，doWear）、分发器加 unwear 件、快照穿戴一行在 engine 侧。其余逻辑与 ui69 一致 */
 /* ui69（2026-12-04）：v69 弟子等阶系统（玩家拍板）——三等 外门 → 内门 → 亲传：弟子线建角按灵根品级定等（混沌/天 → 亲传、单/双 → 内门、三/四/五 → 外门，表在 data.js RANK_BY_GRADE，落 card.rank；师尊线不适用、rank 留空），老档 ensureState 按灵根补定；跨月按等发月例（外门 30 / 内门 100 / 亲传 300，state.advanceTime 落账、lastStipend 防同月重发，注记含「月例」）；晋升挂 engine.checkRankPromotions（结算后与主线触发同处验：外门凭声望 ≥30 或炼气后期晋内门，内门凭筑基初期 + 长老/师尊类 NPC 好感 ≥80 拜师晋亲传，只升不降）；快照注入身份行与待遇提示（RANK_TREAT_HINT 为功能性占位文案，带笔版等 Gemini 回稿替换），测验/入内两拍的节拍提示带上已落定等阶；本文件只动两处：doTurn 在正文入流后冲刷 parsed.rankNotes 为剧情 note（晋升注记，补票合并对象同步带 rankNotes）、角色面板新增「身份」一行（宗门 + 等阶，师尊线照旧显师尊）。其余逻辑与 ui68 一致 */
 /* ui68（2026-12-04）：v68 结算补票（代码侧兜底，圆圆真机实证拍板）——她在预设自定义条目贴了破限后，主模型（DeepSeek Flash）连续多回合只写正文、不附结算块：结算被跳过、选项也不出现（选项与结算同在输出协议的隐藏尾块里）；她按约在破限末尾补了桥接句仍不稳。本轮起不再让玩家跟提示词搏斗：doTurn 在 parseAndApplySettlement 判定「未找到结算块」（result.noSettle）且正文非空时，自动经副 API（tryReissueTicket → engine.buildReissueMessages，role "sub"、无副回落主、按 v64 口径不落主回合 usage 账）发起一次补票——只许对方照本回合正文回那张票（结算块+选项块、格式与主协议完全一致），补回的文本走同一套 parseAndApplySettlement（opts.reissue）解析验价：成功则正常落账、选项照常生成、第一遍记的那条 ✗ 由 removeFailedSettleLog 撤下，日志换成带 reissued 标记的 ✓（系统面板渲染时缀「（补开）」，与正票分得清）；补票只试一次，再失败/仍无票就维持原口径（跳过结算、正文保留、日志记 ✗），绝不循环。流式与非流式共用此路：补票发生在主响应收尾后、回合落账前，等待卡/流式预览卡都还挂着，玩家眼里仍是同一个「正在落笔」的过程，不另起提示；补票在途切档照 v33 口径整回合丢弃。正常回合（主响应有票）零额外调用。其余逻辑与 ui67 一致 */
@@ -483,7 +484,8 @@ function readCardDraft(){
     sensitivity: segValue($('[data-seg="sensitivity"]')) || "中",
     shame: segValue($('[data-seg="shame"]')) || "中",
     stamina: segValue($('[data-seg="stamina"]')) || "中",
-    triggers: f.triggers.value
+    triggers: f.triggers.value,
+    persona: f.persona.value.slice(0, PERSONA_MAX)   // v71：主控人设（长文本域；maxlength 已把住，slice 再兜一层）
   };
 }
 function renderAttrs(){
@@ -541,7 +543,8 @@ function quickStart(){
     bodyType: pick(["纤细","匀称","丰盈","健美"]),
     appearance: "（快速开局随机生成，可在心中自行为 TA 描摹）",
     sensitivity: pick(["低","中","高"]), shame: pick(["低","中","高"]), stamina: pick(["弱","中","强"]),
-    triggers: ""
+    triggers: "",
+    persona: ""   // v71：快速开局主控人设留空，不拦；日后在角色面板补写
   };
   pendingAttrs = rollAttributes(card);
   startGame(card);
@@ -1894,6 +1897,10 @@ ${camp? `<div class="kv"><span>阵营</span><b>${camp}（声望在此界是${cam
 <div class="kv"><span>灵根</span><b>${c.rootGrade} · ${c.rootAttr.join("、")}</b></div>
 <div class="kv"><span>体质 / 种族</span><b>${c.physique} / ${c.race}</b></div>
 <div class="kv"><span>所在地</span><b>${esc(state.location)}</b></div>
+<div class="sec-title">主控人设</div>
+<textarea class="persona-edit" id="panel-persona" rows="8" maxlength="3000" placeholder="主角的性子、来历、说话的味儿……（留空则不递给主笔）">${esc(c.persona || "")}</textarea>
+<div class="char-count" id="panel-persona-count">已写 ${(c.persona || "").length} / 3000</div>
+<div style="margin-top:6px"><button class="mini-btn" data-act="save-persona">保存人设</button> <span class="hint">改完点保存，即存进本存档；此后每回合原样递给主笔，照此立人。</span></div>
 <div class="sec-title">十维属性</div>
 <div class="attr-grid">${ATTR_NAMES.map(n => `<div class="attr-item"><span class="an">${n}</span><span class="attr-bar"><i style="width:${c.attrs[n]}%"></i></span><span class="av">${c.attrs[n]}</span></div>`).join("")}</div>
 <div class="sec-title">属性影响（代码判定）</div>
@@ -2205,6 +2212,15 @@ toast(`心魔劫基础胜率已设为 ${xmR.value}%（实际胜率还随道心�
 }
 };
 
+/* v71：主控人设计数小字——建角页（#create-persona）与角色面板（#panel-persona）
+   两处长文本域共用一份委托 input 监听，计数格式「已写 N / 3000」 */
+document.addEventListener("input", e => {
+const id = e.target && e.target.id;
+if(id !== "create-persona" && id !== "panel-persona") return;
+const n = $("#" + id + "-count");
+if(n) n.textContent = `已写 ${e.target.value.length} / ${PERSONA_MAX}`;
+});
+
 /* 抽屉内事件委托 */
 document.addEventListener("click", e => {
 const el = e.target.closest("[data-act]");
@@ -2216,6 +2232,13 @@ if(act === "unwear"){
 const r = unwearItem(state, el.dataset.slot);
 if(r.ok){ saveToSlot("auto", state, "自动存档"); openPanel("char"); renderHome(); }
 toast(r.msg);
+}
+if(act === "save-persona"){
+/* v71：角色面板主控人设保存——写回 card.persona（随存档走、导出导入不丢），即存自动档 */
+const ta = $("#panel-persona"); if(!ta) return;
+state.card.persona = ta.value.slice(0, PERSONA_MAX);
+saveToSlot("auto", state, "自动存档"); openPanel("char");
+toast("主控人设已保存");
 }
 if(act === "cycle-avatar"){
 /* 主角换肖像：沿头像池（按性别）轮换下一张，存进卡随存档持久化 */

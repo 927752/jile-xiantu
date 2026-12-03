@@ -553,9 +553,14 @@ ${corePick.length ? corePick.map(l => "- " + l).join("\n") : "- （暂无核心�
 ${longPick.length ? longPick.map(l => "- " + l).join("\n") : ""}
 写作指令：幻象里的人与事可以扭曲、夸大、颠倒，专说此人最不敢听的话；但不要替代码判定成败——胜负在第 3 回合后由代码按道心掷定（当前胜算约 ${Math.round(xinmoWinRate(state))}%，道心 ${attrOf(state, "道心")}）。若本回合已是第 3 回合，把幻象推到最紧处便收住，胜负未分，静待判定。`;
 }
+/* v71：主控人设注入——玩家亲笔写的主角人设（card.persona），拼在主角档案处
+   独成一节：非空才拼、原文照拼不裁剪（3000 字上限已在录入端把住，见
+   data.js PERSONA_MAX）；空/未填则整节不出现、不留占位行 */
+const personaBlock = (typeof c.persona === "string" && c.persona.trim())
+? `\n${LB}主控人设${RB}\n${c.persona}` : "";
 return `${LB}主控与当前状态 · 代码快照${RB}
 姓名：${c.name}｜身份：${identity}｜种族：${c.race}｜灵根：${c.rootGrade}（${c.rootAttr.join("、")}）｜体质：${c.physique}
-外貌：${c.appearance || "未填"}｜触发偏好：${c.triggers || "未填"}
+外貌：${c.appearance || "未填"}｜触发偏好：${c.triggers || "未填"}${personaBlock}
 境界：${REALMS[state.realmIdx]}${REALM_STAGES[state.stageIdx]}（修为 ${state.exp}/${expMaxFor(state.realmIdx, state.stageIdx)}）
 灵石：${state.stone}｜欢愉值：${state.joy}｜时间：${fmtTime(state.time)}｜地点：${locTxt}
 十维：${attrs}${repNature ? `\n声望性质：${repNature}` : ""}${loreDigest ? `\n宗门档案：${loreDigest}` : ""}${masterFlavor ? `\n本宗师尊风范（你执掌此峰待人接物的气质底色）：${masterFlavor}` : ""}${rankLine ? `\n${rankLine}` : ""}${wornLine ? `\n${wornLine}` : ""}
