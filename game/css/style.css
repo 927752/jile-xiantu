@@ -105,6 +105,9 @@ body.fx-off .sys-orb,body.fx-off .sys-orb::before{animation:none}
 .attr-bar{flex:1;height:7px;border-radius:4px;background:#e3d7b4;overflow:hidden}
 .attr-bar i{display:block;height:100%;background:linear-gradient(90deg,var(--bamboo),var(--gold-l));border-radius:4px}
 .attr-item .av{width:26px;text-align:right;font-weight:700;color:var(--bamboo-d)}
+/* v75：按人设生成数值成功后，数值区短暂高亮一闪（古金晕开再退），让玩家看清数值真的变了 */
+@keyframes attrFlash{0%{background:rgba(212,175,55,.38)}100%{background:rgba(212,175,55,0)}}
+.attr-grid.attr-flash .attr-item{animation:attrFlash 1.3s ease-out;border-radius:6px}
 .btn-primary{display:block;width:100%;background:none;color:#fffbef;font-size:1.02rem;font-weight:700;letter-spacing:.15em;border-style:solid;border-width:11px 32px;border-image:var(--skin-btn) 34% 10% fill;border-radius:12px;padding:5px 10px;text-shadow:0 1px 4px rgba(20,45,50,.6);box-shadow:0 8px 20px rgba(35,64,70,.35)}
 .btn-primary:active{transform:scale(.98)}
 .btn-sub{display:block;width:100%;background:linear-gradient(rgba(251,247,234,.88),rgba(251,247,234,.92)),var(--skin-panel) center/cover;color:var(--dai-d);border:1px solid var(--gold);border-radius:12px;padding:11px;font-size:.95rem;margin-top:9px;box-shadow:0 4px 12px rgba(70,60,30,.14),inset 0 1px 0 rgba(255,255,255,.6)}
