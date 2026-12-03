@@ -2,6 +2,8 @@
    v49（2026-12-03）约定写死：本文件自本轮起定名 ui.js，后续轮次直接改此
    文件、不再逐轮复制改名；缓存版本号靠 index.html 的统一 ?v= 每轮 +1。
    下方历轮版本头注释保留为变更沿革，不得删。 */
+/* ui65（2026-12-03）：v65 真机热修（圆圆 vivo + 百度壳真机截图实证，云端桌面验收没复现）——本文件只动 renderStory 一处：给 #story-feed-wrap 同步打 pf2w 标（与 feed 的 pf2 同条件：纸面模式且 storyBg=2），style.css v65 段据此把花带避让 margin（32vh）落在包裹层上；纸面/心魔的底图类逻辑未动——toggle("blurred") 全文只剩心魔分支一处、纸面分支先 remove("blurred") 再 add("paper") 的顺序保持原样，CSS 侧以 :not(.paper) 作用域 + ID 级 !important 把纸面底图变换归零（见 style.css v65 段）。feed 本人的 mask 与 margin 已在 CSS 侧摘除/移交包裹层，上下渐隐改由 index.html 的 .story-fade 罩条承担。其余逻辑与 ui64 一致 */
+/* ui64（2026-12-03）：v64 缓存命中上屏（圆圆问「我的命中缓存高不高」后拍板）——engine 侧主 API 调用（流式/非流式）把响应 usage 落进 localStorage 独立小键（recordMainUsage，见 engine v64 段：DeepSeek 口径命中数、回落 cached_tokens、不报记 null）；本文件只动 renderApiSection：在配置区下方加一行安静小字（#sys-last-usage，lastUsageText() 出文——上回合输入/缓存命中/命中率/输出，没调用过是「暂无调用记录」，接口不报是「该接口未返回缓存数据」）。renderApiSection 每次打开系统面板都会重跑（PANEL_BIND.system），这一行随之刷新，不必另加刷新逻辑。其余逻辑与 ui63 一致 */
 /* ui63（2026-12-03）：v63 选项「长进正文里」+ 纸面阅读对齐参照图（圆圆真机反馈 v62：选项就该贴在文字下面、不要单独拎起；其后逐项拆参照图三联图右屏补齐）——① renderStory 把选项 HTML 直接拼在剧情流末尾（.choice-bar.in-feed，紧贴最新一回合下方、随正文滚动），index.html 里流外的独立 #choice-bar 区块删除；选项样式沿用 v62 字标行（朱砂字标/深玉字/整行可点，覆盖规则在 style.css v63 段），出现/消失仍只由 state.choices 决定。附带修 v62 选项点击绑定选择器写错（复合选择器匹配不到按钮、真机点击是死的）——改后代选择器。② renderProseHTML 加首字放大：段首汉字包 .pc-drop（1.35em），【段/引号段/标点开头跳过。③ renderStory 给 #view-story 打 paper-on 标、给 feed 打 pf2 标（纸面二）：花带结构性避让、顶栏浮字与上下渐隐在 style.css v63 段按此生效，心魔劫中不打标。分隔/格线/台词色/题头的细则全在 style.css v63 段。其余逻辑与 ui62 一致 */
 /* ui62（2026-12-03）：v62 剧情页改「纸面无框」阅读式（圆圆拍板，参照她给的酒馆美化三联图右屏）——① 底图换专用纸面图（assets/story_bg.webp / story_bg2.webp，系统面板「界面与动效」加「剧情底图」二选一，settings.storyBg 持久化、默认纸面一）：renderStory 不再按地点/节日换图、不再模糊+纸雾，纸面类名 paper/paper1/paper2 挂 bgWrap、图在 style.css 里给；唯心魔劫进行中仍强制心魔图 + 原虚化偷看口径。② 正文/注记/玩家行/选项在剧情页全面无框（细则在 style.css v62 段）；选项改阅读流式：renderStory 给每项前置朱砂字标（壹/贰/叁…，.ch-no），整行可点。③ 酒馆式分色：renderProseHTML 在段落渲染时把 【…】（系统000 插话）拆 .pc-sys 赭金、引号内台词拆 .pc-q 黛色——引号按对切分（「」/“”/『』/""），落单引号配不上对就整段正文色，绝不弄崩渲染；分色 CSS 只挂 .story-feed，信件弹窗等别处共用 renderStoryPara 时只多空 span、不染色。其余逻辑与 ui59 一致 */
 /* ui59（2026-12-03）：v59 API 设置加「拉取模型」（圆圆原话：地址和密钥填进去了，能不能做一个拉取模型）——每套配置的「模型」字段旁加「拉取模型」钮：点击经 engine.fetchModelList 以该配置的地址+密钥 GET {base}/models（与 callLLM 同一拼 URL 口径、30 秒超时）；成功把模型 id 列表渲染在该配置卡内（当前已填的那个标「（当前）」+ 金边），点中即填入模型字段并 saveSettings 落盘；列表上方带一个按名字过滤的小输入框（只切显隐、不动数据）；失败原因内嵌显示在卡内（复用 v58 apiHttpError 人话口径，真实拉取失败时补一句「也可以手动填写模型名」），不许静默；拉取中按钮忙碌态（置灰 + 「拉取中…」）且防重复点，任何收尾都放开。列表按配置 id 缓存在模块级 apiModelCache（含拉取时的地址/密钥快照），渲染与点选时都核对快照——地址或密钥改过，旧列表自动作废，免得拿着旧地址的名单填错家。② 引导卡改「配好即消失」（圆圆明确口径）：renderStory 渲染 guide 条目时 hasApi 为真则整条跳过不渲染，删掉 v58 的「仙途已启」版面分支；只动显示层，存档里的旧条目不删不改。其余逻辑与 ui58 一致 */
@@ -666,6 +668,10 @@ const viewEl = $("#view-story");
 const paperOn = !(state.xinmo && state.xinmo.active);
 if(viewEl) viewEl.classList.toggle("paper-on", paperOn);
 feed.classList.toggle("pf2", paperOn && settings.storyBg === 2);
+/* v65：花带避让的 margin-top 已从 feed 移到包裹层（feed 本人摘 mask 后不再
+   承担视口偏移）——包裹层的 pf2w 标与 feed 的 pf2 同条件同步打，纸面二 32vh */
+const feedWrapEl = $("#story-feed-wrap");
+if(feedWrapEl) feedWrapEl.classList.toggle("pf2w", paperOn && settings.storyBg === 2);
 /* v60：lastStoryIndex / showReroll / syncRerollDisabled 三个纯函数已提升到
    renderStoryPara 之前的文件顶层（见彼处 v60 注）——此前它们误嵌在本函数体内，
    doTurn 里的调用够不着，v59 真机发送回合当场 ReferenceError。此处不再重复定义。 */
@@ -2410,6 +2416,7 @@ ${settings.apiProfiles.map(pr => `
 <button class="btn-sub" id="api-import" style="flex:1;margin-top:0">导入配置</button>
 <input type="file" id="api-file" accept=".json" class="hidden">
 </div>
+<p class="hint" id="sys-last-usage" style="margin-top:7px">${esc(lastUsageText())}</p>
 <p class="hint" style="margin-top:7px">主 API 专司铺陈正文，择你最称心的模型即可；副 API 照应杂务（如梳理前情、传递传闻），可选快捷省费的模型以节流额度。若不设副 API 亦无妨，诸般琐事自会由主 API 一并代劳。所有配置仅留存于本机浏览器，绝不外传。若未填妥地址与密钥，剧情页便停在引路牌前，不会擅自落笔。密钥以明文存于本机浏览器，公用设备或做公开演示前请清空配置。</p>`;
 const setMain = id => { settings.mainApiId = id; settings.activeProfileId = id; if(settings.subApiId === id) settings.subApiId = ""; };
 const setSub = id => { settings.subApiId = id; if(settings.mainApiId === id){ settings.mainApiId = ""; settings.activeProfileId = ""; } };
