@@ -2,6 +2,7 @@
    v49（2026-12-03）约定写死：本文件自本轮起定名 ui.js，后续轮次直接改此
    文件、不再逐轮复制改名；缓存版本号靠 index.html 的统一 ?v= 每轮 +1。
    下方历轮版本头注释保留为变更沿革，不得删。 */
+/* ui58（2026-12-03）：v58 热修「回合别静默卡死」（真机录屏实证：API 已配好、回合发出后无字无报错、界面像卡死）——① 等待指示改剧情流内等待卡（.wait-turn「系统000 正在落笔」+ 呼吸点，发送瞬间即挂、流式首段正文到或回合收尾即撤），退役全屏 #loading 遮罩在 doTurn 的使用：那层幕盖住整个应用（连 v57 停止钮都压在下面），长等时玩家什么都按不了；② doTurn 结构加固：sending 置位后的全部步骤（含压快照/渲染）收进 try，任何出口都走 finally 释放守卫；导演指令段亦加守卫，异常给 toast 不再静默吞掉；③ 失败必可见：回合失败在剧情流留一条 note 说明原因（回滚后写入并存档，不随重试消失）+ 现行重试 toast 保留；错误文本统一经 turnErrText 翻成人话，engine 侧同步把 HTTP 状态/接口原话/回了网页/地址格式错都翻成可读原因（见 engine v58 注）；④ 未接入模型发送时弹引导卡（openApiMissingPrompt：一键跳系统面板 API 设置），不再只闪一条 3.2 秒 toast；rerollTurn 在 pop 快照前先查 hasApi，没配 API 不许先把回合毁了；⑤ 引导卡防陈旧：剧情流里的 guide 条目若渲染时 API 已接通，改出「已接通」版文案，不再假装尚未接入。其余逻辑与 ui57 一致 */
 /* ui57（2026-12-03）：v57 主剧情回合改流式输出（圆圆转来克的提醒：非流式 120 秒超时仍可能腰斩长回合）——engine 新增 callLLMStream（SSE 逐块拼全文、45 秒静默超时、非 SSE 响应自动回退整段读取、失败重试口径与 callLLM 对齐）+ streamVisibleText（流式中途只露正文：结算/选项/心声块及其半截标记一律截掉，绝不闪给玩家）；本文件 doTurn 在 settings.streamStory 开（默认开）时走流式：首段正文到达即撤加载幕、在剧情流尾挂一张临时卡（.stream-turn）逐段刷新正文（段落渲染与正式回合共用 renderStoryPara），输入栏旁「停止」钮（#btn-stop-gen）经 currentStreamCtl 中止当前流；流完结仍以完整原文走 parseAndApplySettlement 全流程落账，与非流式逐字一致；中止/失败照现行失败回合处理（回滚 + 回填 + 重试钮，部分文本不落账）。副 API 全部杂活（摘要/小传/传闻/来信/任务/灵感）仍走非流式 callLLM，一行未动。设置「界面与动效」组加「流式输出」开关（关掉即主回合全程非流式，中转流式异常时玩家可自救）。其余逻辑与 ui55 一致 */
 /* ui55（2026-12-03）：v55 心魔劫基础胜率开放玩家可调（圆圆点选「设置里加可调项」）——系统面板「界面与动效」组末尾（NPC 来信之后）加滑杆行「心魔劫基础胜率」（10–90、步进 5、右侧实时数值，input 即写 settings.xinmoBase 并落盘、change 时 toast 确认），小注写明实际胜率还随道心浮动、钳制 5%~98%。胜率出数全局收拢 engine.xinmoWinRate（读 settings.xinmoBase，默认 40 = v50 旧公式常数，老玩家手感不变）：本文件角色面板「心魔劫胜算」行改读 xinmoWinRate；判定/入劫注记/快照注入在 engine 侧同函数。心魔未退标记的 -10（breakthroughChance 内）与本项无关，未动。其余逻辑与 ui50 一致 */
 /* ui50（2026-12-03）：v50 三期收官——心魔劫完整版的界面侧：① 剧情页背景在心魔劫进行中强制换心魔图（renderStory 读 state.xinmo.active，压过地点图与节日图，劫毕自动恢复地点图）；② flushXinmoNotes：engine 攒在 xinmo.pendingNotes 的入劫/判定提示，在 doTurn 落账后（主路径与导演推进时间路径各一处）冲刷为剧情 note 条目，判定结果另给 toast；③ 角色面板属性影响表：原「心魔抗性」定性行改为「心魔劫胜算（道心）约 N%」明示（engine.xinmoChance），劫中加「心魔劫进行中（第 X/3 回合 · 目标）」行、心魔未退期内加「心魔未退（余 N 天）突破率 -10%」行（大境界突破成功率行读的 breakthroughChance 已含 -10）。劫的触发/冻结/计数/判定全在 engine，本文件不掷点。口径与验证见 BUILD_NOTES 的 v50 条目。 */
@@ -372,6 +373,23 @@ function showApiGuide(){
   if(!state.story.some(t => t.role === "guide")) state.story.push({ role:"guide", text:"" });
   renderStory();
 }
+/* v58：错误文本归一化——engine 的报错已是玩家可读中文，这里兜住浏览器原生
+   的英文网络错误（TypeError: Failed to fetch 等），绝不把生英文甩给玩家 */
+function turnErrText(e){
+  if(!e) return "出了点岔子";
+  if(e instanceof TypeError) return "网络请求失败：请检查网络是否通畅、接口地址是否正确";
+  const m = e.message ? String(e.message) : String(e);
+  return m || "出了点岔子";
+}
+/* v58：未接入模型时发送行动的拦截弹窗——一句话说清 + 一键直达 API 设置，
+   取代旧版一闪而过的 toast（玩家容易错过、错过就只剩「点了没反应」） */
+function openApiMissingPrompt(){
+  openModal(`<h3 style="text-align:center">尚未接入模型</h3>
+<p class="hint" style="margin-bottom:8px">此间剧情全凭你接上的模型随行随写——尚未接入时，行动发不出去。往「系统 → API 设置」填妥接口地址与密钥，归来便能开篇。</p>
+<div class="m-actions"><button class="btn-cancel" data-close>先逛逛</button><button class="btn-ok" data-goto-api>去填 API 设置</button></div>`);
+  $$("#modal [data-close]").forEach(b => b.addEventListener("click", closeModal));
+  $$("#modal [data-goto-api]").forEach(b => b.addEventListener("click", () => { closeModal(); openPanel("system"); }));
+}
 
 /* ─────────── 建角 ─────────── */
 function segValue(container){ const b = container.querySelector(".seg-btn.on"); return b ? b.dataset.v : ""; }
@@ -587,7 +605,12 @@ feed.innerHTML = state.story.map((t, idx) => {
    本回合刚 push、还没经迁移的新条目；收藏钮按 sid 判定，渲染前人人有号 */
 if(typeof t.sid !== "number"){ if(typeof state.storySeq !== "number") state.storySeq = 0; t.sid = ++state.storySeq; }
 if(t.role === "player") return `<div class="turn"><p class="player-line">${esc(t.text)}</p></div>`;
-if(t.role === "guide") return `<div class="turn guide-card"><div class="guide-banner"><span class="guide-title">仙途未启</span></div><p>此间江湖并无既定戏文——它全凭你接上的模型，照着你的身世、设定与世界书，随行随写。眼下尚未接入模型，这一页便先停在此处等你落笔。</p><p>往「系统 → API 设置」填妥接口地址与密钥，归来之时，第一卷便就此开篇。</p><button class="guide-btn" data-guide-api>去填写 API 设置</button></div>`;
+/* v58：guide 卡是存进剧情流的历史条目——渲染时若 API 已经接通，出「已接通」
+   版面，免得玩家对着填好之前的旧卡误以为没配上（存档结构不动，只改呈现） */
+if(t.role === "guide"){
+if(hasApi(settings)) return `<div class="turn guide-card guide-done"><div class="guide-banner"><span class="guide-title">仙途已启</span></div><p>此间模型已经接通——这张卡是早先尚未接入时留下的，不必再理会它。</p><p>往下走便是：把你想做的事写进输入框，第一卷就此开篇。</p></div>`;
+return `<div class="turn guide-card"><div class="guide-banner"><span class="guide-title">仙途未启</span></div><p>此间江湖并无既定戏文——它全凭你接上的模型，照着你的身世、设定与世界书，随行随写。眼下尚未接入模型，这一页便先停在此处等你落笔。</p><p>往「系统 → API 设置」填妥接口地址与密钥，归来之时，第一卷便就此开篇。</p><button class="guide-btn" data-guide-api>去填写 API 设置</button></div>`;
+}
 if(t.role === "note") return `<div class="turn note-turn"><p class="sys-line">${esc(t.text)}</p></div>`;
 if(t.role === "contract") return `<div class="turn contract-turn"><img class="contract-img" src="${ASSET_LOC}contract.webp" alt=""><p class="contract-line">${esc(t.text)}</p></div>`;   /* v48：结契法阵场景卡——全宽整幅法阵图 + 一行结契文案（圆圆定版呈现） */
 if(t.role === "gift") return `<div class="turn"><p class="gift-line">${esc(t.text)}</p></div>`;
@@ -704,6 +727,9 @@ if(!text) return;
 const st = state;   /* v33 引用钉住（审查 P0-2）：本回合只认这个存档对象。请求在途时
                        玩家切档/回溯会换掉全局 state，await 回来先验明正身——不是它，
                        整回合结果直接丢弃，绝不把旧档的结算写进新档 */
+/* v58：本地指令段（推进时间/造物确认）也套守卫——这里抛错若不接住，doTurn 的
+   Promise 会静默 reject：输入已被清空、界面毫无反应，玩家只觉得「卡住了」 */
+try{
 const dir = parseDirectorCommand(st, text);
 if(dir && dir.type === "advance-time"){
 const notes = advanceTime(st, dir.days);
@@ -717,28 +743,33 @@ runAchChecks();   /* v48：时间推进落账后验一遍成就（境界/灵石�
 return;
 }
 if(dir && dir.type === "create-item"){ openItemConfirm(dir); return;}
+}catch(dirErr){
+toast("这一手没能落下：" + turnErrText(dirErr), 3600);
+return;
+}
 
-/* 未连接模型：不生成任何内容，只出引导卡 */
-if(!hasApi(settings)){ showApiGuide(); toast("尚未连接模型：先到「系统 → API 设置」填好地址与密钥，剧情才能开始", 3200); return;}
+/* 未连接模型：不生成任何内容、不进 sending、不落玩家回合卡——出引导卡 + 弹窗把人领去 API 设置 */
+if(!hasApi(settings)){ showApiGuide(); openApiMissingPrompt(); return;}
 
 if(!isOpening) lastTurnInput = text;   /* v33：记下输入，回滚/失败时回填（审查 P2-10） */
 sending = true;
-pushSnapshot(st);
-if(!isOpening) st.story.push({ role:"player", text});
-st.choices = [];
-renderStory();
-syncRerollDisabled();   /* v38：生成中——上一回合的重演钮置 disabled 防连点（本回合的钮要等落账渲染才出现） */
-$("#loading").classList.remove("hidden");
+/* v58：置位后的每一步（压快照/落玩家卡/渲染/挂等待卡/备流）全部收进下方 try——
+   此前这段在 try 之外裸奔，任一步抛错都会连 sending 与加载幕一起泄漏，界面
+   就此「卡死」且无任何报错。本轮一并退役全屏 #loading 遮罩在 doTurn 的使用
+   （它盖住整个应用，连 v57 的停止钮都压在下面，长等时玩家什么都按不了），
+   改用剧情流内等待卡（见 try 内 waitEl），输入区与停止钮全程可按 */
 /* v57：主回合流式——settings.streamStory 开（默认）时逐块渲染正文预览；
    完结后仍拿完整原文走下面同一条落账路径，与非流式逐字一致 */
 const useStream = settings.streamStory !== false;
+let snapPushed = false;
 let streamEl = null;
+let waitEl = null;
 const paintStream = full => {
 if(state !== st) return;   /* 已切档：预览卡是别人家的，别再往上刷 */
 const vis = streamVisibleText(full);   /* engine：块尾（结算/选项/心声）及其半截标记一律截掉 */
 if(!vis) return;
 if(!streamEl){
-$("#loading").classList.add("hidden");   /* 首段正文已到：撤幕，改看逐字落笔 */
+if(waitEl){ waitEl.remove(); waitEl = null; }   /* v58：首段正文已到——撤等待卡，改看逐字落笔 */
 streamEl = document.createElement("div");
 streamEl.className = "turn stream-turn";
 streamEl.innerHTML = `<div class="stream-body"></div>`;
@@ -749,6 +780,19 @@ const feedEl2 = $("#story-feed");
 feedEl2.scrollTop = feedEl2.scrollHeight;
 };
 let streamCtl = null;
+try{
+pushSnapshot(st); snapPushed = true;
+if(!isOpening) st.story.push({ role:"player", text});
+st.choices = [];
+renderStory();
+syncRerollDisabled();   /* v38：生成中——上一回合的重演钮置 disabled 防连点（本回合的钮要等落账渲染才出现） */
+/* v58：等待卡发送瞬间即挂到剧情流尾——流式/非流式同等待遇，位置就在玩家
+   视线之内；首段正文到达由 paintStream 撤下，任何收尾路径亦必撤（见 finally） */
+waitEl = document.createElement("div");
+waitEl.className = "turn wait-turn";
+waitEl.innerHTML = `<p class="wait-line">系统000 正在落笔<span class="wait-dots"><i></i><i></i><i></i></span></p>`;
+$("#story-feed").appendChild(waitEl);
+{ const feedW = $("#story-feed"); if(feedW) feedW.scrollTop = feedW.scrollHeight; }
 if(useStream){
 streamCtl = makeStreamControl();
 currentStreamCtl = streamCtl;
@@ -758,7 +802,6 @@ sb.classList.remove("hidden");
 if(!sb._bound){ sb._bound = true; sb.addEventListener("click", () => { if(currentStreamCtl) currentStreamCtl.abort(); }); }
 }
 }
-try{
 const raw = useStream
 ? await callLLMStream(settings, assembleMessages(settings, st, text), paintStream, streamCtl)
 : await callLLM(settings, assembleMessages(settings, st, text));
@@ -793,18 +836,26 @@ maybeGenerateDailyQuests(st);   /* v44：今日委托若还待生成，异步拟
 }
 }catch(e){
 if(state !== st) return;   /* v33：已切档——连回滚都不许动新档的快照栈，静默收场（finally 收尾） */
-const snap = popSnapshot(st);
-if(snap) state = snap;
+if(snapPushed){ const snap = popSnapshot(st); if(snap) state = snap; }   /* v58：只回滚真压过的快照（置位段中途抛错时栈还没动） */
+/* v58：失败必须在剧情流里留痕——此前只闪 9 秒 toast，错过就等于静默失败
+   （录屏实证：回合无字、无报错）。原因经 turnErrText 翻成人话，note 在回滚
+   之后写入并存档，不随下一次重试消失 */
+const reason = turnErrText(e);
+if(state){
+state.story.push({ role:"note", text:"（这一回合没能写出来：" + reason + "。刚才的话已回填输入框，可直接重试；若反复如此，去「系统 → API 设置」核对接口地址、模型名与密钥。）" });
+saveToSlot("auto", state, "自动存档");
+}
 renderStory();
-offerRetry(text, isOpening, e);   /* v33：失败提示带重试钮 + 输入回填（审查 P2-14 / P2-10） */
+offerRetry(text, isOpening, e instanceof TypeError ? new Error(reason) : e);   /* v33：失败提示带重试钮 + 输入回填（审查 P2-14 / P2-10） */
 }finally{
 sending = false;
 currentStreamCtl = null;   /* v57：流已收尾——停止钮随之收起，临时预览卡残留一并清掉（落账/回滚路径的 renderStory 本会重绘整个剧情流，这里兜住切档早退等没重绘的出口） */
 const sb2 = $("#btn-stop-gen");
 if(sb2) sb2.classList.add("hidden");
 if(streamEl){ streamEl.remove(); streamEl = null; }
+if(waitEl){ waitEl.remove(); waitEl = null; }   /* v58：等待卡任何出口必撤（落账/回滚路径的 renderStory 本会重绘整个剧情流，这里兜住切档早退等没重绘的出口） */
 syncRerollDisabled();   /* v38：生成结束——最新回合的重演钮恢复可用 */
-$("#loading").classList.add("hidden");
+$("#loading").classList.add("hidden");   /* v58：全屏旧幕兜底收起（doTurn 已改用等待卡，此行只防残留） */
 }
 }
 /* ─────────── v16：AI 自动摘要（IB 式前情提要） ───────────
@@ -1518,6 +1569,9 @@ toast("已回溯到上一回合之前");
    才结算落账——栈深与一次正常发送完全一致，不重复压栈、不重复落账 */
 function rerollTurn(){
 if(sending || !state) return;
+/* v58：先查 API 再动快照——没配 API 时若先 pop 回滚再被 doTurn 拦下，玩家
+   会白白丢掉这一回合且只看到一句提示 */
+if(!hasApi(settings)){ showApiGuide(); openApiMissingPrompt(); return; }
 const text = lastTurnInput;
 if(!text || !state.snapshots || !state.snapshots.length){ toast("没有可重试的回合了"); return; }
 const snap = popSnapshot(state);
