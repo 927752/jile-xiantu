@@ -1404,3 +1404,9 @@ button .ic{pointer-events:none}
 .turn.contract-turn{padding:10px}
 .contract-img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:10px;display:block}
 .contract-line{text-align:center;font-family:var(--serif);font-size:.92rem;color:var(--ink);margin:10px 4px 2px;line-height:1.7}
+
+/* ═══ v55：心魔劫基础胜率滑杆 ═══
+   系统面板滑杆行：数值徽记走 .set-top 右端（与开关同位），滑杆全宽、
+   轨道深玉、拇指古金——与全站配色同族，不另起一套视觉 */
+.set-val{font-size:.92rem;font-weight:700;color:var(--dai-d)}
+.set-range{width:100%;margin-top:8px;accent-color:var(--dai);height:22px;cursor:pointer;background:transparent}
