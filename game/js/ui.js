@@ -2,6 +2,7 @@
    v49（2026-12-03）约定写死：本文件自本轮起定名 ui.js，后续轮次直接改此
    文件、不再逐轮复制改名；缓存版本号靠 index.html 的统一 ?v= 每轮 +1。
    下方历轮版本头注释保留为变更沿革，不得删。 */
+/* ui62（2026-12-03）：v62 剧情页改「纸面无框」阅读式（圆圆拍板，参照她给的酒馆美化三联图右屏）——① 底图换专用纸面图（assets/story_bg.webp / story_bg2.webp，系统面板「界面与动效」加「剧情底图」二选一，settings.storyBg 持久化、默认纸面一）：renderStory 不再按地点/节日换图、不再模糊+纸雾，纸面类名 paper/paper1/paper2 挂 bgWrap、图在 style.css 里给；唯心魔劫进行中仍强制心魔图 + 原虚化偷看口径。② 正文/注记/玩家行/选项在剧情页全面无框（细则在 style.css v62 段）；选项改阅读流式：renderStory 给每项前置朱砂字标（壹/贰/叁…，.ch-no），整行可点。③ 酒馆式分色：renderProseHTML 在段落渲染时把 【…】（系统000 插话）拆 .pc-sys 赭金、引号内台词拆 .pc-q 黛色——引号按对切分（「」/“”/『』/""），落单引号配不上对就整段正文色，绝不弄崩渲染；分色 CSS 只挂 .story-feed，信件弹窗等别处共用 renderStoryPara 时只多空 span、不染色。其余逻辑与 ui59 一致 */
 /* ui59（2026-12-03）：v59 API 设置加「拉取模型」（圆圆原话：地址和密钥填进去了，能不能做一个拉取模型）——每套配置的「模型」字段旁加「拉取模型」钮：点击经 engine.fetchModelList 以该配置的地址+密钥 GET {base}/models（与 callLLM 同一拼 URL 口径、30 秒超时）；成功把模型 id 列表渲染在该配置卡内（当前已填的那个标「（当前）」+ 金边），点中即填入模型字段并 saveSettings 落盘；列表上方带一个按名字过滤的小输入框（只切显隐、不动数据）；失败原因内嵌显示在卡内（复用 v58 apiHttpError 人话口径，真实拉取失败时补一句「也可以手动填写模型名」），不许静默；拉取中按钮忙碌态（置灰 + 「拉取中…」）且防重复点，任何收尾都放开。列表按配置 id 缓存在模块级 apiModelCache（含拉取时的地址/密钥快照），渲染与点选时都核对快照——地址或密钥改过，旧列表自动作废，免得拿着旧地址的名单填错家。② 引导卡改「配好即消失」（圆圆明确口径）：renderStory 渲染 guide 条目时 hasApi 为真则整条跳过不渲染，删掉 v58 的「仙途已启」版面分支；只动显示层，存档里的旧条目不删不改。其余逻辑与 ui58 一致 */
 /* ui58（2026-12-03）：v58 热修「回合别静默卡死」（真机录屏实证：API 已配好、回合发出后无字无报错、界面像卡死）——① 等待指示改剧情流内等待卡（.wait-turn「系统000 正在落笔」+ 呼吸点，发送瞬间即挂、流式首段正文到或回合收尾即撤），退役全屏 #loading 遮罩在 doTurn 的使用：那层幕盖住整个应用（连 v57 停止钮都压在下面），长等时玩家什么都按不了；② doTurn 结构加固：sending 置位后的全部步骤（含压快照/渲染）收进 try，任何出口都走 finally 释放守卫；导演指令段亦加守卫，异常给 toast 不再静默吞掉；③ 失败必可见：回合失败在剧情流留一条 note 说明原因（回滚后写入并存档，不随重试消失）+ 现行重试 toast 保留；错误文本统一经 turnErrText 翻成人话，engine 侧同步把 HTTP 状态/接口原话/回了网页/地址格式错都翻成可读原因（见 engine v58 注）；④ 未接入模型发送时弹引导卡（openApiMissingPrompt：一键跳系统面板 API 设置），不再只闪一条 3.2 秒 toast；rerollTurn 在 pop 快照前先查 hasApi，没配 API 不许先把回合毁了；⑤ 引导卡防陈旧：剧情流里的 guide 条目若渲染时 API 已接通，改出「已接通」版文案，不再假装尚未接入。其余逻辑与 ui57 一致 */
 /* ui57（2026-12-03）：v57 主剧情回合改流式输出（圆圆转来克的提醒：非流式 120 秒超时仍可能腰斩长回合）——engine 新增 callLLMStream（SSE 逐块拼全文、45 秒静默超时、非 SSE 响应自动回退整段读取、失败重试口径与 callLLM 对齐）+ streamVisibleText（流式中途只露正文：结算/选项/心声块及其半截标记一律截掉，绝不闪给玩家）；本文件 doTurn 在 settings.streamStory 开（默认开）时走流式：首段正文到达即撤加载幕、在剧情流尾挂一张临时卡（.stream-turn）逐段刷新正文（段落渲染与正式回合共用 renderStoryPara），输入栏旁「停止」钮（#btn-stop-gen）经 currentStreamCtl 中止当前流；流完结仍以完整原文走 parseAndApplySettlement 全流程落账，与非流式逐字一致；中止/失败照现行失败回合处理（回滚 + 回填 + 重试钮，部分文本不落账）。副 API 全部杂活（摘要/小传/传闻/来信/任务/灵感）仍走非流式 callLLM，一行未动。设置「界面与动效」组加「流式输出」开关（关掉即主回合全程非流式，中转流式异常时玩家可自救）。其余逻辑与 ui55 一致 */
@@ -576,7 +577,35 @@ if(m){
 const npc = Object.values(state.npcs).find(n => n.name === m[1].trim());
 if(npc && npc.portrait) return `<div class="speak"><img class="sp-ava" src="${npc.portrait}" alt=""><div class="sp-main"><div class="sp-name">${esc(npc.name)}</div><p>${esc(m[2])}</p></div></div>`;
 }
-return `<p>${esc(p)}</p>`;
+return `<p>${renderProseHTML(p)}</p>`;
+}
+/* v62 酒馆式分色（只在剧情页阅读流生效，分色规则挂 .story-feed，见 style.css v62 段）：
+   段落先按方头括号段切开——那是系统000 的插话，染赭金（.pc-sys）；其余文字再按
+   引号对切分，引号内台词染黛色（.pc-q）。引号配对失败（落单引号）就整段正文色，
+   任何异常都退回整段 esc，绝不让分色把渲染弄崩。括号标记用 data.js 的 LB/RB 拼接，
+   不在源码直写（工具链会吞直写的标记段落，见 BUILD_NOTES 技术备注）。 */
+function colorizeQuotes(text){
+const PAIRS = { "\u300C": "\u300D", "\u300E": "\u300F", "\u201C": "\u201D", "\"": "\"" };
+let out = "", buf = "", i = 0;
+const flush = () => { if(buf){ out += esc(buf); buf = ""; } };
+while(i < text.length){
+const close = PAIRS[text[i]];
+if(close){
+const j = text.indexOf(close, i + 1);
+if(j > i){ flush(); out += `<span class="pc-q">${esc(text.slice(i, j + 1))}</span>`; i = j + 1; continue; }
+}
+buf += text[i]; i++;
+}
+flush();
+return out;
+}
+function renderProseHTML(p){
+try{
+const re = new RegExp("(" + LB + "[^" + LB + RB + "]*" + RB + ")", "g");
+return String(p).split(re).map(part =>
+(part.startsWith(LB) && part.endsWith(RB)) ? `<span class="pc-sys">${esc(part)}</span>` : colorizeQuotes(part)
+).join("");
+}catch(e){ return esc(p); }
 }
 /* v14：剧情页地点背景的「偷看原图」状态（点流内空白处/点背景层切换；换地点自动复位）
    v27：顶部地点横幅条（#story-banner）整条删除——与全屏背景同图重复、还挤占阅读
@@ -586,17 +615,29 @@ function renderStory(){
 if(!state) return;
 $("#story-loc").textContent = state.location;
 $("#story-time").textContent = fmtTime(state.time) + ` · 第 ${state.turn} 回合`;
-const fest = FESTIVALS.find(f => f.name === "上元灯会" && f.month === state.time.month && f.day === state.time.day);
-const loc = findLocation(state, state.location);
 /* v14 地点全屏背景（无专属图/分类图时按分类兜底，再无则回退主背景）；
    无剧情文字时清晰呈现，有文字呈现/输出中则渐变虚化；点背景可切换偷看原图 */
 const bgWrap = $("#story-bg-wrap"), bgEl = $("#story-bg");
 if(bgWrap && bgEl){
 if(storyBgLoc !== state.location){ storyBgLoc = state.location; storyBgPeek = false; }
 /* v50：心魔劫进行中，剧情页背景强制换心魔图（压过节日图与地点图）；劫毕自动恢复 */
-bgEl.style.backgroundImage = `url("${(state.xinmo && state.xinmo.active) ? ASSET_LOC + XINMO_IMG + ".webp" : fest ? ASSET_LOC + "festival_lantern.webp" : (loc ? ASSET_LOC + locImgFile(loc) + ".webp" : "../assets/main_bg.webp")}")`;
+/* v62：底图改专用纸面图——不再按地点/节日换图、不再模糊罩雾；纸面一/二由
+   settings.storyBg 决定，类名 paper/paper1/paper2 挂在 bgWrap 上、图在 style.css
+   里给（CSS 相对路径对 game/assets/）。唯心魔劫进行中仍强制心魔图 + 原虚化口径：
+   劫境是特殊状态，氛围与可读性按 v50 的老规矩办，劫毕自动回到纸面 */
+const xinmoOn = !!(state.xinmo && state.xinmo.active);
 const hasText = state.story.some(t => t.role === "story" || t.role === "player");
+if(xinmoOn){
+bgEl.style.backgroundImage = `url("${ASSET_LOC + XINMO_IMG + ".webp"}")`;
+bgWrap.classList.remove("paper", "paper1", "paper2");
 bgWrap.classList.toggle("blurred", hasText && !storyBgPeek);
+}else{
+bgEl.style.backgroundImage = "";
+bgWrap.classList.remove("blurred");
+bgWrap.classList.add("paper");
+bgWrap.classList.toggle("paper1", settings.storyBg !== 2);
+bgWrap.classList.toggle("paper2", settings.storyBg === 2);
+}
 if(!renderStory._bgBound){
 renderStory._bgBound = true;
 const togglePeek = () => { storyBgPeek = !storyBgPeek; renderStory(); };
@@ -637,8 +678,11 @@ const rerollBtn = canReroll ? `<button class="reroll-btn" data-act="reroll" titl
 return `<div class="turn${canReroll ? " has-reroll" : ""}"><button class="fav-btn${fav ? " on" : ""}" data-act="fav" data-sid="${t.sid}" title="${fav ? "已收藏 · 再点取消" : "收藏这一幕"}">${ICO_STAR}</button>${rerollBtn}${t.text.split(/\n+/).filter(Boolean).map(renderStoryPara).join("")}</div>`;
 }).join("");
 feed.scrollTop = feed.scrollHeight;
+/* v62：选项改阅读流式——每项前置一枚朱砂字标（壹/贰/叁…），整行即选项本体，
+   不再套框图按钮；样式全在 style.css v62 段 */
+const CH_NO = ["壹", "贰", "叁", "肆", "伍", "陆", "柒", "捌", "玖", "拾"];
 $("#choice-bar").innerHTML = state.choices.map((c, i) =>
-`<button class="choice-btn" data-choice="${i}">${esc(c)}</button>`).join("");
+`<button class="choice-btn" data-choice="${i}"><span class="ch-no">${CH_NO[i] || i + 1}</span><span class="ch-txt">${esc(c)}</span></button>`).join("");
 $$("#choice-bar.choice-btn").forEach(b => b.addEventListener("click", () => doTurn(state.choices[+b.dataset.choice])));
 $$("#story-feed [data-guide-api]").forEach(b => b.addEventListener("click", () => openPanel("system")));
 $("#btn-undo").style.opacity = state.snapshots.length? "1": ".4";
@@ -1969,6 +2013,12 @@ return `
 <div class="set-row"><div class="set-top"><span class="set-name">流式输出</span>
 <label class="switch"><input type="checkbox" id="sys-stream-story" ${settings.streamStory !== false ? "checked" : ""}><i></i></label></div>
 <p class="set-desc">开 = 剧情一边生成一边落字，长回合不必整段等齐，生成中可随时点输入栏旁的「停止」收笔；关 = 每回合等全文写完再一并呈现（若接口中转对流式支持不佳、出现断流或迟迟不出字，可关掉自救）。只管主剧情，副 API 的杂活不受影响</p></div>
+<div class="set-row"><div class="set-top"><span class="set-name">剧情底图</span></div>
+<div class="storybg-seg" id="sys-story-bg">
+<button type="button" class="storybg-btn${settings.storyBg === 2 ? "" : " on"}" data-bg="1">纸面一</button>
+<button type="button" class="storybg-btn${settings.storyBg === 2 ? " on" : ""}" data-bg="2">纸面二</button>
+</div>
+<p class="set-desc">剧情页的纸面底图，二选其一（同系列两幅，繁简各异，凭眼缘选）：正文直接落在纸面上，不再套框；地点图仍是主页与地图的景致，不受此项影响（心魔劫中另有劫境图，亦不改）</p></div>
 <div class="set-row"><div class="set-top"><span class="set-name">心魔劫基础胜率</span>
 <b class="set-val" id="sys-xinmo-base-val">${Number.isFinite(settings.xinmoBase) ? settings.xinmoBase : 40}%</b></div>
 <input type="range" class="set-range" id="sys-xinmo-base" min="10" max="90" step="5" value="${Number.isFinite(settings.xinmoBase) ? settings.xinmoBase : 40}">
@@ -2036,6 +2086,12 @@ if(ssT) ssT.addEventListener("change", () => {
 settings.streamStory = ssT.checked; saveSettings(settings);
 toast(settings.streamStory ? "流式输出已开启：剧情会一边生成一边落字" : "流式输出已关闭：每回合等全文写完再呈现");
 });
+$$("#sys-story-bg .storybg-btn").forEach(b => b.addEventListener("click", () => {
+settings.storyBg = +b.dataset.bg === 2 ? 2 : 1; saveSettings(settings);
+$$("#sys-story-bg .storybg-btn").forEach(x => x.classList.toggle("on", x === b));
+if(state) renderStory();
+toast(settings.storyBg === 2 ? "剧情底图已换纸面二" : "剧情底图已换纸面一");
+}));
 const xmR = $("#sys-xinmo-base"), xmV = $("#sys-xinmo-base-val");
 if(xmR) xmR.addEventListener("input", () => {
 settings.xinmoBase = Number(xmR.value); saveSettings(settings);

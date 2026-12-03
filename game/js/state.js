@@ -40,6 +40,9 @@ function loadSettings(){
   /* v57 主剧情流式输出开关：默认开（开 = 剧情一边生成一边落字；关 = 主回合
      改回整段返回。只管主剧情，副 API 杂活始终非流式，与此开关无关） */
   if(typeof s.streamStory !== "boolean") s.streamStory = true;
+  /* v62 剧情底图：1 = 纸面一（默认）/ 2 = 纸面二，系统面板「剧情底图」二选一；
+     缺失或坏值一律回落 1（老存档设置没有这个字段，默认纸面一） */
+  if(s.storyBg !== 1 && s.storyBg !== 2) s.storyBg = 1;
   /* v55 心魔劫基础胜率：默认 40（= v50 旧公式常数，老玩家手感不变），玩家可在
      系统面板滑杆调整；非数坏值回落 40，数值越界钳回 [10, 90]（滑杆口径） */
   if(typeof s.xinmoBase !== "number" || !Number.isFinite(s.xinmoBase)) s.xinmoBase = 40;
