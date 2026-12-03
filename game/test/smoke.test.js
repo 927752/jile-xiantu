@@ -427,7 +427,7 @@ function assertTurnSucceeded(snap, label) {
     ok(!css.includes("--band:23vh") && !css.includes("--band:32vh"), "v66：veil 的 --band 晕染层已删（纸面渐变全撤）");
     ok(!css.includes("mask-image:linear-gradient(180deg,transparent 0,#000 3.5vh"), "v66：feed 上下渐隐 mask 已连源头一并删除（不再靠后置覆盖摘除）");
     ok(ui.includes('classList.toggle("paper-on"') && ui.includes('classList.toggle("pf2"'), "v63：renderStory 给 view/feed 打 paper-on/pf2 标（心魔劫中不打）");
-    ok(html.includes("?v=68") && !html.includes("?v=67"), "v68：index.html 引用统一 ?v=68");
+    ok(html.includes("?v=69") && !html.includes("?v=68"), "v69：index.html 引用统一 ?v=69");
   }
 
   /* ── 8) v65 真机热修：纸面不糊 / 拖得动 / 墨色接管 ── */
@@ -594,8 +594,122 @@ function assertTurnSucceeded(snap, label) {
     }
   }
 
-  /* ── 11) 游离异步异常清点 ── */
-  console.log("11) 游离异步异常");
+  /* ── 12) v69 弟子等阶：定等 / 迁移 / 月例 / 晋升 / 师尊线豁免 ── */
+  console.log("12) v69 弟子等阶（七品定等 / 老档补等 / 跨月月例 / 晋升两路 / 师尊线不受影响 / 快照与面板）");
+  {
+    const { sandbox } = boot();
+    await arrange(sandbox, { stream: false });
+    const ev = s => vm.runInContext(s, sandbox);
+    ev("Math.random = () => 0.99");   /* 钉死随机：advanceTime 的奇遇掷点（≤8%）不许干扰月例数额断言 */
+    const ATTRS = `{ "容貌":50,"体态":50,"灵力":0,"资质":50,"柔韧":50,"敏感":50,"承欢":50,"媚骨":50,"道心":50,"声望":0 }`;
+    const mkCard = (grade, route) => `{ name:"测等弟子", route:"${route || "disciple"}", sect:"青云宗", sex:"女", rootGrade:"${grade}", rootAttr:["金"], physique:"凡体", attrs:${ATTRS} }`;
+
+    /* 定等映射：七种灵根逐一走 newGameState 真建角路径验 */
+    const expectRank = { "混沌灵根":"亲传","天灵根":"亲传","单灵根":"内门","双灵根":"内门","三灵根":"外门","四灵根":"外门","五灵根":"外门" };
+    for(const [g, r] of Object.entries(expectRank)){
+      const got = ev(`newGameState(${mkCard(g)}).card.rank`);
+      ok(got === r, `定等：${g} → ${r}（实际 ${got}）`);
+    }
+    ok(ev(`newGameState(${mkCard("天灵根", "master")}).card.rank`) === undefined, "定等：师尊线不设 rank（留空）");
+
+    /* 迁移：弟子线老档删掉 rank 后 ensureState 按灵根补回；师尊线不补 */
+    {
+      const r = ev(`(() => { const st = newGameState(${mkCard("三灵根")}); delete st.card.rank; ensureState(st); return st.card.rank; })()`);
+      ok(r === "外门", `迁移：弟子线老档无 rank 按灵根补定（实际 ${r}）`);
+      const r2 = ev(`(() => { const st = newGameState(${mkCard("天灵根", "master")}); ensureState(st); return st.card.rank; })()`);
+      ok(r2 === undefined, "迁移：师尊线不补 rank");
+      const keep = ev(`(() => { const st = newGameState(${mkCard("五灵根")}); st.card.rank = "内门"; ensureState(st); return st.card.rank; })()`);
+      ok(keep === "内门", "迁移：已有合法 rank 的档不被补定覆盖（晋升成果保得住）");
+    }
+
+    /* 月例：跨月按等发、同月不重发、再跨月再发；师尊线无月例 */
+    const stipendSeq = (grade, route) => ev(`(() => {
+      const st = newGameState(${mkCard(grade, route)});
+      st.stone = 0; st.time = { year:1, month:1, day:25 }; st.lastStipend = 0;
+      const seq = [];
+      advanceTime(st, 10); seq.push(st.stone);
+      advanceTime(st, 5);  seq.push(st.stone);
+      advanceTime(st, 30); seq.push(st.stone);
+      return seq.join(",");
+    })()`);
+    const sInner = stipendSeq("双灵根");
+    ok(sInner === "100,100,200", `月例：内门跨月 +100、同月不重发、再跨月再 +100（实际 ${sInner}）`);
+    const sOuter = stipendSeq("五灵根");
+    ok(sOuter === "30,30,60", `月例：外门每月 30（实际 ${sOuter}）`);
+    const sPersonal = stipendSeq("天灵根");
+    ok(sPersonal === "300,300,600", `月例：亲传每月 300（实际 ${sPersonal}）`);
+    const sMaster = stipendSeq("天灵根", "master");
+    ok(sMaster === "0,0,0", `月例：师尊线不发月例（灵石清零后跨月纹丝不动，实际 ${sMaster}）`);
+    const stipNote = ev(`(() => { const st = newGameState(${mkCard("双灵根")}); st.time = { year:1, month:1, day:25 }; st.lastStipend = 0; return advanceTime(st, 10).join(""); })()`);
+    ok(stipNote.includes("月例") && stipNote.includes("+100"), "月例：跨月注记含「月例」与数额（随 advanceTime 注记入流）");
+
+    /* 晋升一：外门 → 内门（声望路径 + 境界路径 + 不达标不晋 + 只晋一次） */
+    {
+      const r = ev(`(() => {
+        const st = newGameState(${mkCard("五灵根")});
+        st.card.attrs["声望"] = 30;
+        const applied = [], notes = [];
+        checkRankPromotions(st, applied, notes);
+        const once = st.card.rank;
+        checkRankPromotions(st, applied, notes);
+        return { once, after: st.card.rank, applied: applied.length, note: notes.join("") };
+      })()`);
+      ok(r.once === "内门" && r.after === "内门" && r.applied === 1, `晋升：声望 30 外门晋内门、且只晋一次（applied ${r.applied} 条）`);
+      ok(r.note.includes("内门弟子"), "晋升：feed 注记写明晋为内门弟子");
+      const byRealm = ev(`(() => { const st = newGameState(${mkCard("五灵根")}); st.stageIdx = 2; checkRankPromotions(st, [], []); return st.card.rank; })()`);
+      ok(byRealm === "内门", "晋升：境界达炼气后期（声望 0）同样晋内门（先到为准）");
+      const notYet = ev(`(() => { const st = newGameState(${mkCard("五灵根")}); st.card.attrs["声望"] = 29; st.stageIdx = 1; checkRankPromotions(st, [], []); return st.card.rank; })()`);
+      ok(notYet === "外门", "晋升：声望 29 + 炼气中期——两条都差一线，不晋");
+    }
+
+    /* 晋升二：内门 → 亲传（拜师：长老好感 + 境界双门槛 / 好感差一线不晋 / 无长老时兜底） */
+    {
+      const mkNpc = (name, identity, affection) => `{ id:"n1", name:"${name}", identity:"${identity}", affection:${affection}, sect:"青云宗" }`;
+      const r = ev(`(() => {
+        const st = newGameState(${mkCard("双灵根")});
+        st.realmIdx = 1; st.stageIdx = 0;
+        st.npcs = { n1: ${mkNpc("云长老", "青云宗长老", 90)} };
+        const notes = [];
+        checkRankPromotions(st, [], notes);
+        return { rank: st.card.rank, note: notes.join("") };
+      })()`);
+      ok(r.rank === "亲传" && r.note.includes("云长老"), `晋升：筑基初期 + 长老好感 90 → 拜师晋亲传（注记点名师承，实际 ${r.rank}）`);
+      const lowAff = ev(`(() => { const st = newGameState(${mkCard("双灵根")}); st.realmIdx = 1; st.npcs = { n1: ${mkNpc("云长老", "青云宗长老", 79)} }; checkRankPromotions(st, [], []); return st.card.rank; })()`);
+      ok(lowAff === "内门", "晋升：长老好感 79（差一线）不晋亲传");
+      const lowRealm = ev(`(() => { const st = newGameState(${mkCard("双灵根")}); st.realmIdx = 0; st.stageIdx = 2; st.npcs = { n1: ${mkNpc("云长老", "青云宗长老", 90)} }; checkRankPromotions(st, [], []); return st.card.rank; })()`);
+      ok(lowRealm === "内门", "晋升：境界未到筑基（炼气后期）不晋亲传");
+      const fallback = ev(`(() => { const st = newGameState(${mkCard("双灵根")}); st.realmIdx = 1; st.npcs = { n1: ${mkNpc("苏师姐", "同门师姐", 85)} }; checkRankPromotions(st, [], []); return st.card.rank; })()`);
+      ok(fallback === "亲传", "晋升：全档无长老类身份者时以好感+境界兜底（师姐好感 85 亦可晋亲传）");
+      const topped = ev(`(() => { const st = newGameState(${mkCard("天灵根")}); const applied = []; checkRankPromotions(st, applied, []); return { rank: st.card.rank, applied: applied.length }; })()`);
+      ok(topped.rank === "亲传" && topped.applied === 0, "晋升：亲传封顶，不再动作");
+    }
+
+    /* 师尊线：晋升机整体不介入 */
+    {
+      const r = ev(`(() => { const st = newGameState(${mkCard("天灵根", "master")}); st.card.attrs["声望"] = 99; const applied = []; checkRankPromotions(st, applied, []); return { rank: st.card.rank, applied: applied.length, dr: discipleRank(st) }; })()`);
+      ok(r.rank === undefined && r.applied === 0 && r.dr === "", "师尊线：checkRankPromotions 不介入、discipleRank 为空");
+    }
+
+    /* 快照：弟子线有身份行 + 待遇提示、亲传带师承；师尊线无等阶行 */
+    {
+      const snapInner = ev(`buildStateSnapshot(newGameState(${mkCard("双灵根")}))`);
+      ok(snapInner.includes("身份：青云宗 · 内门弟子"), "快照：内门弟子身份行在位（宗门 · 等阶）");
+      const snapPersonal = ev(`buildStateSnapshot(newGameState(${mkCard("天灵根")}))`);
+      ok(snapPersonal.includes("身份：青云宗 · 亲传弟子") && snapPersonal.includes("师承长老门下"), "快照：亲传身份行带「师承长老门下」");
+      const snapMaster = ev(`buildStateSnapshot(newGameState(${mkCard("天灵根", "master")}))`);
+      ok(!snapMaster.includes("青云宗 · 内门弟子") && !snapMaster.includes("青云宗 · 亲传弟子") && !snapMaster.includes("青云宗 · 外门弟子"), "快照：师尊线无弟子等阶行");
+    }
+
+    /* 角色面板：身份行源码断言（宗门 + 等阶，师尊线别样） */
+    {
+      const ui = fs.readFileSync(__dirname + "/../js/ui.js", "utf8");
+      ok(ui.includes("discipleRank(state)") && ui.includes("· 师尊（坐镇"), "面板：角色面板身份行在位（弟子读 discipleRank、师尊线显师尊）");
+      ok(ui.includes("parsed.rankNotes"), "面板：doTurn 冲刷 rankNotes 入剧情流（晋升注记有着落）");
+    }
+  }
+
+  /* ── 13) 游离异步异常清点 ── */
+  console.log("13) 游离异步异常");
   await new Promise(r => setTimeout(r, 30));
   ok(!strayErrors.some(e => e.includes("is not defined")), `无游离 ReferenceError（收集到 ${strayErrors.length} 条游离异常，均非未定义引用）`);
 
