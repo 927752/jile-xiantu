@@ -427,7 +427,7 @@ function assertTurnSucceeded(snap, label) {
     ok(!css.includes("--band:23vh") && !css.includes("--band:32vh"), "v66：veil 的 --band 晕染层已删（纸面渐变全撤）");
     ok(!css.includes("mask-image:linear-gradient(180deg,transparent 0,#000 3.5vh"), "v66：feed 上下渐隐 mask 已连源头一并删除（不再靠后置覆盖摘除）");
     ok(ui.includes('classList.toggle("paper-on"') && ui.includes('classList.toggle("pf2"'), "v63：renderStory 给 view/feed 打 paper-on/pf2 标（心魔劫中不打）");
-    ok(html.includes("?v=71") && !html.includes("?v=70"), "v71：index.html 引用统一 ?v=71");
+    ok(html.includes("?v=72") && !html.includes("?v=71"), "v72：index.html 引用统一 ?v=72");
   }
 
   /* ── 8) v65 真机热修：纸面不糊 / 拖得动 / 墨色接管 ── */
@@ -876,8 +876,109 @@ function assertTurnSucceeded(snap, label) {
     }
   }
 
-  /* ── 15) 游离异步异常清点 ── */
-  console.log("15) 游离异步异常");
+  /* ── 16) v72 按人设生成数值：区间同源 / 人设来源 / 提示词 / 解析钳制 / 端到端落值与失败口径 ── */
+  console.log("16) v72 按人设生成数值（区间与掷骰同源 / 人设优先·小框兜底 / 回值 clamp / 桩 API 落值 / 垃圾回值原值不动 / 空人设不发调用 / 未配 API 走引导）");
+  {
+    const { sandbox, clock, document } = boot();
+    await arrange(sandbox, { stream: false });
+    const ev = s => vm.runInContext(s, sandbox);
+    const TEN = ["容貌","体态","灵力","资质","柔韧","敏感","承欢","媚骨","道心","声望"];
+
+    /* 区间与 rollAttributes 同源同表：天灵根/高敏感/纤细/低羞耻的带宽逐项复算 */
+    const bands = ev('attrBandsFor({rootGrade:"天灵根",sensitivity:"高",bodyType:"纤细",shame:"低"})');
+    ok(bands["资质"][0] === 66 && bands["资质"][1] === 92, `v72 区间：资质随天灵根基数 78 → 66–92（实际 ${bands["资质"]})`);
+    ok(bands["敏感"][0] === 67 && bands["敏感"][1] === 93, "v72 区间：敏感随「高」基数 80 ±13 → 67–93");
+    ok(bands["体态"][0] === 58 && bands["体态"][1] === 86 && bands["柔韧"][0] === 36 && bands["柔韧"][1] === 64, "v72 区间：体态/柔韧随纤细双基数（72/50）±14 → 58–86 / 36–64");
+    ok(bands["媚骨"][0] === 59 && bands["媚骨"][1] === 85, "v72 区间：媚骨随羞耻感「低」基数 72 ±13 → 59–85");
+    ok(bands["容貌"][0] === 8 && bands["容貌"][1] === 98 && bands["声望"][0] === 8 && bands["声望"][1] === 98, "v72 区间：无定性约束项给全域 8–98（另附随机锚点）");
+
+    /* 人设来源：主控人设优先、外貌+触发偏好兜底、三处皆空为 null */
+    ok(ev('personaSourceText({persona:"人设正文", appearance:"外貌", triggers:"偏好"}).text') === "人设正文", "v72 人设来源：主控人设优先");
+    const fb = ev('personaSourceText({persona:"  ", appearance:"乌发如瀑", triggers:"喜静"})');
+    ok(!!fb && fb.text.includes("乌发如瀑") && fb.text.includes("喜静") && fb.label === "外貌与触发偏好", "v72 人设来源：人设空白时以「外貌+触发偏好」兜底");
+    ok(ev('personaSourceText({persona:"", appearance:"", triggers:""})') === null, "v72 人设来源：三处皆空返回 null（ui 据此不发调用）");
+
+    /* 提示词：人设全文 + 定性项 + 逐项区间与锚点 + 只回 JSON 的硬要求 */
+    const msgText = ev('(() => { const d = { persona:"性子清冷的剑修", sex:"女", bodyType:"纤细", rootGrade:"天灵根", sensitivity:"高", shame:"低", orientation:"喜欢男性" }; return buildAttrGenMessages(d, personaSourceText(d)).map(m => m.content).join(" "); })()');
+    ok(msgText.includes("根骨定数师") && msgText.includes("性子清冷的剑修"), "v72 提示词：身份与人设全文在位");
+    ok(msgText.includes("天灵根") && msgText.includes("喜欢男性"), "v72 提示词：已选定性项（品级/性取向等）随信递出");
+    ok(msgText.includes("66–92") && msgText.includes("只输出一个 JSON 对象"), "v72 提示词：逐项区间在位、只许回一个 JSON 对象不许夹带文字");
+
+    /* 解析 + 钳制：合法 JSON 原样落值、越界逐项 clamp、垃圾回 null、夹带文字能抠出对象 */
+    const D = '{rootGrade:"天灵根",sensitivity:"高",bodyType:"纤细",shame:"低"}';
+    const good = ev(`parseAiAttrs('{"容貌":88,"体态":70,"灵力":66,"资质":80,"柔韧":50,"敏感":80,"承欢":60,"媚骨":70,"道心":75,"声望":12}', ${D})`);
+    ok(!!good && TEN.every(n => typeof good[n] === "number") && good["资质"] === 80 && good["敏感"] === 80, "v72 解析：合法 JSON 十项齐全、原样落值（且都在区间内）");
+    const over = ev(`parseAiAttrs('{"资质":999,"容貌":3,"敏感":10,"声望":500}', ${D})`);
+    ok(!!over && over["资质"] === 92 && over["容貌"] === 8 && over["敏感"] === 67 && over["声望"] === 98, "v72 解析：越界值逐项 clamp 进区间（资质 999→92、容貌 3→8、敏感 10→67、声望 500→98）");
+    ok(ev(`parseAiAttrs('模型回了一堆话，没有对象', ${D})`) === null, "v72 解析：无 JSON 对象回 null");
+    ok(ev(`parseAiAttrs('{"资质":"abc","灵力":null}', ${D})`) === null, "v72 解析：一项合法值都没有回 null");
+    const wrapped = ev(`parseAiAttrs('好的，这是定数：{"容貌":50}，请查收', ${D})`);
+    ok(!!wrapped && wrapped["容貌"] === 50 && Object.keys(wrapped).length === 1, "v72 解析：前后夹带文字也能抠出对象、只取合法项");
+
+    /* 按钮源码断言：建角页钮 + initCreate 接线 */
+    {
+      const html = fs.readFileSync(__dirname + "/../index.html", "utf8");
+      const ui = fs.readFileSync(__dirname + "/../js/ui.js", "utf8");
+      ok(html.includes('id="btn-ai-attrs"') && html.includes("按人设生成数值"), "v72 建角页：「按人设生成数值」钮在十维区在位");
+      ok(ui.includes('$("#btn-ai-attrs").addEventListener("click", genAttrsFromPersona)'), "v72 接线：按钮绑 genAttrsFromPersona");
+      ok(ui.includes('callLLM(settings, buildAttrGenMessages(draft, src), "sub"'), "v72 接线：走副 API 一次性杂活调用（role sub、无副回落主）");
+    }
+
+    /* 端到端：给建角表单桩塞好字段，点生成 → 桩 API 回合法 JSON → 十维落进 pendingAttrs 并重渲染 */
+    const form = document.querySelector("#create-form");
+    form.name = { value: "测角" }; form.race = { value: "人族" }; form.physique = { value: "凡体" };
+    form.orientation = { value: "喜欢男性" }; form.appearance = { value: "" }; form.triggers = { value: "" };
+    form.persona = { value: "性子清冷，出身没落剑修世家，天生剑骨，笑时左边有个梨涡。" };
+    document.querySelector("#sel-sect").value = "青云宗";
+    document.querySelector("#sel-root-grade").value = "天灵根";
+    let calls = 0, lastBody = "";
+    let attrReply = '{"容貌":90,"体态":60,"灵力":70,"资质":85,"柔韧":60,"敏感":60,"承欢":55,"媚骨":60,"道心":80,"声望":15}';
+    sandbox.fetch = async (url, opts) => {
+      calls++;
+      lastBody = (opts && opts.body) || "";
+      if (lastBody.includes("根骨定数师")) return jsonResponse({ choices: [{ message: { content: attrReply } }] });
+      return jsonResponse({ choices: [{ message: { content: FULL } }] });
+    };
+    ev("pendingAttrs = rollAttributes(readCardDraft())");
+    await vm.runInContext("genAttrsFromPersona()", sandbox);
+    await clock.flush();
+    ok(calls === 1, `v72 端到端：点一次恰好发一次调用（实际 ${calls} 次，不在别处自动触发）`);
+    ok(lastBody.includes("性子清冷") && lastBody.includes("天灵根"), "v72 端到端：请求里带人设全文与已选定性项");
+    const pa = JSON.parse(vm.runInContext("JSON.stringify(pendingAttrs)", sandbox));
+    const want = JSON.parse(attrReply);
+    ok(TEN.every(n => pa[n] === want[n]), "v72 端到端：十维按 AI 定数落进建角数值（与桩回值逐项一致、全在区间内）");
+    ok(document.querySelector("#attr-grid").innerHTML.includes('av">90'), "v72 端到端：数值控件已重渲染（容貌 90 落进格子）");
+    const btn = document.querySelector("#btn-ai-attrs");
+    ok(btn.disabled === false && btn.textContent === "按人设生成数值", "v72 端到端：生成后按钮忙碌态放开、文案复原（之后仍可逐项重随）");
+
+    /* 垃圾回值：原有数值纹丝不动 + toast 说清 */
+    attrReply = "这根骨么，贫道掐指一算，实在算不出来。";
+    ev('pendingAttrs = {"容貌":44,"体态":44,"灵力":44,"资质":44,"柔韧":44,"敏感":44,"承欢":44,"媚骨":44,"道心":44,"声望":44}');
+    await vm.runInContext("genAttrsFromPersona()", sandbox);
+    await clock.flush();
+    const pa2 = JSON.parse(vm.runInContext("JSON.stringify(pendingAttrs)", sandbox));
+    ok(TEN.every(n => pa2[n] === 44), "v72 失败口径：解析不出时原有数值纹丝不动（不清空、不锁死）");
+    ok(document.querySelector("#toast").textContent.includes("没推演出来"), "v72 失败口径：toast 把失败说清");
+
+    /* 人设三处皆空：不发调用、先提示 */
+    form.persona.value = "";
+    const before = calls;
+    await vm.runInContext("genAttrsFromPersona()", sandbox);
+    await clock.flush();
+    ok(calls === before, "v72 空人设：不发调用");
+    ok(document.querySelector("#toast").textContent.includes("先写一点"), "v72 空人设：toast 提示先写一点人设");
+
+    /* 未配 API：走现行缺 API 引导弹窗、不发调用 */
+    form.persona.value = "性子清冷。";
+    ev("settings.apiProfiles = []");
+    await vm.runInContext("genAttrsFromPersona()", sandbox);
+    await clock.flush();
+    ok(calls === before, "v72 未配 API：不发调用");
+    ok(document.querySelector("#modal-body").innerHTML.includes("尚未接入模型"), "v72 未配 API：走现行缺 API 引导弹窗（openApiMissingPrompt）");
+  }
+
+  /* ── 17) 游离异步异常清点 ── */
+  console.log("17) 游离异步异常");
   await new Promise(r => setTimeout(r, 30));
   ok(!strayErrors.some(e => e.includes("is not defined")), `无游离 ReferenceError（收集到 ${strayErrors.length} 条游离异常，均非未定义引用）`);
 
