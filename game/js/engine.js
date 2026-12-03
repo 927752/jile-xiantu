@@ -642,10 +642,67 @@ if(id && !ids.includes(String(id))) ids.push(String(id));
 if(!ids.length) throw new Error("接口没返回可用模型，也可以手动填写模型名");
 return ids;
 }
+/* ═══════════ v64：主 API 调用 usage 落账（缓存命中显示） ═══════════
+   圆圆拍板：把每回合的缓存命中情况显示在「系统 → API 设置」那块，让她一眼
+   看到烧的钱里有多少是缓存价。口径：
+   - 只记主 API 的调用（流式 callLLMStream 与非流式 callLLM 的 main 路）；
+     副 API 杂活（role "sub"）不记，免得把主回合的账冲掉；
+   - 命中数取 DeepSeek 口径 prompt_cache_hit_tokens / prompt_cache_miss_tokens；
+     缺 hit 时回落 OpenAI 口径 prompt_tokens_details.cached_tokens；
+     再缺记 null（= 该接口不报，显示层出「该接口未返回缓存数据」）；
+   - 记录存 localStorage 独立小键，不进存档槽、不进 settings，
+     内容 { t, model, prompt, completion, hit, miss }，只留最近一次。 */
+const LAST_USAGE_KEY = "jlt_last_usage_v1";
+function usageNumbers(u){
+if(!u || typeof u !== "object") return { prompt: null, completion: null, hit: null, miss: null };
+const num = v => (typeof v === "number" && isFinite(v)) ? v : null;
+const prompt = num(u.prompt_tokens);
+const completion = num(u.completion_tokens);
+let hit = num(u.prompt_cache_hit_tokens);
+if(hit === null && u.prompt_tokens_details && typeof u.prompt_tokens_details === "object")
+hit = num(u.prompt_tokens_details.cached_tokens);
+let miss = num(u.prompt_cache_miss_tokens);
+if(miss === null && prompt !== null && hit !== null) miss = Math.max(0, prompt - hit);
+return { prompt, completion, hit, miss };
+}
+function usageFromJsonText(rawText){
+try{
+const data = JSON.parse(rawText);
+return (data && data.usage) ? data.usage : null;
+}catch(e){ return null; }
+}
+function recordMainUsage(u, model){
+const n = usageNumbers(u);
+const rec = { t: Date.now(), model: model || "", prompt: n.prompt, completion: n.completion, hit: n.hit, miss: n.miss };
+try{ localStorage.setItem(LAST_USAGE_KEY, JSON.stringify(rec)); }catch(e){}
+return rec;
+}
+function loadLastUsage(){
+try{
+const raw = localStorage.getItem(LAST_USAGE_KEY);
+if(!raw) return null;
+const r = JSON.parse(raw);
+return (r && typeof r === "object") ? r : null;
+}catch(e){ return null; }
+}
+/* 设置里那行小字的全文：三种口径——没调用过 / 接口不报命中数 / 正常报数 */
+function lastUsageText(){
+const r = loadLastUsage();
+if(!r) return "暂无调用记录";
+if(r.hit === null || r.hit === undefined){
+if(r.prompt !== null && r.prompt !== undefined)
+return "上回合调用：输入 " + r.prompt + (r.completion !== null && r.completion !== undefined ? " · 输出 " + r.completion : "") + "（该接口未返回缓存数据）";
+return "上回合调用：该接口未返回缓存数据";
+}
+const pct = (typeof r.prompt === "number" && r.prompt > 0) ? Math.round(r.hit / r.prompt * 100) : 0;
+return "上回合调用：输入 " + r.prompt + "（缓存命中 " + r.hit + " · 命中率 " + pct + "%）· 输出 " + (r.completion !== null && r.completion !== undefined ? r.completion : "—");
+}
+
 /* v33（审查 P0-3）：单次请求拆出 callLLMOnce，套 60 秒超时（AbortController）——
    此前 fetch 无超时，接口卡住时玩家只能干等浏览器自己的超时（可能数分钟）；
-   v58：响应先读文本再解析，HTTP 错误与「回了网页」都翻成玩家可读的原因 */
-async function callLLMOnce(url, p, body){
+   v58：响应先读文本再解析，HTTP 错误与「回了网页」都翻成玩家可读的原因；
+   v64：Full 版连同响应 usage 一并返回（供主路落账），callLLMOnce 仍只回正文 */
+async function callLLMOnceFull(url, p, body){
 const ctrl = new AbortController();
 const timer = setTimeout(() => ctrl.abort(), 120000);
 try{
@@ -657,8 +714,12 @@ signal: ctrl.signal
 });
 const rawText = await res.text();
 if(!res.ok) throw apiHttpError(res.status, rawText);
-return chatContentFromJson(rawText);
+return { text: chatContentFromJson(rawText), usage: usageFromJsonText(rawText) };
 }finally{ clearTimeout(timer); }
+}
+async function callLLMOnce(url, p, body){
+const r = await callLLMOnceFull(url, p, body);
+return r.text;
 }
 async function callLLM(settings, messages, role, opts){
 const p = pickApi(settings, role || "main");
@@ -671,13 +732,21 @@ if(opts && opts.maxTokens) body.max_tokens = opts.maxTokens;
 /* v33：429 / 503 / 网络错误 / 超时自动重试 1 次（退避 2 秒），再失败才抛错走回滚。
    主回合与全部副 API 杂活（摘要/小传/传闻/来信/灵感）共用此封装，一处修全员受益；
    其余 HTTP 错误与「返回为空」不重试（重试也不会变好，只白等） */
+/* v64：成功后按角色落账——只有 main 路记 usage（副 API 杂活不冲主回合的账） */
+const isMain = (role || "main") === "main";
 try{
-return await callLLMOnce(url, p, body);
+const r = await callLLMOnceFull(url, p, body);
+if(isMain) recordMainUsage(r.usage, p.model);
+return r.text;
 }catch(e){
 const retryable = (e && (e.status === 429 || e.status === 500 || e.status === 502 || e.status === 503 || e.status === 504)) || (e && e.name === "AbortError") || (e instanceof TypeError);
 if(!retryable) throw e;
 await new Promise(r => setTimeout(r, 2000));
-try{ return await callLLMOnce(url, p, body); }
+try{
+const r2 = await callLLMOnceFull(url, p, body);
+if(isMain) recordMainUsage(r2.usage, p.model);
+return r2.text;
+}
 catch(e2){
 if(e2 && e2.name === "AbortError") throw new Error("API 请求超时（120 秒无响应），请稍后重试");
 if(e2 instanceof TypeError) throw new Error("网络请求失败：请检查网络是否通畅、接口地址是否正确");
@@ -725,17 +794,22 @@ if(!tail.includes(RB) && tail.length <= 5
 }
 return full.slice(0, cut).replace(/\s+$/, "");
 }
-async function callLLMStreamOnce(url, p, body, onText, ctl){
+/* v64：withUsage 为真时请求体带 stream_options.include_usage（DeepSeek/ OpenAI
+   兼容口径，末帧才回 usage）；接口不认这个参数会以 HTTP 错误拒绝，由
+   callLLMStream 兜底去掉参数重试。onUsage 收到每次见到的 usage（末帧为准） */
+async function callLLMStreamOnce(url, p, body, onText, ctl, withUsage, onUsage){
 const ac = new AbortController();
 if(ctl && ctl._attach) ctl._attach(ac);
 let idleTimer = null, reader = null;
 const armIdle = () => { clearTimeout(idleTimer); idleTimer = setTimeout(() => { try{ ac.abort(); }catch(e){} }, STREAM_IDLE_MS); };
 try{
 armIdle();   /* 首包等待同样受静默超时管辖 */
+const reqBody = Object.assign({}, body, { stream: true });
+if(withUsage) reqBody.stream_options = { include_usage: true };
 const res = await fetch(url, {
 method:"POST",
 headers:{ "Content-Type":"application/json", "Authorization":"Bearer " + p.key},
-body: JSON.stringify(Object.assign({}, body, { stream: true })),
+body: JSON.stringify(reqBody),
 signal: ac.signal
 });
 if(!res.ok){ let errText = ""; try{ errText = await res.text(); }catch(e){} throw apiHttpError(res.status, errText); }   /* v58：流式同样把状态码翻成人话 */
@@ -745,6 +819,7 @@ if(!/event-stream/i.test(ct) || !res.body || typeof res.body.getReader !== "func
    v58：解析失败（回了网页等）走 chatContentFromJson 的可读报错 */
 const rawText = await res.text();
 const txt = chatContentFromJson(rawText);
+if(onUsage) onUsage(usageFromJsonText(rawText));   /* v64：整段 JSON 里若带 usage 照样落账 */
 if(onText) onText(txt);
 return txt;
 }
@@ -759,6 +834,7 @@ if(!payload || payload === "[DONE]") return;
 let delta = "";
 try{
 const j = JSON.parse(payload);
+if(j && j.usage && onUsage) onUsage(j.usage);   /* v64：usage 在末帧（choices 常为空数组） */
 const d = j && j.choices && j.choices[0] && j.choices[0].delta;
 if(d && typeof d.content === "string") delta = d.content;
 }catch(e){}   /* 坏行跳过，不掀翻整回合 */
@@ -801,14 +877,36 @@ const p = pickApi(settings, "main");
 assertApiUsable(p);   /* v58：配置不全先快速失败，不发空请求干等 */
 const url = String(p.base).trim().replace(/\/+$/,"") + "/chat/completions";
 const body = { model: p.model || "gpt-4o-mini", messages, temperature: 0.85 };
+/* v64：usage 收集——末帧带回的为准；成功后统一经 recordMainUsage 落账 */
+let usage = null;
+const keepUsage = u => { if(u) usage = u; };
 try{
-return await callLLMStreamOnce(url, p, body, onText, ctl);
+const txt = await callLLMStreamOnce(url, p, body, onText, ctl, true, keepUsage);
+recordMainUsage(usage, p.model);
+return txt;
 }catch(e){
 if(ctl && ctl.aborted) throw e;   /* 玩家手动停止：不重试，立即走失败回合 */
+/* v64：带 stream_options 被接口拒绝（400/422 多为「不认这个参数」）——
+   去掉该参数原样再试一次，不硬撑：这一路通常没有 usage，落账为空，
+   设置里如实显示「该接口未返回缓存数据」；回合本身照常成败 */
+if(e && (e.status === 400 || e.status === 422)){
+try{
+const txt2 = await callLLMStreamOnce(url, p, body, onText, ctl, false, keepUsage);
+recordMainUsage(usage, p.model);
+return txt2;
+}catch(e2){
+if(e2 instanceof TypeError) throw new Error("网络请求失败：请检查网络是否通畅、接口地址是否正确");
+throw e2;
+}
+}
 const retryable = (e && (e.status === 429 || e.status === 500 || e.status === 502 || e.status === 503 || e.status === 504)) || (e && e.name === "AbortError") || (e instanceof TypeError);
 if(!retryable) throw e;
 await new Promise(r => setTimeout(r, 2000));
-try{ return await callLLMStreamOnce(url, p, body, onText, ctl); }
+try{
+const txt3 = await callLLMStreamOnce(url, p, body, onText, ctl, true, keepUsage);
+recordMainUsage(usage, p.model);
+return txt3;
+}
 catch(e2){
 /* v58：重试再失败时把浏览器原生的网络错误翻成人话，别给玩家看英文报错 */
 if(e2 instanceof TypeError) throw new Error("网络请求失败：请检查网络是否通畅、接口地址是否正确");
