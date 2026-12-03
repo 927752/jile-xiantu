@@ -287,6 +287,13 @@ content:"你是一款修仙文字游戏《极乐仙途》的叙事引擎。回�
 {id:"p-history", name:"〈近期剧情〉", role:"system", enabled:true, locked:false, type:"marker", marker:"history", content:""},
 {id:"p-style", name:"输出要求（可编辑）", role:"user", enabled:true, locked:false, type:"text",
 content:"请续写这一回合：承接上文，写 NPC 的言行与世界的反应，给主控留出行动空间。结尾按协议附结算块与选项。"},
+/* 内置空白条目：内容由玩家自填（人设与文风都归玩家），代码只给位置与开关，不替玩家定调 */
+{id:"p-sys000", name:"系统000 · 人设", role:"system", enabled:true, locked:false, type:"text", content:"（待填写）"},
+{id:"p-style-guide", name:"文风 · 文笔走向", role:"system", enabled:true, locked:false, type:"text", content:"（待填写）"},
+{id:"p-custom-1", name:"自定义条目 1", role:"system", enabled:true, locked:false, type:"text", content:"（待填写）"},
+{id:"p-custom-2", name:"自定义条目 2", role:"system", enabled:true, locked:false, type:"text", content:"（待填写）"},
+{id:"p-custom-3", name:"自定义条目 3", role:"system", enabled:true, locked:false, type:"text", content:"（待填写）"},
+{id:"p-custom-4", name:"自定义条目 4", role:"system", enabled:true, locked:false, type:"text", content:"（待填写）"},
 {id:"p-settle", name:"结算协议（锁定）", role:"system", enabled:true, locked:true, type:"text", content:SETTLEMENT_PROTOCOL}
 ];
 }
