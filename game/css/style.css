@@ -1578,3 +1578,60 @@ button .ic{pointer-events:none}
 .storybg-seg{display:flex;gap:8px;margin:4px 0 2px}
 .storybg-btn{flex:1;padding:9px 0;border:1px solid var(--gold-l);border-radius:9px;background:rgba(251,247,234,.55);color:var(--dai-d);font-family:inherit;font-size:.92rem;letter-spacing:.1em;cursor:pointer}
 .storybg-btn.on{background:#294C50;border-color:#294C50;color:#F5EEDC}
+
+/* ═══════════════ v63 · 选项并入剧情流 + 纸面阅读对齐参照图（圆圆真机反馈） ═══════════════
+   ① 选项入流：选项不再住在流外的独立 #choice-bar 里——renderStory 把
+   .choice-bar.in-feed 直接拼在剧情流末尾，紧贴最新一回合下方、随正文一起
+   滚动；容器与正文同幅同纸面，不浮起、不吸底、不另起一块；v62 给流外条
+   加的 border-top 实线一并摘掉。
+   ② 分隔口径（最终版）：回合之间、正文与选项之间都不要任何分隔线，段间
+   只靠留白——装饰改走参照图的做法：每行字底下一条极淡的蓝灰虚线（信笺
+   格线，逐行铺、按行高对齐），线是跟着字走的，不是段与段之间的界线。
+   ③ 首字放大：普通正文段首字 1.35em（renderProseHTML 包 .pc-drop；【开头
+   的系统段、引号/标点开头的段一律跳过）；台词色由 v62 的 #33555A 调浅调
+   灰到 #57707A（参照里对白是偏灰的蓝灰、比正文浅一号）。
+   ④ 题头学参照：顶栏元信息（仙历·回合）小字在上、❙ 竖条 + 加粗地点名在
+   下；纸面模式下顶栏脱离文档流，浮在花带下沿附近（参照里也是飘在画上的
+   小字）。
+   ⑤ 花带结构性避让 + 交界减淡：纸面模式下剧情流视口自花带下沿起（feed
+   margin-top 按两图 PIL 实测的花水密集区下沿取：纸面一 23vh / 纸面二
+   32vh），正文/选项/注记永远只在视口内滚动、永不爬上花区；但交界不留
+   硬边——feed 上下沿各 3.5vh 渐隐（mask，渐隐长度 ≤ 上下内边距，静止时
+   首末行不进渐隐区、照常清晰），花带下沿再叠一层纸色晕染（veil 的
+   --band 层），画与纸互相融、看不出分界线。底部同理：feed 一直铺到远
+   山区上方，下沿渐隐，远山上的字靠 veil 下段暖白渐变兜底（本轮略加
+   强），不加框、不加实线。输入行/快捷钮那条的原有分隔不在本轮范围。 */
+
+/* ② 段间分隔线全撤（v62 的实线在本段后置覆盖为 none，段间只靠留白） */
+.story-feed .turn:not(.guide-card):not(:last-child){border-bottom:none}
+
+/* ① 流内选项区块：与正文同幅（feed 已有左右留白，区块自身不再横向内缩），摘上边线 */
+#view-story .story-feed .choice-bar{display:flex;flex-direction:column;align-items:stretch;gap:2px;width:auto;max-width:none;align-self:auto;padding:2px 0 0;margin:0;border-top:none}
+
+/* ② 逐行格线：SVG 虚线片（横向 10px 一格：线段 6.5 + 间隔 3.5，蓝灰 #57707A
+   30% 透明）竖向以 1.95em（= 正文行高）为周期平铺，虚线落在每行字底下；
+   只铺普通正文段落——玩家行/注记/赠礼/契约/等待行、说话人行、引导卡不铺 */
+.story-feed .turn:not(.guide-card) > p:not(.player-line):not(.sys-line):not(.gift-line):not(.contract-line):not(.wait-line),
+.story-feed .stream-body > p{background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='31' preserveAspectRatio='none' viewBox='0 0 10 31'%3E%3Cline x1='0' y1='30.4' x2='6.5' y2='30.4' stroke='%2357707A' stroke-opacity='.30'/%3E%3C/svg%3E");background-size:10px 1.95em;background-repeat:repeat}
+
+/* ③ 首字放大（行高让位：1.35em 的字装在 1.95em 行框里，不挤动后续行距） + 台词调浅 */
+.story-feed .pc-drop{font-size:1.35em;line-height:1}
+.story-feed .pc-q{color:#57707A}
+
+/* ④ 题头：元信息小字在上、❙ + 加粗地点名在下 */
+#view-story .story-meta{display:flex;flex-direction:column;gap:1px}
+#view-story .story-time{order:-1;font-size:.72rem;letter-spacing:.1em}
+#view-story .story-loc{font-weight:700;font-size:1.03rem}
+#view-story .story-loc::before{content:"❙";color:#A83C2A;font-weight:400;margin-right:7px}
+
+/* ⑤ 花带：纸面模式下顶栏浮字、feed 视口自花带下沿起、上下沿渐隐 */
+#view-story.paper-on{position:relative}
+#view-story.paper-on .story-head{position:absolute;top:0;left:0;right:0;z-index:3}
+#view-story.paper-on .story-feed{margin-top:23vh;padding:4vh 24px 5vh;-webkit-mask-image:linear-gradient(180deg,transparent 0,#000 3.5vh,#000 calc(100% - 3.5vh),transparent 100%);mask-image:linear-gradient(180deg,transparent 0,#000 3.5vh,#000 calc(100% - 3.5vh),transparent 100%)}
+#view-story.paper-on .story-feed.pf2{margin-top:32vh}
+
+/* ⑤ 底图侧晕染：花带下沿一层纸色雾（--band 与 feed 的 margin-top 同值，两处
+   对齐），向下减淡融进纸面；远山段暖白渐变较 v62 略加强，兜字压山时的可读性 */
+.story-bg-wrap.paper1{--band:23vh}
+.story-bg-wrap.paper2{--band:32vh}
+.story-bg-wrap.paper .story-veil{background:linear-gradient(180deg,rgba(250,247,239,0) calc(var(--band,23vh) - 8vh),rgba(250,247,239,.40) var(--band,23vh),rgba(250,247,239,0) calc(var(--band,23vh) + 9vh)),linear-gradient(180deg,rgba(250,247,239,0) 42%,rgba(250,247,239,.38) 80%,rgba(250,247,239,.66))}
