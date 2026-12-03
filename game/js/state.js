@@ -65,6 +65,41 @@ function loadSettings(){
 }
 function saveSettings(s){ try{ localStorage.setItem(LS_SETTINGS, JSON.stringify(s)); }catch(e){} }
 
+/* ── 配置导出/导入（v49，DS 审查第 7 条）：导出剔除全部 API Key ──
+   settingsForExport：深拷贝后删去每套配置的 key 字段，导出文本里不含
+   任何密钥本体，可放心转交；存档导出（state 本体）与世界书导出本就不
+   含 settings，无需处理。importSettingsData：宽容归一——缺 key 补空串
+   待玩家回填、缺 id 补新 id、缺世界书/预设补默认；结构不对才抛错，
+   由调用方 toast 提示，绝不让半截坏配置落盘。 */
+function settingsForExport(s){
+  const c = JSON.parse(JSON.stringify(s));
+  if(Array.isArray(c.apiProfiles)) c.apiProfiles.forEach(pr => { if(pr) delete pr.key; });
+  return c;
+}
+function importSettingsData(obj){
+  if(!obj || typeof obj !== "object" || !Array.isArray(obj.apiProfiles)) throw new Error("bad settings");
+  const s = obj;
+  s.apiProfiles = s.apiProfiles.map((pr, i) => ({
+    id: pr && typeof pr.id === "string" && pr.id ? pr.id : "api-imp-" + i + "-" + Date.now().toString(36),
+    name: pr && typeof pr.name === "string" ? pr.name : "导入配置",
+    base: pr && typeof pr.base === "string" ? pr.base : "",
+    key: pr && typeof pr.key === "string" ? pr.key : "",
+    model: pr && typeof pr.model === "string" ? pr.model : ""
+  }));
+  const ids = new Set(s.apiProfiles.map(p => p.id));
+  if(!ids.has(s.activeProfileId)) s.activeProfileId = s.apiProfiles[0] ? s.apiProfiles[0].id : "";
+  if(!ids.has(s.mainApiId)) s.mainApiId = s.activeProfileId;
+  if(!ids.has(s.subApiId)) s.subApiId = "";
+  if(!Array.isArray(s.worldbook) || !s.worldbook.length) s.worldbook = defaultWorldBook();
+  if(!Array.isArray(s.preset) || !s.preset.length) s.preset = defaultPreset();
+  if(!s.preset.some(p => p && p.locked)){
+    const lockedEntry = defaultPreset().find(p => p.locked);
+    if(lockedEntry) s.preset.push(lockedEntry);   // 结算协议条目不可缺，导入缺了就补回
+  }
+  saveSettings(s);
+  return loadSettings();   // 走一遍正规加载：补齐开关默认值与锁定条目
+}
+
 /* ── 游戏状态 ── */
 function newGameState(card){
   const isMaster = card.route === "master";
