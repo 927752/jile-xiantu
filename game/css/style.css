@@ -1410,3 +1410,11 @@ button .ic{pointer-events:none}
    轨道深玉、拇指古金——与全站配色同族，不另起一套视觉 */
 .set-val{font-size:.92rem;font-weight:700;color:var(--dai-d)}
 .set-range{width:100%;margin-top:8px;accent-color:var(--dai);height:22px;cursor:pointer;background:transparent}
+
+/* ═══ v57：主剧情流式输出 ═══
+   停止钮：输入栏内小药丸，深玉底 + 古金细边 + 暖白字（与 .btn-send 同族），
+   只在流式生成中现身；流式预览卡复用 .turn 牌面，仅在末段尾巴挂一支
+   闪烁的金色笔锋，提示「仍在落笔」 */
+.btn-stop{flex:none;height:42px;padding:0 15px;border-radius:999px;border:1px solid var(--gold-l);background:#315F5D;color:#FAF7EF;font-size:.85rem;letter-spacing:.08em;cursor:pointer;box-shadow:0 4px 10px rgba(35,64,70,.3)}
+.stream-turn .stream-body>p:last-of-type::after{content:"";display:inline-block;width:7px;height:.95em;margin-left:3px;background:var(--gold);vertical-align:-.12em;animation:streamBlink 1s steps(1) infinite}
+@keyframes streamBlink{50%{opacity:0}}
