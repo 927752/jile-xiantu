@@ -1358,3 +1358,35 @@ button .ic{pointer-events:none}
       规则。数据与逐项归类见 BUILD_NOTES 的 v40 条目。 */
 .guide-banner{aspect-ratio:2046/597;background-image:url("../assets/ui/guide_banner.png")}
 .guide-banner .guide-title{top:52%;color:#E8D19A;text-shadow:0 1px 3px rgba(20,45,50,.45)}
+
+/* ═══════════ v42 追加：仙历长条右移避左栏（2026-12-03）═══════════
+   缘由（圆圆指认）：v37 把 #home-date 收至 width:min(76vw,300px) +
+   margin auto 居中后，长条左端落进左侧栏图标带——.rail 在 left:10px、
+   钮宽 52px，图标列占 x 10–62px 一带，长条行又与左栏首钮「背包」同
+   高区，左端遂与图标相压。
+   验算（360px 真机口径）：旧居中左缘 = (360 − 273.6) / 2 = 43.2px
+   （宽 = min(76vw,300px) = 273.6px），43.2 < 62，压带成立。
+   改法：只动左边距——margin-left 取 max(76px, 居中量 + 10px)，右边距
+   改 auto 吸收余量；宽度、字号、条面文字居中（flex
+   justify-content:center）一概不动。76px 地板保证左缘恒 ≥76px
+   （> 70px 目标线、避开图标带右界 62px 余 14px）；宽屏时居中量 +10px
+   胜出，长条回到「居中略偏右 10px」，不贴右边。
+   逐档验算：360px → 左缘 76（地板值）、右缘 349.6、右距 10.4px，
+   不顶屏；393px → 宽 298.7、左缘 76、右缘 374.7、右距 18.3px；
+   430px → 左缘 76（居中量 65 + 10 = 75 < 76 仍取地板）、右距 54px；
+   768px → 左缘 244（居中量 234 + 10）；320px 极窄 → 宽 243.2、左缘
+   76、右缘 319.2，仍不溢出。资源条在顶栏内、与长条不同行，右移不
+   与之相压。 */
+.home-date{margin-left:max(76px,calc((100% - min(76vw,300px))/2 + 10px));margin-right:auto}
+
+/* ═══════════ v42 主段：宗门档案展示（2026-12-03）═══════════
+   建角页门派预览（#sect-lore-preview）与游戏内查档弹窗共用一套排版：
+   纸面卡 + 金边，抬头宗门名 + 阵营签，正文简介整段，下接五项 kv 行
+   （立派特色/功法倾向/门风/特产/江湖关系，.kv 为既有类）。弹窗内不
+   另设外框，只借 .lore-head 分隔。 */
+.sect-lore{margin:2px 0 10px;padding:10px 12px;background:var(--card);border:1px solid var(--gold-l);border-radius:10px}
+.sect-lore:empty{display:none}
+.lore-head{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.lore-name{font-family:var(--brush);font-size:1.12rem;letter-spacing:.06em;color:var(--ink)}
+.lore-intro{font-size:.86rem;line-height:1.65;color:var(--ink);margin:0 0 8px}
+.sect-lore .kv{font-size:.84rem}
