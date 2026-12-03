@@ -191,7 +191,8 @@ function ok(cond, msg) { if (cond) { pass++; console.log("  ✓ " + msg); } else
     ok(/finally\{[\s\S]*?sending = false/.test(doTurnSrc), "finally 释放 sending 守卫");
     const rr = ui.slice(ui.indexOf("function rerollTurn"), ui.indexOf("function rerollTurn") + 700);
     ok(rr.indexOf("hasApi(settings)") >= 0 && rr.indexOf("hasApi(settings)") < rr.indexOf("popSnapshot"), "rerollTurn 先查 API 再动快照");
-    ok(ui.includes("guide-done") && ui.includes("仙途已启") && ui.includes("这张卡是早先尚未接入时留下的"), "引导卡已接通版面（防陈旧）");
+    /* v59 口径更新（圆圆定版，取代 v58 的「已接通」版面）：guide 条目在已配 API 时整条跳过不渲染 */
+    ok(ui.includes('if(hasApi(settings)) return "";') && !ui.includes("guide-done") && !ui.includes("仙途已启</span>"), "引导卡配好 API 后整条不渲染（v59 口径）");
     ok(ui.includes("data-goto-api") && ui.includes('openPanel("system")'), "拦截弹窗带直达 API 设置的按钮");
     ok(ui.includes("function turnErrText"), "turnErrText 归一化函数在位");
   }
