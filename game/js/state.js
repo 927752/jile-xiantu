@@ -65,6 +65,11 @@ function loadSettings(){
        内容一字不动。每次加载结果一致，天然幂等 */
     const sys000 = s.preset.find(p => p.id === "p-sys000");
     if(sys000 && sys000.content === "（待填写）") sys000.content = SYS000_PERSONA;
+    /* v54：文风 · 云篆（减弱版）内置定稿——同 v53 口径：p-style-guide 若仍是占位
+       「（待填写）」（含上面刚补回的缺失条目），换成内置全文 STYLE_YUNZHUAN；
+       玩家已改过的一字不动。每次加载结果一致，天然幂等 */
+    const styleGuide = s.preset.find(p => p.id === "p-style-guide");
+    if(styleGuide && styleGuide.content === "（待填写）") styleGuide.content = STYLE_YUNZHUAN;
   }
   return s;
 }
