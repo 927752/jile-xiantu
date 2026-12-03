@@ -8,7 +8,9 @@
   --red:#a4442f; --line:#cbbd93;
   --shadow:0 6px 22px rgba(70,60,30,.18);
   --serif:"Noto Serif SC","Songti SC","STSong","SimSun",serif;
-  --brush:"Ma Shan Zheng","Noto Serif SC","Songti SC",serif;
+  --body:"LXGW WenKai","Noto Serif SC","Songti SC","STSong",serif;
+  /* --brush 自 v10 起指向大标题字体「江西拙楷」（自托管子集），原 Ma Shan Zheng 不再加载 */
+  --brush:"Jiangxi Zhuokai","LXGW WenKai","Noto Serif SC","Songti SC",serif;
   --skin-panel:url("../../assets/ui/panel_texture.webp");
   --skin-btn:url("../../assets/ui/btn_skin.webp");
   --skin-choice:url("../../assets/ui/choice_skin.webp");
@@ -322,3 +324,87 @@ textarea.code{font-family:ui-monospace,Menlo,monospace;font-size:.78rem;line-hei
 .guide-btn:active{filter:brightness(1.13)}
 /* 预设条目标题可改名 */
 .preset-item .pi-head input[type=text]{flex:1;border:none;background:transparent;font-weight:600;font-size:.88rem;outline:none;min-width:0;color:var(--ink)}
+
+/* ════════════════ v10 UI 换皮（2026-12-03）════════════════
+   素材：assets/ui/（batch2 大件 + sheet2 小件——圆圆按 GPT 色值规范重生的新总表裁切版，均为透明底 PNG，整幅作背景皮、文字代码排版叠加）
+   字体：正文/剧情 = LXGW WenKai（fontsource CDN）；大标题 = 江西拙楷（自托管子集 woff2）；
+   开场引子（#view-intro）保留原 --serif 栈（Noto Serif SC），圆圆定版不换。 */
+@font-face{font-family:"Jiangxi Zhuokai";src:url("../assets/fonts/jiangxi-zhuokai.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap}
+body,button,input,select,textarea{font-family:var(--body)}
+/* 开场引子：整段视图钉死原字体栈，不随正文换楷体 */
+#view-intro,#view-intro button{font-family:var(--serif)}
+#intro-text{font-family:var(--serif)}
+
+/* ── 剧情页：回合卡 = 01 对话框整幅皮 ──
+   图 993×557。宣纸安全区（按图实测）：左玉佩圆盘占左缘 x<10%、下垂至图底；
+   右下莲花占 x>76% / y>52%。内边距：上 24px(≈图高12%) 右 48px(≈图宽13%) 下 42px(≈图高21%) 左 44px(≈图宽12%) */
+.story-feed .turn{background:url("../assets/ui/01_dialogue_panel.png") center/100% 100% no-repeat;border:none;border-radius:0;box-shadow:0 10px 24px rgba(70,60,30,.18);padding:24px 48px 42px 44px}
+/* 系统提示回合 = 06 卷轴提示框（图 960×533，两端卷轴杆 x<9%/x>90%，流苏垂至 y>76%）
+   内边距：上 22px 右 52px(≈11%) 下 46px(≈图高24%) 左 52px */
+.story-feed .turn.note-turn{background-image:url("../assets/ui/06_story_notice_panel.png");padding:22px 52px 46px}
+.story-feed .turn.note-turn p.sys-line{margin:4px 0}
+/* 引导卡：不用对话框皮，顶部挂 05 装饰横幅作标题横幅（图 984×425，宽高比锁定防拉伸） */
+.story-feed .turn.guide-card{background:linear-gradient(rgba(251,247,234,.87),rgba(251,247,234,.91)),var(--skin-panel) center/cover;border:1px solid var(--gold-l);border-radius:14px;box-shadow:var(--shadow-made);padding:14px 16px 12px}
+.guide-banner{width:100%;aspect-ratio:984/425;background:url("../assets/ui/05_choice_button_disabled.png") center/100% 100% no-repeat;display:flex;align-items:center;justify-content:center;margin-bottom:8px}
+.guide-banner .guide-title{margin:0}
+/* 说话人姓名 = sheet2 nameplate_wide（图 908×216，两下角莲花饰 x<20%/x>78%，中央宣纸留白）
+   文字安全区：左右各 52px 内缩，名字只落在中央约 54% 宽度内 */
+.speak .sp-name{background:url("../assets/ui/nameplate_wide.png") center/100% 100% no-repeat;border:none;box-shadow:none;text-shadow:0 1px 0 rgba(255,253,244,.85);color:var(--dai-d);font-family:var(--body);font-weight:700;font-size:.82rem;letter-spacing:.18em;min-width:172px;text-align:center;padding:10px 52px 12px}
+/* 选项按钮三态 = batch2 03/04/05b（整幅皮，文字居中；图 991×228，左端莲花饰 x<17%）
+   文字安全区：左 54px 起、右 30px 止 */
+.choice-btn{background:url("../assets/ui/03_choice_button_normal.png") center/100% 100% no-repeat;border:none;border-image:none;border-radius:0;box-shadow:0 5px 14px rgba(70,60,30,.18);font-family:var(--body);font-weight:700;font-size:.98rem;letter-spacing:.06em;color:var(--dai-d);min-height:54px;padding:12px 30px 12px 54px;text-shadow:0 1px 0 rgba(255,253,244,.85)}
+.choice-btn:active{background-image:url("../assets/ui/04_choice_button_selected.png");color:#f3ecd7;text-shadow:0 1px 3px rgba(20,45,50,.5);filter:none}
+.choice-btn:disabled{background-image:url("../assets/ui/05b_choice_button_disabled_from03.png");color:#77816f;box-shadow:none}
+
+/* ── 模态框 = 07 系统弹窗整幅皮（图 959×767，顶部标题牌 y<16%、底部按钮牌 y>85%、两侧流苏 x<7%/x>92%）
+   内容安全区内边距：上 56px(≈图高18%) 右 40px(≈图宽10%) 下 48px(≈图高15%) 左 40px */
+.modal{background:url("../assets/ui/07_system_message_popup.png") center/100% 100% no-repeat;border:none;border-radius:0;box-shadow:none;filter:drop-shadow(0 18px 40px rgba(50,40,10,.38));padding:56px 40px 48px}
+.modal h3{text-align:center}
+/* 弹窗按钮 = sheet2 btn_confirm / btn_cancel（图 432×148，左端大金环 x<30%，环心镂空）
+   文字安全区：左 52px 起（避开金环） */
+.modal .m-actions button{border-radius:0}
+.btn-ok{background:url("../assets/ui/btn_confirm.png") center/100% 100% no-repeat;border:none;box-shadow:0 4px 10px rgba(35,64,70,.3);min-height:47px;padding:8px 10px 8px 56px;color:#fffbef;text-shadow:0 1px 3px rgba(20,45,50,.55)}
+.btn-cancel{background:url("../assets/ui/btn_cancel.png") center/100% 100% no-repeat;border:none;box-shadow:0 4px 10px rgba(70,60,30,.18);min-height:47px;padding:8px 10px 8px 56px;color:var(--dai-d)}
+
+/* ── 任务完成提示 = 08 整幅横幅（图 973×473，宽高比锁定；两端卷轴杆 x<9%/x>90%）── */
+.quest-done-pop{position:absolute;left:50%;top:32%;transform:translateX(-50%);width:min(86%,340px);aspect-ratio:973/473;background:url("../assets/ui/08_quest_completed_popup.png") center/100% 100% no-repeat;display:flex;align-items:center;justify-content:center;text-align:center;padding:30px 42px;font-family:var(--brush);font-size:1.02rem;letter-spacing:.04em;color:var(--dai-d);text-shadow:0 1px 0 rgba(255,253,244,.8);animation:questpop 2.7s ease forwards;pointer-events:none}
+@keyframes questpop{0%{opacity:0;transform:translateX(-50%) scale(.92)}12%{opacity:1;transform:translateX(-50%) scale(1)}80%{opacity:1}100%{opacity:0;transform:translateX(-50%) translateY(-12px)}}
+
+/* ── 角色面板姓名牌 = batch2 02（图 986×420，两端莲花饰 x<18%/x>80%，中央横带留白）── */
+.nameplate-banner{height:118px;background:url("../assets/ui/02_character_nameplate.png") center/100% 100% no-repeat;display:flex;align-items:center;justify-content:center;margin-bottom:12px}
+.nameplate-banner span{font-family:var(--brush);font-size:1.18rem;letter-spacing:.06em;color:var(--dai-d);padding:0 58px;text-align:center;text-shadow:0 1px 0 rgba(255,253,244,.8)}
+/* ── 任务面板卷轴横幅 = sheet2 banner_scroll（图 888×388，两端轴杆+底部流苏，contain 不拉伸）── */
+.scroll-banner{height:92px;background:url("../assets/ui/banner_scroll.png") center/contain no-repeat;margin-bottom:8px}
+
+/* ── 顶部资源条 = sheet2 bar_resource（图 964×156：左端金环 x<17%，其后金色填充段至 x≈68%、余为黛青）
+   文字落在金色段上：左内边距 36px（避开金环），深褐字保对比 ── */
+.res-chip{background:url("../assets/ui/bar_resource.png") center/100% 100% no-repeat;border:none;box-shadow:none;min-width:168px;height:29px;padding:3px 12px 3px 36px;justify-content:flex-start;color:#43330a;text-shadow:0 1px 0 rgba(255,246,214,.55)}
+.res-chip .res-ico{display:none}
+.res-chip b{color:#6a4d08}
+/* ── 主页功能入口 = sheet2 金环图标（图 224×224，整枚图标即按钮面，文字标签另挂下方）── */
+.rail{gap:7px}
+.rail-btn{width:56px;height:auto;border-radius:0;background:none;border:none;box-shadow:none;flex-direction:column;gap:2px;padding:0}
+.rail-btn:active{transform:scale(.94)}
+.rail-ico-img{width:50px;height:50px;display:block;filter:drop-shadow(0 5px 10px rgba(35,64,70,.4))}
+.rail-label{background:rgba(251,247,234,.88);border:1px solid var(--gold-l);border-radius:999px;padding:0 8px;font-size:.66rem;line-height:1.7;color:var(--dai-d);text-shadow:none}
+/* 主线追踪条：右侧吊牌（sheet2 tag_hanging，图 180×592）+ 主线签换盾形页签 tab_gold
+   盾形页签（图 304×344）：顶部莲花饰 y<20%、底部尖角 y>78%，文字放中央 y 24%~72% 区 */
+.quest-tracker{padding-right:52px}
+.qt-hangtag{position:absolute;right:12px;top:-12px;height:92px;pointer-events:none;filter:drop-shadow(0 4px 8px rgba(70,60,30,.3))}
+.qt-tag{background:url("../assets/ui/tab_gold.png") center/100% 100% no-repeat;color:var(--dai-d);border-radius:0;width:47px;height:53px;flex:none;display:flex;align-items:center;justify-content:center;padding:5px 2px 11px;font-size:.72rem;text-shadow:0 1px 0 rgba(255,253,244,.7);box-shadow:none}
+/* 建角分段选择 = sheet2 小选项条 btn_choice_normal / _selected（图 596×188：左端金莲徽 x<24%、右下角粉莲 y>50%)
+   文字安全区：左 36px 起、右 26px 止，单行居中 */
+.seg-btn{background:url("../assets/ui/btn_choice_normal.png") center/100% 100% no-repeat;border:none;border-radius:0;min-height:38px;padding:9px 26px 9px 36px;color:var(--dai-d);box-shadow:none;text-shadow:0 1px 0 rgba(255,253,244,.7)}
+.seg-btn.on{background-image:url("../assets/ui/btn_choice_selected.png");color:#f3ecd7;text-shadow:0 1px 3px rgba(20,45,50,.5);box-shadow:none}
+/* 盾形页签的正职：板块标题与抽屉标题的左侧垂签标记（tab_bamboo / tab_teal，contain 不变形） */
+.sec-title{position:relative;border-left:none;padding-left:37px;min-height:31px;display:flex;align-items:center}
+.sec-title::before{content:"";position:absolute;left:0;top:50%;transform:translateY(-50%);width:27px;height:31px;background:url("../assets/ui/tab_bamboo.png") center/contain no-repeat}
+.drawer-head h3{position:relative;padding-left:33px}
+.drawer-head h3::before{content:"";position:absolute;left:0;top:50%;transform:translateY(-50%);width:25px;height:28px;background:url("../assets/ui/tab_teal.png") center/contain no-repeat}
+
+/* ── 地图：地点图整卡大图（图在上、名与说明在下，单列）── */
+.map-grid{grid-template-columns:1fr;gap:14px}
+.map-card img{height:188px}
+.map-card .mc-body{padding:10px 14px 13px}
+.map-card .mc-name{font-size:1.06rem}
+.map-card .mc-desc{font-size:.82rem;line-height:1.6;margin:3px 0 9px}
