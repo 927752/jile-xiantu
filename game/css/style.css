@@ -690,3 +690,39 @@ body.fx-off .amb-mist{animation:none}
 #letter-reply-text{width:100%;border:1px solid var(--line);border-radius:8px;background:#fffdf6;
   padding:8px 10px;font-size:.88rem;line-height:1.6;outline:none;resize:vertical}
 #letter-reply-text:focus{border-color:var(--gold)}
+
+/* ═══════════ v24 没灵感按钮 + 名场面收藏（2026-12-03）═══════════
+   ① 「没灵感了」钮就是 .dir-btn 家族（同皮同行，紧挨推进一天/休整/看任务），
+      生成中由 JS 置 disabled 并改字「想一想…」；快捷钮行允许换行，窄屏不挤。
+   ② 灵感卡：照 .letter-item 的纸卡式样（左金边、圆角收尾），整卡可点；
+      标题/钩子/行动三段，行动前带金色箭头——点它只填输入框、不发送。
+   ③ 收藏小星：.turn 补 position:relative（块本身在流内，定位无偏移不改版），
+      星钮钉在回合块右上角、压在牌面 48px 右内边距区，不与正文争位；未收藏
+      宣纸底空心星、已收藏金底实心星，长回合也只钉在块顶、不随文漂移。
+   ④ 名场面画廊：两列卡片，封面图定高裁切（object-fit:cover，与地图卡同法），
+      地点加粗、节选两行截断、日期小字；全文弹窗封面横幅 + 信纸正文（复用
+      .letter-body 底，正文段落与剧情同款渲染）。 */
+.director-bar{flex-wrap:wrap}
+.dir-btn:disabled{opacity:.55}
+.inspire-card{display:block;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);
+  border-left:3px solid var(--gold);border-radius:0 10px 10px 0;padding:10px 12px;margin-bottom:9px;cursor:pointer}
+.inspire-card:active{filter:brightness(1.05)}
+.inspire-card .ic-title{font-weight:700;font-size:.95rem;color:var(--dai-d);margin-bottom:3px}
+.inspire-card .ic-hook{font-size:.86rem;color:var(--ink2);line-height:1.55;margin-bottom:4px}
+.inspire-card .ic-act{font-size:.88rem;line-height:1.55}
+.inspire-card .ic-act::before{content:"→ ";color:var(--gold);font-weight:700}
+.story-feed .turn{position:relative}
+.fav-btn{position:absolute;top:10px;right:13px;z-index:2;width:30px;height:30px;border-radius:50%;
+  border:1px solid var(--gold-l);background:rgba(251,247,234,.88);color:var(--gold);font-size:.95rem;line-height:1;
+  display:flex;align-items:center;justify-content:center;cursor:pointer;box-shadow:0 2px 6px rgba(70,60,30,.16);padding:0}
+.fav-btn.on{background:var(--gold);color:#fffbef;border-color:var(--gold)}
+.scene-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.scene-card{background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;cursor:pointer}
+.scene-card .scene-cover{width:100%;height:86px;object-fit:cover;display:block}
+.scene-card .scene-info{padding:7px 9px 8px}
+.scene-card .scene-loc{font-weight:700;font-size:.84rem}
+.scene-card .scene-ex{font-size:.76rem;color:var(--ink2);line-height:1.5;margin-top:2px;
+  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.scene-card .scene-date{font-size:.68rem;color:var(--ink2);margin-top:3px}
+.scene-full-cover{width:100%;height:130px;object-fit:cover;border-radius:10px;margin-bottom:8px;display:block}
+.scene-body p{margin-bottom:.5em}
