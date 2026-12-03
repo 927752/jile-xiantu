@@ -211,7 +211,8 @@ prefsKnown:false, // 喜好档案：建卡时只有代码知道，玩家需在�
 portrait: assignPortrait({ name, identity: identity || "新识" },
 new Set(Object.values(state.npcs).map(n => n.portrait).filter(Boolean))), // 头像：按性别+气质从头像池分配，不重复优先
 memories: [], // 该 NPC 的独立记忆（认知隔离：只记其亲历，清单修改点3）
-persona: "" // v17 人设小传：建卡后由副 API 异步润色生成（界面层 runNpcPersona），空 = 尚未生成
+persona: "", // v17 人设小传：建卡后由副 API 异步润色生成（界面层 runNpcPersona），空 = 尚未生成
+lastLetterDay: -999999 // v23 来信冷却：他上封信的绝对天数（极小值 = 从未写过，距今恒 ≥7 日）
 };
 state.npcs[npc.id] = npc;
 state.memory.long.push(`结识了${identity||""} ${name}。`);
