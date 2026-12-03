@@ -1390,3 +1390,17 @@ button .ic{pointer-events:none}
 .lore-name{font-family:var(--brush);font-size:1.12rem;letter-spacing:.06em;color:var(--ink)}
 .lore-intro{font-size:.86rem;line-height:1.65;color:var(--ink);margin:0 0 8px}
 .sect-lore .kv{font-size:.84rem}
+
+/* ═══ v48：成就 + 契约 ═══
+   炼器炉 banner：炉体近方形抠图，居中完整呈现（contain 口径，不套 .cave-banner
+   的 cover 裁切）；成就行：徽记 46px 圆枚 + 文案，未解锁走灰度滤镜（不换图）；
+   契约横幅/场景卡图：16:9 全宽整幅（圆圆定版：不缩略、不竖裁） */
+.forge-banner{display:block;margin:0 auto 12px;max-width:min(340px,80vw);max-height:190px;width:auto;height:auto}
+.ach-row{display:flex;gap:11px;align-items:center;padding:8px 2px;border-bottom:1px dashed rgba(90,110,90,.25)}
+.ach-ico{width:46px;height:46px;flex:0 0 46px;object-fit:contain}
+.ach-ico.off{filter:grayscale(1) opacity(.45)}
+.ach-main{flex:1;min-width:0}
+.contract-banner{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:12px;border:1px solid var(--gold);display:block;margin-bottom:12px}
+.turn.contract-turn{padding:10px}
+.contract-img{width:100%;aspect-ratio:16/9;object-fit:cover;border-radius:10px;display:block}
+.contract-line{text-align:center;font-family:var(--serif);font-size:.92rem;color:var(--ink);margin:10px 4px 2px;line-height:1.7}
