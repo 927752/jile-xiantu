@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/noto-serif-sc@5.2.5/index.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/lxgw-wenkai@5.2.5/index.css">
-<link rel="stylesheet" href="css/style.css?v=14">
+<link rel="stylesheet" href="css/style.css?v=15">
 </head>
 <body>
 <div id="app">
@@ -24,7 +24,10 @@
     <div class="home-bg"></div>
     <header class="topbar">
       <div class="tb-user">
-        <img class="tb-avatar" src="../assets/media-generation-art-default-avatar-0-8424853d-0631-4cab-b5d5-dea15ac14fb5.webp" alt="头像">
+        <div class="tb-ava-wrap">
+          <img class="tb-avatar" src="../assets/media-generation-art-default-avatar-0-8424853d-0631-4cab-b5d5-dea15ac14fb5.webp" alt="头像">
+          <span class="tb-badge" id="tb-badge" hidden></span>
+        </div>
         <div class="tb-namebox">
           <div class="tb-name" id="tb-name">未建角</div>
           <div class="tb-realm" id="tb-realm">凡人</div>
@@ -38,7 +41,6 @@
     <div class="home-date" id="home-date">仙历元年正月初一</div>
 
     <nav class="rail">
-      <button class="rail-btn" data-panel="char"><img class="rail-ico-img" src="assets/ui/icon_jade.png" alt=""><span class="rail-label">角色</span></button>
       <button class="rail-btn" data-panel="bag"><img class="rail-ico-img" src="assets/ui/icon_bag.png" alt=""><span class="rail-label">背包</span></button>
       <button class="rail-btn" data-panel="quest"><img class="rail-ico-img" src="assets/ui/icon_scroll.png" alt=""><span class="rail-label">任务</span></button>
       <button class="rail-btn" data-panel="map"><img class="rail-ico-img" src="assets/ui/icon_map.png" alt=""><span class="rail-label">地图</span></button>
@@ -57,7 +59,7 @@
 
     <div class="sys-orb-wrap" id="sys-orb-wrap">
       <div class="sys-orb" id="sys-orb" title="系统000"></div>
-      <div class="sys-bubble-txt" id="sys-bubble-txt">哟，宿主。别愣着，点「进入剧情」，本系统带你飞。</div>
+      <div class="sys-bubble-txt" id="sys-bubble-txt"></div>
     </div>
 
     <button id="btn-enter-story" class="btn-enter">进入剧情</button>
@@ -184,7 +186,7 @@
 <script src="js/state.js?v=14"></script>
 <script src="js/engine.js?v=14"></script>
 <script src="js/fx.js?v=14"></script>
-<script src="js/ui14.js?v=14"></script>
+<script src="js/ui15.js?v=15"></script>
 <script src="js/main.js?v=9"></script>
 </body>
 </html>
