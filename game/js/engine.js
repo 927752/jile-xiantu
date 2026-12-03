@@ -573,7 +573,7 @@ return!!(p && p.base && p.key);
    此前 fetch 无超时，接口卡住时玩家只能干等浏览器自己的超时（可能数分钟） */
 async function callLLMOnce(url, p, body){
 const ctrl = new AbortController();
-const timer = setTimeout(() => ctrl.abort(), 60000);
+const timer = setTimeout(() => ctrl.abort(), 120000);
 try{
 const res = await fetch(url, {
 method:"POST",
@@ -602,12 +602,12 @@ if(opts && opts.maxTokens) body.max_tokens = opts.maxTokens;
 try{
 return await callLLMOnce(url, p, body);
 }catch(e){
-const retryable = (e && (e.status === 429 || e.status === 503)) || (e && e.name === "AbortError") || (e instanceof TypeError);
+const retryable = (e && (e.status === 429 || e.status === 500 || e.status === 502 || e.status === 503 || e.status === 504)) || (e && e.name === "AbortError") || (e instanceof TypeError);
 if(!retryable) throw e;
 await new Promise(r => setTimeout(r, 2000));
 try{ return await callLLMOnce(url, p, body); }
 catch(e2){
-if(e2 && e2.name === "AbortError") throw new Error("API 请求超时（60 秒无响应），请稍后重试");
+if(e2 && e2.name === "AbortError") throw new Error("API 请求超时（120 秒无响应），请稍后重试");
 if(e2 instanceof TypeError) throw new Error("网络请求失败，请检查网络或接口地址");
 throw e2;
 }
@@ -617,6 +617,15 @@ throw e2;
 /* ═══════════ 结算解析与落账 ═══════════
 三保险（清单）：宽容解析 → 失败保留正文跳过结算并记录 → 状态可在角色面板手改。
 解析失败绝不吞正文：正文照常入剧情流，错误写进 settleLog。 */
+/* v56：结算行宽容化——模型常写全角＋/－、Unicode 减号，或「修为：+30」带冒号；
+   进匹配前统一成协议标准写法。只动符号位置，不碰物品名/NPC 名里的字符。 */
+function normalizeSettleLine(s){
+const sg = c => /[＋+]/.test(c) ? "+" : "-";
+return String(s).trim()
+.replace(/^(修为|欢愉值|灵石)\s*[:：]?\s*([+＋\-－−–—])\s*(\d+)/, (_, k, c, n) => k + sg(c) + n)
+.replace(/^(好感[:：].+?)\s*([+＋\-－−–—])\s*(\d+)/, (_, h, c, n) => h + sg(c) + n)
+.replace(/^(物品|时间|状态)([＋－−–—])/, (_, k, c) => k + sg(c));
+}
 function parseAndApplySettlement(state, raw){
 const result = { text: raw, choices: [], applied: [], errors: [], hearts: []};
 const xinmoWasActive = xinmoActive(state);   /* v50：入劫当回合不计劫中回合（tickXinmo 读它） */
@@ -653,7 +662,7 @@ const sIdx = result.text.lastIndexOf(openTag);
 if(sIdx >= 0){
 let tail = result.text.slice(sIdx + openTag.length).replace(/\s+$/, "");
 if(tail.endsWith(closeTag)) tail = tail.slice(0, tail.length - closeTag.length).replace(/\s+$/, "");
-const candLines = tail.split("\n").map(s => s.trim()).filter(Boolean);
+const candLines = tail.split("\n").map(normalizeSettleLine).filter(Boolean);
 if(!tail.includes(LB) && (candLines.length === 0 || candLines.some(l => SETTLE_LINE_RE.test(l)))){
 setM = [null, tail];
 result.text = result.text.slice(0, sIdx).trim();
@@ -666,7 +675,7 @@ state.settleLog.push({ turn: state.turn + 1, ok:false, msg: result.errors[0]});
 tickXinmo(state, result, xinmoWasActive);   /* v50：无结算块的回合也算劫中一回合（剧情确已推进） */
 return result;
 }
-const lines = setM[1].split("\n").map(s => s.trim()).filter(Boolean);
+const lines = setM[1].split("\n").map(normalizeSettleLine).filter(Boolean);
 for(const line of lines){
 try{ applySettleLine(state, line, result);}
 catch(e){ result.errors.push(`结算行解析失败：「${line}」`);}
