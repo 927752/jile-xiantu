@@ -37,7 +37,8 @@ function breakthroughChance(state){
   先入心魔劫（grantExp 拦截点）。劫的成败决定这一次突破的最终成败。
 - 劫中：固定 3 回合（parseAndApplySettlement 按回合计数，入劫当回合不计），
   玩家正常输入推进剧情；第 3 回合结算落账后由代码掷点判定。
-- 判定：胜算 = clamp(40 + (道心-50), 15, 90)%（道心 50→40% / 90→80%），对玩家明示。
+- 判定：胜算 = clamp(基础胜率 + (道心-50), 5, 98)%（基础胜率 v55 起玩家可调，
+  settings.xinmoBase 默认 40：道心 50→40% / 90→80%，对玩家明示）。
   劫过 = 突破必成（走现行推进口径）+ 道心 +3 + 记长期记忆；
   劫败 = 修为停六成、不跌境（现行突破失败口径）+ 「心魔未退」标记 30 天。
 - 劫败之后：同一道关隘再攒满时改走常规突破判定（breakthroughChance 资质率，
@@ -47,7 +48,19 @@ function breakthroughChance(state){
   不推进——结算协议此期间提出的跨阶推进在代码层被拦下，AI 只演幻象。
 - 标记到期：xinmoMark 存到期仙历日，xinmoMarkActive 按 absDay 惰性判定，
   过期即自动失效（无需清理动作）。 */
-function xinmoChance(state){ return clamp(40 + (attrOf(state, "道心") - 50), 15, 90); }
+/* v55：心魔劫基础胜率开放玩家可调——settings.xinmoBase（默认 40 = v50 旧公式
+   常数，老玩家手感不变；系统面板滑杆 10–90、步进 5，loadSettings 负责回填与
+   钳制）。胜率全局只此一处出：判定（resolveXinmo）、入劫注记（enterXinmo）、
+   快照注入（buildStateSnapshot）、角色面板明示（ui）全部读 xinmoWinRate，
+   不许再写死数字。settings 是 ui.js 的顶层 let 全局，engine 的函数都在其
+   初始化之后才被调用；typeof + try 兜底：设置未就绪（独立加载/测试）时回落 40 */
+function xinmoBaseOf(){
+  let b = NaN;
+  try{ if(typeof settings !== "undefined" && settings) b = Number(settings.xinmoBase); }catch(e){}
+  if(!Number.isFinite(b)) b = 40;
+  return clamp(Math.round(b), 10, 90);
+}
+function xinmoWinRate(state){ return clamp(xinmoBaseOf() + (attrOf(state, "道心") - 50), 5, 98); }
 function xinmoActive(state){ return !!(state && state.xinmo && state.xinmo.active); }
 function xinmoMarkActive(state){
   return !!(state && typeof state.xinmoMark === "number" && state.xinmoMark > 0 && absDay(state.time) < state.xinmoMark);
@@ -56,7 +69,7 @@ function xinmoMarkActive(state){
 function enterXinmo(state){
   const target = REALMS[state.realmIdx + 1];
   state.xinmo = { active: true, targetRealm: target, turns: 0, pendingNotes: [
-    { kind: "entry", text: `心魔劫至——冲击${target}之际，识海骤暗，幻象丛生。此劫胜算约 ${Math.round(xinmoChance(state))}%（由道心 ${attrOf(state, "道心")} 决定），三回合后见分晓。劫中境界冻结，先渡过眼前这一关。` }
+    { kind: "entry", text: `心魔劫至——冲击${target}之际，识海骤暗，幻象丛生。此劫胜算约 ${Math.round(xinmoWinRate(state))}%（由道心 ${attrOf(state, "道心")} 决定），三回合后见分晓。劫中境界冻结，先渡过眼前这一关。` }
   ]};
   const cap = expMaxFor(state.realmIdx, state.stageIdx);
   if(state.exp > cap) state.exp = cap;
@@ -68,7 +81,7 @@ function resolveXinmo(state, applied){
   const xm = state.xinmo;
   if(!xm || !xm.active) return;
   const target = xm.targetRealm || REALMS[state.realmIdx + 1] || "";
-  const ch = xinmoChance(state);
+  const ch = xinmoWinRate(state);
   const push = s => { if(applied) applied.push(s); };
   state.xinmo = { active: false, targetRealm: "", turns: 0, pendingNotes: xm.pendingNotes || [] };
   if(Math.random() * 100 < ch){
@@ -478,7 +491,7 @@ xinmoBlock = `\n${LB}心魔劫${RB}
 心魔所化幻象的素材（取自此人记忆深处——幻象半真半假，专戳其执念与最不敢思及之处，挑最痛的化，不要心软）：
 ${corePick.length ? corePick.map(l => "- " + l).join("\n") : "- （暂无核心记忆）"}
 ${longPick.length ? longPick.map(l => "- " + l).join("\n") : ""}
-写作指令：幻象里的人与事可以扭曲、夸大、颠倒，专说此人最不敢听的话；但不要替代码判定成败——胜负在第 3 回合后由代码按道心掷定（当前胜算约 ${Math.round(xinmoChance(state))}%，道心 ${attrOf(state, "道心")}）。若本回合已是第 3 回合，把幻象推到最紧处便收住，胜负未分，静待判定。`;
+写作指令：幻象里的人与事可以扭曲、夸大、颠倒，专说此人最不敢听的话；但不要替代码判定成败——胜负在第 3 回合后由代码按道心掷定（当前胜算约 ${Math.round(xinmoWinRate(state))}%，道心 ${attrOf(state, "道心")}）。若本回合已是第 3 回合，把幻象推到最紧处便收住，胜负未分，静待判定。`;
 }
 return `${LB}主控与当前状态 · 代码快照${RB}
 姓名：${c.name}｜身份：${identity}｜种族：${c.race}｜灵根：${c.rootGrade}（${c.rootAttr.join("、")}）｜体质：${c.physique}
