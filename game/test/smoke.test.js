@@ -427,11 +427,55 @@ function assertTurnSucceeded(snap, label) {
     ok(css.includes("--band:23vh") && css.includes("--band:32vh"), "v63：底图侧晕染 --band 与视口偏移同值对齐（交界减淡、无硬边）");
     ok(css.includes("mask-image:linear-gradient(180deg,transparent 0,#000 3.5vh,#000 calc(100% - 3.5vh),transparent 100%)"), "v63：feed 上下沿渐隐在位（mask 3.5vh、不出现一刀切的边）");
     ok(ui.includes('classList.toggle("paper-on"') && ui.includes('classList.toggle("pf2"'), "v63：renderStory 给 view/feed 打 paper-on/pf2 标（心魔劫中不打）");
-    ok(html.includes("?v=63") && !html.includes("?v=62"), "v63：index.html 引用统一 ?v=63");
+    ok(html.includes("?v=65") && !html.includes("?v=64"), "v65：index.html 引用统一 ?v=65");
   }
 
-  /* ── 8) 游离异步异常清点 ── */
-  console.log("8) 游离异步异常");
+  /* ── 8) v65 真机热修：纸面不糊 / 拖得动 / 墨色接管 ── */
+  console.log("8) v65 真机热修（纸面不糊 / feed 无 mask / 覆盖层不挡手 / 纸面墨色）");
+  {
+    const css = fs.readFileSync(__dirname + "/../css/style.css", "utf8");
+    const ui = fs.readFileSync(__dirname + "/../js/ui.js", "utf8");
+    const html = fs.readFileSync(__dirname + "/../index.html", "utf8");
+    /* ① 纸面绝不 blurred：旧规则加 :not(.paper) 作用域 + 纸面变换 ID 级 !important 归零 */
+    ok(css.includes(".story-bg-wrap.blurred:not(.paper) .story-bg"), "v65：旧 blurred 滤镜规则已加 :not(.paper)——纸面在场时选择器根本不匹配");
+    ok(css.includes(".story-bg-wrap.blurred:not(.paper) .story-veil"), "v65：旧 blurred 纸雾规则同样加 :not(.paper) 作用域");
+    ok(css.includes("#story-bg-wrap.paper .story-bg{") && css.includes("filter:none !important") && css.includes("transform:none !important"), "v65：纸面底图 filter/transform 以 ID 级作用域 + !important 归零（不靠文件先后碰运气）");
+    ok((ui.match(/classList\.toggle\("blurred"/g) || []).length === 1, "v65：ui.js 全文只有心魔分支一处 toggle blurred，纸面分支永不打");
+    const rmB = ui.indexOf('classList.remove("blurred")'), addP = ui.indexOf('classList.add("paper")');
+    ok(rmB > -1 && addP > rmB, "v65：纸面分支先 remove blurred 再 add paper（顺序在源码里钉死）");
+    /* ② 拖得动：feed 本人无 mask（后置覆盖摘除）、渐隐改罩条、覆盖层不挡手 */
+    const maskGradAt = css.indexOf("mask-image:linear-gradient(180deg,transparent 0,#000 3.5vh");
+    const maskKillAt = css.indexOf("#view-story.paper-on .story-feed{margin-top:0;-webkit-mask-image:none;mask-image:none}");
+    ok(maskGradAt > -1 && maskKillAt > maskGradAt, "v65：paper-on 的 feed mask 已被后置规则摘除（mask-image:none 在 v63 渐隐 mask 之后）");
+    ok(css.includes("#view-story.paper-on .story-feed.pf2{margin-top:0;-webkit-mask-image:none;mask-image:none}"), "v65：pf2 作用域下 feed 的 margin/mask 同样摘净（不被 v63 高作用域规则漏过）");
+    ok(html.includes('id="story-feed-wrap"') && html.includes("story-fade-top") && html.includes("story-fade-bottom"), "v65：index.html 有 feed 包裹层与上下渐隐罩条（渐隐不再挂 feed 本人）");
+    ok(css.includes(".story-fade{") && css.includes(".story-fade{position:absolute;left:0;right:0;height:3.5vh;pointer-events:none"), "v65：渐隐罩条 pointer-events:none、只负责视觉淡出");
+    ok(css.includes(".story-bg,.story-veil{pointer-events:none}"), "v65：背景层子层（bg/veil）一律 pointer-events:none、不拦截触摸");
+    ok(css.includes("#view-story.paper-on .story-feed-wrap{margin-top:23vh") && css.includes(".story-feed-wrap.pf2w{margin-top:32vh"), "v65：花带避让 margin 已从 feed 移到包裹层（纸面一 23vh / 纸面二 32vh）");
+    ok(ui.includes('feedWrapEl.classList.toggle("pf2w"'), "v65：renderStory 给包裹层同步打 pf2w 标");
+    /* ③ 纸面墨色接管：注记/玩家行钉回 v62 定版灰墨，题头黛青墨 */
+    ok(css.includes("#view-story.paper-on .story-feed .turn p.sys-line{color:#6B6A63;text-shadow:none}"), "v65：纸面模式注记行强制灰墨 #6B6A63 并摘浅色光晕（paper-on 高作用域）");
+    ok(css.includes("#view-story.paper-on .story-feed .turn p.player-line{color:#6B6A63;text-shadow:none"), "v65：纸面模式玩家行动行同样灰墨接管");
+    ok(css.includes("#view-story.paper-on .story-feed .turn p.gift-line{color:#8A6D2F;text-shadow:none"), "v65：纸面模式赠礼行钉回定版赭金墨 #8A6D2F");
+    ok(css.includes("#view-story.paper-on .story-loc{color:#22332F}"), "v65：纸面模式题头地点名黛青墨 #22332F（浮字可读性复核）");
+    /* DOM 级：纸面模式渲染后 wrap 无 blurred、包裹层 pf2w 随底图切换、心魔中全摘 */
+    const { sandbox, document } = boot();
+    await arrange(sandbox, { stream: false });
+    const wrap = document.querySelector("#story-bg-wrap");
+    const feedWrap = document.querySelector("#story-feed-wrap");
+    vm.runInContext("settings.storyBg = 2; renderStory();", sandbox);
+    ok(wrap.classList.contains("paper") && !wrap.classList.contains("blurred"), "v65：纸面模式渲染后 wrap 有 paper、无 blurred（有正文在场也不打）");
+    ok(feedWrap.classList.contains("pf2w"), "v65：纸面二时包裹层挂 pf2w（32vh 花带跟随）");
+    vm.runInContext("settings.storyBg = 1; renderStory();", sandbox);
+    ok(!feedWrap.classList.contains("pf2w"), "v65：切回纸面一包裹层摘 pf2w");
+    vm.runInContext("state.xinmo = { active: true, turns: 0, targetRealm: '筑基', pendingNotes: [] }; renderStory();", sandbox);
+    ok(!feedWrap.classList.contains("pf2w") && !wrap.classList.contains("paper"), "v65：心魔劫中包裹层摘 pf2w、wrap 摘 paper（老口径不受纸面规则染指）");
+    vm.runInContext("state.xinmo.active = false; renderStory();", sandbox);
+    ok(wrap.classList.contains("paper") && !wrap.classList.contains("blurred"), "v65：劫毕回纸面且仍无 blurred");
+  }
+
+  /* ── 9) 游离异步异常清点 ── */
+  console.log("9) 游离异步异常");
   await new Promise(r => setTimeout(r, 30));
   ok(!strayErrors.some(e => e.includes("is not defined")), `无游离 ReferenceError（收集到 ${strayErrors.length} 条游离异常，均非未定义引用）`);
 
