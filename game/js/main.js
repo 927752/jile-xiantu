@@ -6,11 +6,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   /* 主界面 */
   $("#btn-enter-story").addEventListener("click", enterStory);
-  $("#btn-new-game").addEventListener("click", () => {
-    if(state && !confirm("开始新游戏？当前进度已自动存档，可在系统面板的存档管理中找回。")) return;
-    beginNewGame();
-  });
-  $("#btn-load-game").addEventListener("click", () => openPanel("system"));
+  /* v25：「新游戏」「存档」主页钮已撤除——新游戏入口在系统面板内（ui25 的 #sys-new-game 绑定），存档管理本就在系统面板 */
   $$(".rail-btn").forEach(b => b.addEventListener("click", () => openPanel(b.dataset.panel)));
   $("#quest-tracker").addEventListener("click", () => openPanel("quest"));
 
