@@ -1,0 +1,8 @@
+.DS_Store
+*.log
+node_modules/
+
+# 临时审计合成图（本地 QA 用，不入库）
+# 注意：此规则只影响今后新增的同名文件，已经提交进仓库的审计图不受影响、不会被删除。
+assets/ui/audit/*_audit.png
+game/assets/ui/audit/*_audit.png
