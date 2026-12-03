@@ -8,12 +8,7 @@ document.addEventListener("DOMContentLoaded", () => {
   $("#btn-enter-story").addEventListener("click", enterStory);
   $("#btn-new-game").addEventListener("click", () => {
     if(state && !confirm("开始新游戏？当前进度已自动存档，可在系统面板的存档管理中找回。")) return;
-    state = null; rerollLeft = 3;
-    $("#create-form").reset();
-    $$("#chips-root-attr .chip").forEach(c => c.classList.remove("on"));
-    $$("#chips-root-attr .chip")[1].classList.add("on");
-    rollAndRenderAttrs(readCardDraft());
-    showView("#view-create");
+    beginNewGame();
   });
   $("#btn-load-game").addEventListener("click", () => openPanel("system"));
   $$(".rail-btn").forEach(b => b.addEventListener("click", () => openPanel(b.dataset.panel)));
@@ -32,17 +27,30 @@ document.addEventListener("DOMContentLoaded", () => {
   $("#story-input").addEventListener("keydown", e => { if(e.key === "Enter") send(); });
   $$(".dir-btn").forEach(b => b.addEventListener("click", () => {
     const d = b.dataset.dir;
-    if(d === "time") doTurn("（时间推进：1天）");
-    if(d === "item"){ const name = prompt("想造什么？（例：玄天印）"); if(name) doTurn(`（获得物品：${name}）`); }
+    if(d === "time"){
+      if(!state || sending) return;
+      const notes = advanceTime(state, 1);
+      ensureQuests(state);
+      state.story.push({ role:"note", text:`时光流转，一日过去了。${notes.join("")}`});
+      state.choices = [];
+      saveToSlot("auto", state, "自动存档");
+      renderStory(); renderHome();
+    }
     if(d === "rest") doTurn("我寻了一处僻静之地，休整调息，恢复精神。");
+    if(d === "quests") openPanel("quest");
   }));
 
-  /* 启动：有自动存档则恢复到主界面，否则先建角 */
+  /* 环境粒子层 + 系统000 小光球 */
+  if(window.FX) FX.init($("#app"), settings.fx);
+  document.body.classList.toggle("fx-off", !settings.fx);
+  initOrb();
+
+  /* 启动：有自动存档则恢复到主界面（不播过场）；否则按新游戏走（过场 → 建角） */
   const auto = loadSaves()["auto"];
   if(auto && auto.state && auto.state.card){
-    state = auto.state;
+    state = ensureState(auto.state);
     renderHome(); showView("#view-home");
   }else{
-    renderHome(); showView("#view-create");
+    beginNewGame();
   }
 });
