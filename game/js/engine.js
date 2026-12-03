@@ -927,7 +927,14 @@ return String(s).trim()
 .replace(/^(好感[:：].+?)\s*([+＋\-－−–—])\s*(\d+)/, (_, h, c, n) => h + sg(c) + n)
 .replace(/^(物品|时间|状态)([＋－−–—])/, (_, k, c) => k + sg(c));
 }
-function parseAndApplySettlement(state, raw){
+/* v68：opts.reissue —— 补票重解析专用口径（见 buildReissueMessages 与 ui 的
+   tryReissueTicket）：本回合的第一遍解析已在失败出口记过 ✗ 日志、数过心魔劫
+   回合，故补票这一遍两样都跳过（日志由 doTurn 撤 ✗ 换 ✓、劫回合不许数两遍）；
+   落账成功时日志条目带 reissued 标记，系统面板据此显示「（补开）」。
+   result.noSettle 是「未找到结算块」的程序标记（第一遍与补票遍共用此判据，
+   不再靠错误文案字符串比对）。 */
+function parseAndApplySettlement(state, raw, opts){
+const reissue = !!(opts && opts.reissue);
 const result = { text: raw, choices: [], applied: [], errors: [], hearts: []};
 const xinmoWasActive = xinmoActive(state);   /* v50：入劫当回合不计劫中回合（tickXinmo 读它） */
 /* 摘选项块 */
@@ -971,9 +978,12 @@ result.text = result.text.slice(0, sIdx).trim();
 }
 }
 if(!setM){
+result.noSettle = true;
 result.errors.push("未找到" + LB + "结算" + RB + "块，已跳过结算（正文保留）");
+if(!reissue){
 state.settleLog.push({ turn: state.turn + 1, ok:false, msg: result.errors[0]});
-tickXinmo(state, result, xinmoWasActive);   /* v50：无结算块的回合也算劫中一回合（剧情确已推进） */
+tickXinmo(state, result, xinmoWasActive);   /* v50：无结算块的回合也算劫中一回合（剧情确已推进）；v68：补票遍不重复数 */
+}
 return result;
 }
 const lines = setM[1].split("\n").map(normalizeSettleLine).filter(Boolean);
@@ -981,14 +991,49 @@ for(const line of lines){
 try{ applySettleLine(state, line, result);}
 catch(e){ result.errors.push(`结算行解析失败：「${line}」`);}
 }
-tickXinmo(state, result, xinmoWasActive);   /* v50：劫中第 3 回合在此判定（赶在主线/节拍/成就验算之前，突破计数先落账） */
+if(!reissue) tickXinmo(state, result, xinmoWasActive);   /* v50：劫中第 3 回合在此判定（赶在主线/节拍/成就验算之前，突破计数先落账）；v68：补票遍跳过——第一遍失败出口已数过本回合 */
 checkMainTriggers(state, result.applied);
 advanceEntryBeats(state, true);   /* v45：每回合结算后验一次入门节拍（呈现计数 + 条件复验） */
 result.achievements = checkAchievements(state);   /* v48：结算落账后统一验一遍成就（新解锁即入账，ui 侧据此 toast） */
-state.settleLog.push({ turn: state.turn + 1, ok: result.errors.length === 0,
-msg: result.applied.join("；") || result.errors.join("；") || "无变动"});
+const logEntry = { turn: state.turn + 1, ok: result.errors.length === 0,
+msg: result.applied.join("；") || result.errors.join("；") || "无变动"};
+if(reissue) logEntry.reissued = true;   /* v68：补开的票，日志里要分得清（ui 渲染时缀「（补开）」） */
+state.settleLog.push(logEntry);
 if(typeof capLogs === "function") capLogs(state);   /* v33：settleLog 随手封顶（审查 P2-11） */
 return result;
+}
+
+/* ═══════════ v68：结算补票——补开结算单的提示词 ═══════════
+   缘起（圆圆真机实证）：她在预设自定义条目贴了破限后，主模型连续多回合只写
+   正文、不附结算块——结算被跳过、选项也不出现（两者同在输出协议的隐藏尾块
+   里）；桥接句补了仍不稳。故不再让玩家跟提示词搏斗，改由代码兜底：doTurn
+   判定主响应无票且正文非空时，经副 API（ui.tryReissueTicket）把本回合正文
+   发到这里组装的补录请求里，只要对方只回那张票（结算块 + 选项块，格式与
+   SETTLEMENT_PROTOCOL 完全一致），再走 parseAndApplySettlement 同一套解析
+   验价落账。补票只试一次、只在无票时触发，正常回合零额外调用。
+   正文过长时截到 3000 字（首 1000 + 尾 2000：开头的场景与结尾的局面都留住，
+   结算事实与续写选项最常落在两头）。 */
+function buildReissueMessages(state, prose, playerText){
+const body = String(prose || "");
+const clipped = body.length > 3000
+? body.slice(0, 1000) + "\n……（中间略）……\n" + body.slice(-2000)
+: body;
+const sys = "你是一个修仙文字游戏的结算补录员。游戏主笔刚写完一段剧情正文，却遗漏了按规矩应在末尾附上的结算块与选项块。请你只依据这段正文里实际发生的事，为它补开结算单。\n"
++ "要求：\n"
++ "一、只输出两块内容——先结算块、后选项块，格式与下面给定的样式完全一致；除此之外不要输出任何文字：不续写正文、不解释、不复述正文。\n"
++ "二、只结算正文里真正发生了的事：没有发生的项不要写，绝不虚构正文里没有的收获、人物或地点。\n"
++ "三、若正文里确实没有任何可结算的变化，结算块就留空（只写起止两行标记，中间一行结算行都不写）。\n"
++ "四、选项给 2~4 个，承接正文结尾的局面，写主控接下来可以做的事。\n"
++ "格式（方头括号标记照抄原样）：\n"
++ LB + "结算" + RB + "\n"
++ "修为+30\n欢愉值+15\n灵石+50\n好感：NPC姓名+6\n好感：NPC姓名-10（重大）\n物品+物品名（大类·标签1·标签2，品阶）\n物品-物品名\n新NPC：姓名|身份|所属\n"
++ "新地点：地点名|分类|一句话介绍（剧情中首次抵达一个有名有姓的新去处时才申报一行，分类只能填山/水/城/秘境/荒原/林/谷之一）\n"
++ "地点：地点名\n时间+1天\n状态+状态名（持续天数）\n任务完成：任务编号\n"
++ LB + "/结算" + RB + "\n"
++ LB + "选项" + RB + "\n选项一文本\n选项二文本\n" + LB + "/选项" + RB + "\n"
++ "规则：好感日常变动幅度不超过±5；只有重大事件才可超过，且必须在该行末尾标注（重大），上限±20。修为单回合不超过200。";
+const user = "玩家本回合的行动：" + String(playerText || "") + "\n\n剧情正文如下：\n" + clipped;
+return [{ role: "system", content: sys }, { role: "user", content: user }];
 }
 
 function applySettleLine(state, line, result){

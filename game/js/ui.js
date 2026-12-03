@@ -2,6 +2,7 @@
    v49（2026-12-03）约定写死：本文件自本轮起定名 ui.js，后续轮次直接改此
    文件、不再逐轮复制改名；缓存版本号靠 index.html 的统一 ?v= 每轮 +1。
    下方历轮版本头注释保留为变更沿革，不得删。 */
+/* ui68（2026-12-04）：v68 结算补票（代码侧兜底，圆圆真机实证拍板）——她在预设自定义条目贴了破限后，主模型（DeepSeek Flash）连续多回合只写正文、不附结算块：结算被跳过、选项也不出现（选项与结算同在输出协议的隐藏尾块里）；她按约在破限末尾补了桥接句仍不稳。本轮起不再让玩家跟提示词搏斗：doTurn 在 parseAndApplySettlement 判定「未找到结算块」（result.noSettle）且正文非空时，自动经副 API（tryReissueTicket → engine.buildReissueMessages，role "sub"、无副回落主、按 v64 口径不落主回合 usage 账）发起一次补票——只许对方照本回合正文回那张票（结算块+选项块、格式与主协议完全一致），补回的文本走同一套 parseAndApplySettlement（opts.reissue）解析验价：成功则正常落账、选项照常生成、第一遍记的那条 ✗ 由 removeFailedSettleLog 撤下，日志换成带 reissued 标记的 ✓（系统面板渲染时缀「（补开）」，与正票分得清）；补票只试一次，再失败/仍无票就维持原口径（跳过结算、正文保留、日志记 ✗），绝不循环。流式与非流式共用此路：补票发生在主响应收尾后、回合落账前，等待卡/流式预览卡都还挂着，玩家眼里仍是同一个「正在落笔」的过程，不另起提示；补票在途切档照 v33 口径整回合丢弃。正常回合（主响应有票）零额外调用。其余逻辑与 ui67 一致 */
 /* ui67（2026-12-04）：v67 两件——① 收藏星/重演钮回合末行内化：两钮自 v24/v38 起是回合右上角的绝对定位浮钮，v62 无框后靠 has-reroll 顶部让位仍「小小挡字」（圆圆真机反馈），本轮 renderStory 把两钮改排到回合末尾的行内小行（.turn-acts，最后一段之后、右对齐），占自己的一行、与正文零重叠；星摘金圈底只留描边星形、重演钮同行小字（样式在 style.css v67 段），收藏/重演行为与 data-act/data-sid 绑定不变，has-reroll 让位类退役。② 正文字重：圆圆说正文字体看着累——霞鹜文楷 fontsource 包只有 300/500/700 三档（600.css 实测 404，无真 600），按定版走 700 + 字色回退一档（index.html 补引 700.css；字重/字色规则在 style.css v67 段，只挂剧情正文段）。其余逻辑与 ui66 一致 */
 /* ui66（2026-12-04）：v66 剧情页减法（圆圆原话「不要这个渐变效果了」「直接就全显示吧」「都别做边框了」）——本文件 JS 逻辑零改动：渐变/淡出/罩层/边框的撤除全在 style.css v66 段与 index.html（删 .story-fade 罩条元素）。renderStory 的打标保留原样——paper-on 仅余 style.css v65 墨色作用域的用途；pf2 / pf2w 对应的花带 margin、feed mask、罩条样式已全撤，两标成惰性标记（留着无害，日后若清理须连 smoke 的打标断言一并改）。其余逻辑与 ui65 一致 */
 /* ui65（2026-12-03）：v65 真机热修（圆圆 vivo + 百度壳真机截图实证，云端桌面验收没复现）——本文件只动 renderStory 一处：给 #story-feed-wrap 同步打 pf2w 标（与 feed 的 pf2 同条件：纸面模式且 storyBg=2），style.css v65 段据此把花带避让 margin（32vh）落在包裹层上；纸面/心魔的底图类逻辑未动——toggle("blurred") 全文只剩心魔分支一处、纸面分支先 remove("blurred") 再 add("paper") 的顺序保持原样，CSS 侧以 :not(.paper) 作用域 + ID 级 !important 把纸面底图变换归零（见 style.css v65 段）。feed 本人的 mask 与 margin 已在 CSS 侧摘除/移交包裹层，上下渐隐改由 index.html 的 .story-fade 罩条承担。其余逻辑与 ui64 一致 */
@@ -810,6 +811,27 @@ st.story.push({ role:"note", text: n.text });
 if(n.kind === "result") toast(n.text, 4200);
 }
 }
+/* ─────────── v68：结算补票 ───────────
+   主笔漏开结算单时，请副 API 照本回合正文补开一张（提示词在 engine 的
+   buildReissueMessages）。只试一次：副 API 不可用、调用失败、或拿不到文本，
+   一律返回 null，doTurn 维持原口径（跳过结算、正文保留、日志记 ✗），
+   绝不连环补。走 role "sub"（副未设回落主），按 v64 口径不落主回合 usage 账。 */
+async function tryReissueTicket(st, prose, playerText){
+try{
+if(!hasSubApi(settings)) return null;
+const raw = await callLLM(settings, buildReissueMessages(st, prose, playerText), "sub", { maxTokens: 512, temperature: 0.3 });
+return raw || null;
+}catch(e){ return null; }
+}
+/* 补票落账后，把第一遍解析记下的那条 ✗ 从结算日志里撤掉——换成补开的 ✓
+   （补票遍解析时已落账），免得同一回合在日志里一正一反挂两条 */
+function removeFailedSettleLog(st){
+const log = st.settleLog || [];
+for(let i = log.length - 1; i >= 0; i--){
+if(log[i].turn === st.turn + 1 && !log[i].ok){ log.splice(i, 1); return; }
+}
+}
+
 async function doTurn(input, isOpening){
 if(sending ||!state) return;
 const text = (input || "").trim();
@@ -898,7 +920,27 @@ const raw = useStream
 if(state !== st) return;   /* v33：期间已切档/回溯——丢弃本回合，不写别人的档（finally 照常收尾） */
 const npcIdsBefore = new Set(Object.keys(st.npcs));   /* v17：建卡侦测——结算后 diff 出本回合新结识的人 */
 const locCountBefore = Array.isArray(st.locRegistry) ? st.locRegistry.length : 0;   /* v44：地点登记侦测——结算后 diff 出本回合新登记的地点（剧情委托软触发用） */
-const parsed = parseAndApplySettlement(st, raw);
+const parsed0 = parseAndApplySettlement(st, raw);
+let parsed = parsed0;
+/* v68 补票：主响应没附结算块（正文在、票不在）且正文非空——当场请副 API 照
+   正文补开一张，走同一套解析验价落账，不让玩家再跟提示词搏斗。补票只试
+   一次：补回的文本仍无票（p2.noSettle）就维持 parsed0 的原口径。合并口径：
+   正文与心声认第一遍的（票里没有正文），选项认补票的（第一遍若已摘到选项
+   则在补票没给选项时兜底），applied 两遍拼接（第一遍失败出口可能已攒下
+   心魔劫判定语），成就不成就认补票遍的（第一遍失败出口不验成就）。 */
+if(parsed0.noSettle && parsed0.text && parsed0.text.trim()){
+const ticketRaw = await tryReissueTicket(st, parsed0.text, text);
+if(state !== st) return;   /* v33 口径：补票在途时切了档——整回合丢弃，不写别人的档（finally 照常收尾） */
+if(ticketRaw){
+const p2 = parseAndApplySettlement(st, ticketRaw, { reissue: true });
+if(!p2.noSettle){
+removeFailedSettleLog(st);
+parsed = { text: parsed0.text, choices: p2.choices.length ? p2.choices : parsed0.choices,
+applied: parsed0.applied.concat(p2.applied), errors: [], hearts: parsed0.hearts,
+achievements: p2.achievements, reissued: true };
+}
+}
+}
 st.story.push({ role:"story", text: parsed.text});
 st.choices = parsed.choices;
 st.turn++;
@@ -2072,7 +2114,7 @@ return `
 <div class="sec-title">存档管理</div>
 <div id="sys-saves"></div>
 <div class="sec-title">结算日志（最近）</div>
-<div class="settle-log">${state && state.settleLog.length? state.settleLog.slice(-8).reverse().map(l => `第${l.turn}回合 ${l.ok? ICO_CHECK: ICO_CROSS} ${esc(l.msg)}`).join("<br>"): "暂无记录"}</div>`;
+<div class="settle-log">${state && state.settleLog.length? state.settleLog.slice(-8).reverse().map(l => `第${l.turn}回合 ${l.ok? ICO_CHECK: ICO_CROSS} ${esc(l.msg)}${l.reissued ? "（补开）" : ""}`).join("<br>"): "暂无记录"}</div>`;
 }
 };
 const PANEL_BIND = {
