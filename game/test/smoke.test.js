@@ -427,7 +427,7 @@ function assertTurnSucceeded(snap, label) {
     ok(!css.includes("--band:23vh") && !css.includes("--band:32vh"), "v66：veil 的 --band 晕染层已删（纸面渐变全撤）");
     ok(!css.includes("mask-image:linear-gradient(180deg,transparent 0,#000 3.5vh"), "v66：feed 上下渐隐 mask 已连源头一并删除（不再靠后置覆盖摘除）");
     ok(ui.includes('classList.toggle("paper-on"') && ui.includes('classList.toggle("pf2"'), "v63：renderStory 给 view/feed 打 paper-on/pf2 标（心魔劫中不打）");
-    ok(html.includes("?v=74") && !html.includes("?v=73"), "v74：index.html 引用统一 ?v=74");
+    ok(html.includes("?v=75") && !html.includes("?v=74"), "v75：index.html 引用统一 ?v=75");
   }
 
   /* ── 8) v65 真机热修：纸面不糊 / 拖得动 / 墨色接管 ── */
@@ -921,7 +921,7 @@ function assertTurnSucceeded(snap, label) {
       const ui = fs.readFileSync(__dirname + "/../js/ui.js", "utf8");
       ok(html.includes('id="btn-ai-attrs"') && html.includes("按人设生成数值"), "v72 建角页：「按人设生成数值」钮在十维区在位");
       ok(ui.includes('$("#btn-ai-attrs").addEventListener("click", genAttrsFromPersona)'), "v72 接线：按钮绑 genAttrsFromPersona");
-      ok(ui.includes('callLLM(settings, buildAttrGenMessages(draft, src), "sub"'), "v72 接线：走副 API 一次性杂活调用（role sub、无副回落主）");
+      ok(ui.includes("buildAttrGenMessages(draft, src)") && ui.includes('callLLM(settings, msgs, "sub"'), "v72 接线：走副 API 一次性杂活调用（role sub、无副回落主）");
     }
 
     /* 端到端：给建角表单桩塞好字段，点生成 → 桩 API 回合法 JSON → 十维落进 pendingAttrs 并重渲染 */
@@ -1064,7 +1064,7 @@ function assertTurnSucceeded(snap, label) {
     {
       const html = fs.readFileSync(__dirname + "/../index.html", "utf8");
       ok(!html.includes('id="story-loc">青云宗'), "v73 源码：剧情顶栏占位文本不再写死青云宗");
-      ok(!html.includes("?v=73") && (html.match(/\?v=74/g) || []).length === 7, "v74 源码：index.html 全部引用统一 ?v=74");
+      ok(!html.includes("?v=74") && (html.match(/\?v=75/g) || []).length === 7, "v75 源码：index.html 全部引用统一 ?v=75");
     }
   }
 
@@ -1197,8 +1197,137 @@ function assertTurnSucceeded(snap, label) {
     }
   }
 
-  /* ── 20) 游离异步异常清点 ── */
-  console.log("20) 游离异步异常");
+  /* ── 20) v75 按人设生成数值抢修：解析加固 / 返回为空·reasoning 兜底 / 换线重试 / maxTokens 1000 ── */
+  console.log("20) v75 定数抢修（围栏·配平块·末块·正则对解析 / content 空走 reasoning / 副败换主·同线降温 / 双败原因齐全 / 连点防护）");
+  {
+    const TEN = ["容貌","体态","灵力","资质","柔韧","敏感","承欢","媚骨","道心","声望"];
+    const D = '{rootGrade:"天灵根",sensitivity:"高",bodyType:"纤细",shame:"低"}';
+    const GOOD = '{"容貌":90,"体态":60,"灵力":70,"资质":85,"柔韧":60,"敏感":60,"承欢":55,"媚骨":60,"道心":80,"声望":15}';
+
+    /* 解析器用例（纯函数层） */
+    {
+      const { sandbox } = boot();
+      await arrange(sandbox, { stream: false });
+      const ev = s => vm.runInContext(s, sandbox);
+      const fenced = ev("parseAiAttrs('好的，这是定数：\\n```json\\n" + GOOD.replace(/"/g, '\\"') + "\\n```\\n请查收', " + D + ")");
+      ok(!!fenced && fenced["容貌"] === 90 && fenced["资质"] === 85, "v75 解析：带 markdown 围栏的 JSON 剥栏后照常读出");
+      const lastBlk = ev(`parseAiAttrs('先记个草稿 {"备注":"待定"}，想了很久很久……最终定数：{"容貌":77,"道心":66}', ${D})`);
+      ok(!!lastBlk && lastBlk["容貌"] === 77 && lastBlk["道心"] === 66 && Object.keys(lastBlk).length === 2, "v75 解析：首块无合法值时改读最后一个配平块（推理长文+末尾 JSON）");
+      const pairs = ev(`parseAiAttrs('掐算结果——容貌：88，体态=62，灵力：66，道心＝75', ${D})`);
+      ok(!!pairs && pairs["容貌"] === 88 && pairs["体态"] === 62 && pairs["灵力"] === 66 && pairs["道心"] === 75, "v75 解析：无 JSON 时正则扫「名：数／名=数」对（全角冒号与全角等号都认）");
+      const quoted = ev(`parseAiAttrs('回禀："容貌": 91, "声望": 12', ${D})`);
+      ok(!!quoted && quoted["容貌"] === 91 && quoted["声望"] === 12, "v75 解析：带引号键的名值对同样扫得出");
+      ok(ev(`parseAiAttrs('今日天朗气清，宜登高望远，并无别事。', ${D})`) === null, "v75 解析：彻底无关文本判失败（不硬凑）");
+      ok(ev(`parseAiAttrs('{"容貌":', ${D})`) === null, "v75 解析：截断 JSON（第一项都没写完）判失败");
+      const inStr = ev(`parseAiAttrs('{"容貌":70,"体态":60} 备注里有个 } 不算数', ${D})`);
+      ok(!!inStr && inStr["容貌"] === 70, "v75 解析：配平扫描不被正文里的散括号带偏");
+    }
+
+    /* 流程用例：备好建角表单（与 §16 同款桩） */
+    const fillForm = document => {
+      const form = document.querySelector("#create-form");
+      form.name = { value: "测角" }; form.race = { value: "人族" }; form.physique = { value: "凡体" };
+      form.orientation = { value: "喜欢男性" }; form.appearance = { value: "" }; form.triggers = { value: "" };
+      form.persona = { value: "性子清冷，出身没落剑修世家，天生剑骨。" };
+      document.querySelector("#sel-sect").value = "青云宗";
+      document.querySelector("#sel-root-grade").value = "天灵根";
+    };
+    const addSub = sandbox => vm.runInContext(`
+      settings.apiProfiles.push({ id: "s", name: "副", base: "https://sub.example.com/v1", key: "sk-sub", model: "sub-model" });
+      settings.subApiId = "s";
+    `, sandbox);
+
+    /* A) 副线解析失败 → 自动换主线 → 成功落值；主线请求 max_tokens = 1000 */
+    {
+      const { sandbox, clock, document } = boot();
+      await arrange(sandbox, { stream: false }); addSub(sandbox);
+      const ev = s => vm.runInContext(s, sandbox);
+      fillForm(document);
+      let subCalls = 0, mainCalls = 0, mainBody = "";
+      sandbox.fetch = async (url, opts) => {
+        if (String(url).includes("sub.example")) { subCalls++; return jsonResponse({ choices: [{ message: { content: "贫道掐指一算，算不出来。" } }] }); }
+        mainCalls++; mainBody = (opts && opts.body) || "";
+        return jsonResponse({ choices: [{ message: { content: GOOD } }] });
+      };
+      ev("pendingAttrs = rollAttributes(readCardDraft())");
+      await vm.runInContext("genAttrsFromPersona()", sandbox);
+      await clock.flush();
+      const pa = JSON.parse(vm.runInContext("JSON.stringify(pendingAttrs)", sandbox));
+      const want = JSON.parse(GOOD);
+      ok(subCalls === 1 && mainCalls === 1, `v75 换线：副线先试一次、主线再试一次（副 ${subCalls} / 主 ${mainCalls}）`);
+      ok(TEN.every(n => pa[n] === want[n]), "v75 换线：主线回值落进 pendingAttrs（逐项一致）");
+      ok(JSON.parse(mainBody).max_tokens === 1000, "v75 请求：max_tokens 已提到 1000（防推理截断）");
+      ok(document.querySelector("#toast").textContent.includes("已按人设生成数值"), "v75 反馈：成功 toast 明说「已按人设生成数值」");
+      ok(document.querySelector("#attr-grid").classList.contains("attr-flash"), "v75 反馈：数值区挂上短暂高亮（attr-flash）");
+    }
+
+    /* B) content 为空、内容全在 reasoning_content → 同线一次成功，不换线 */
+    {
+      const { sandbox, clock, document } = boot();
+      await arrange(sandbox, { stream: false });
+      const ev = s => vm.runInContext(s, sandbox);
+      fillForm(document);
+      let calls = 0;
+      sandbox.fetch = async () => {
+        calls++;
+        return jsonResponse({ choices: [{ message: { content: "", reasoning_content: "先想根骨……定数如下：" + GOOD } }] });
+      };
+      ev("pendingAttrs = rollAttributes(readCardDraft())");
+      await vm.runInContext("genAttrsFromPersona()", sandbox);
+      await clock.flush();
+      const pa = JSON.parse(vm.runInContext("JSON.stringify(pendingAttrs)", sandbox));
+      ok(calls === 1 && pa["容貌"] === 90 && pa["资质"] === 85, `v75 reasoning：content 为空时对 reasoning_content 再抠一遍即成功（调用 ${calls} 次）`);
+      ok(document.querySelector("#toast").textContent.includes("已按人设生成数值"), "v75 reasoning：成功 toast 照常报出");
+    }
+
+    /* C) 双线都失败：副线解析失败 + 主线 401 → toast 写明两次各自原因、原值不动 */
+    {
+      const { sandbox, clock, document } = boot();
+      await arrange(sandbox, { stream: false }); addSub(sandbox);
+      const ev = s => vm.runInContext(s, sandbox);
+      fillForm(document);
+      sandbox.fetch = async url => {
+        if (String(url).includes("sub.example")) return jsonResponse({ choices: [{ message: { content: "算不出来。" } }] });
+        return jsonResponse({ error: { message: "invalid api key" } }, 401);
+      };
+      ev('pendingAttrs = {"容貌":44,"体态":44,"灵力":44,"资质":44,"柔韧":44,"敏感":44,"承欢":44,"媚骨":44,"道心":44,"声望":44}');
+      await vm.runInContext("genAttrsFromPersona()", sandbox);
+      await clock.flush();
+      const toast = document.querySelector("#toast").textContent;
+      ok(toast.includes("没推演出来") && toast.includes("头一次（副线）") && toast.includes("没读出数值"), "v75 双败：toast 带第一段原因（副线·没读出数值）");
+      ok(toast.includes("再试（主线）") && toast.includes("密钥"), "v75 双败：toast 带第二段原因（主线·401 人话原因）");
+      const pa = JSON.parse(vm.runInContext("JSON.stringify(pendingAttrs)", sandbox));
+      ok(TEN.every(n => pa[n] === 44), "v75 双败：原有数值纹丝不动");
+    }
+
+    /* D) 只有一条线：头一次垃圾回值 → 同线降温 0.2 再试 → 成功；连点只算一轮 */
+    {
+      const { sandbox, clock, document } = boot();
+      await arrange(sandbox, { stream: false });
+      const ev = s => vm.runInContext(s, sandbox);
+      fillForm(document);
+      let calls = 0; const temps = [];
+      sandbox.fetch = async (url, opts) => {
+        calls++;
+        temps.push(JSON.parse((opts && opts.body) || "{}").temperature);
+        return jsonResponse({ choices: [{ message: { content: calls === 1 ? "算不出来。" : GOOD } }] });
+      };
+      ev("pendingAttrs = rollAttributes(readCardDraft())");
+      const p1 = vm.runInContext("genAttrsFromPersona()", sandbox);
+      const p2 = vm.runInContext("genAttrsFromPersona()", sandbox);
+      await Promise.all([p1, p2]);
+      await clock.flush();
+      ok(calls === 2, `v75 同线重试：连点两下只跑一轮两试（实际 ${calls} 次调用）`);
+      ok(temps[0] === 0.4 && temps[1] === 0.2, `v75 同线重试：第二次降温到 0.2（实际 ${temps.join("/")})`);
+      const pa = JSON.parse(vm.runInContext("JSON.stringify(pendingAttrs)", sandbox));
+      ok(pa["容貌"] === 90, "v75 同线重试：第二次回值成功落值");
+      const btn = document.querySelector("#btn-ai-attrs");
+      ok(btn.disabled === false && btn.textContent === "按人设生成数值", "v75 忙碌态：结束后按钮放开、文案复原");
+    }
+  }
+
+  /* ── 21) 游离异步异常清点 ── */
+  console.log("21) 游离异步异常");
   await new Promise(r => setTimeout(r, 30));
   ok(!strayErrors.some(e => e.includes("is not defined")), `无游离 ReferenceError（收集到 ${strayErrors.length} 条游离异常，均非未定义引用）`);
 
