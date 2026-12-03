@@ -280,6 +280,9 @@ const ITEM_CATALOG = {
 "双倍欢愉券":{cat:"杂物",tags:["实用"],grade:"珍品",desc:"使用后一日内，欢愉值收益翻倍。"},
 "道具试用券":{cat:"杂物",tags:["实用"],grade:"良品",desc:"使用后随机领一件商城器具到背包，归你所有。"},
 "共感符":{cat:"材料",tags:["神秘"],grade:"珍品",desc:"贴身收好的一道符箓，效果记在系统账上。"},
+/* v48：灵兽契约符——契约系统的灵兽契门票：cat 定「材料」，进目录即自然入
+   秘境掉落池（材料类）；商城另挂货架（见 SHOP_ITEMS 环境/身份架） */
+"灵兽契约符":{cat:"材料",tags:["神秘","实用"],grade:"珍品",desc:"以精魄为引、朱砂为文的契符，与灵兽缔契时焚而告天，契成符灰。"},
 /* ── v42：十五宗特产（每宗 3 样，与 SECT_LORE.特产 一一对应）──
 手工定表（分类第一层查表，不走 AI 申报）：tags 必带所属宗门名一枚，
 供好感模块的宗门关联识别（本宗加成 / 对头减分，见 engine.giftAffection）。
@@ -642,6 +645,8 @@ const SHOP_ITEMS = [
 {name:"伪造身份令牌", cat:"环境/身份", price:300, kind:"item", gameCat:"杂物", tags:["实用"], grade:"珍品", desc:"以假乱真的令牌，剧情道具。"},
 {name:"易容术强化", cat:"环境/身份", price:250, kind:"item", gameCat:"书籍", tags:["实用"], grade:"良品", desc:"易容辅助，剧情道具。"},
 {name:"换身符", cat:"环境/身份", price:500, kind:"item", gameCat:"材料", tags:["神秘","贵重"], grade:"绝品", desc:"一次性符箓，效果在剧情中展开。"},
+/* v48：灵兽契约符上架（契约系统门票，gameCat=材料与目录同口径） */
+{name:"灵兽契约符", cat:"环境/身份", price:400, kind:"item", gameCat:"材料", tags:["神秘","实用"], grade:"珍品", desc:"与灵兽缔契的凭信，结契时消耗一张。秘境深处偶也能拾得。"},
 {name:"真言香", cat:"环境/身份", price:300, kind:"item", gameCat:"材料", tags:["醇香","神秘"], grade:"珍品", desc:"点燃后使人吐露真言，剧情道具。"},
 {name:"春梦符", cat:"环境/身份", price:200, kind:"item", gameCat:"材料", tags:["神秘"], grade:"良品", desc:"一次性符箓。"},
 {name:"情趣法衣", cat:"环境/身份", price:350, kind:"item", gameCat:"饰品", tags:["雅致","精巧"], grade:"珍品", desc:"法衣类，可穿戴。"},
@@ -696,3 +701,49 @@ const FORGE_RECIPES = [
 /* ── 抽奖（原设定〖奖励系统〗：概率 R55/SR28/SSR12/UR5，奖池代码掷骰） ── */
 const LOTTERY_RATES = [["R",55],["SR",28],["SSR",12],["UR",5]];
 const LOTTERY_COST_STONE = 100;   // 无抽奖券时，一次 100 灵石
+
+/* ════════════════ v48：三期第二、第三系统——成就 + 契约 ════════════════ */
+
+/* ── 成就表（18 条，四类：修行/炼制/人情/探索）──
+check 为代码可验的账本口径（engine.achMet 解释）：
+  {realm:n}        境界下标 ≥ n（REALMS 下标）
+  {stat:字段, n}   state.stats[字段] ≥ n（breakthroughs/realmsDone/alchemy/
+                   forgeMade/gifts/lettersGot 等计数，补记点见 engine 各落账处）
+  {aff:门槛, count} 好感 ≥ 门槛的 NPC 人数 ≥ count（现算账本，不另存计数）
+  {contracts:n}    已结契数 ≥ n（现算 state.contracts）
+  {visited:n}      曾踏足的不同地点数 ≥ n（stats.visited，check 时按当前地点幂等补记）
+  {stonePeak:n}    灵石峰值 ≥ n（stats.stonePeak，check 时按当前灵石幂等刷新）
+  {juepin:true}    曾获得过绝品之物（stats.juepin，addItem 入池时置记）
+reward：{stone:n} 或 {joy:n}，解锁即由 engine.checkAchievements 入账。
+icon 为六枚成就徽记之一（assets/ui/ach_{icon}.png，圆圆 2026-12-03 自生）。 */
+const ACH_GROUPS = ["修行","炼制","人情","探索"];
+const ACHIEVEMENTS = [
+{id:"ach-zhuji", group:"修行", name:"初入筑基", desc:"境界修至筑基", icon:"sword", check:{realm:1}, reward:{stone:100}},
+{id:"ach-pojing1", group:"修行", name:"破境之喜", desc:"首次冲破大境界关隘", icon:"star", check:{stat:"breakthroughs", n:1}, reward:{joy:100}},
+{id:"ach-jindan", group:"修行", name:"金丹大道", desc:"境界修至金丹", icon:"star", check:{realm:2}, reward:{stone:300}},
+{id:"ach-pojing3", group:"修行", name:"三度破境", desc:"大境界突破成功三度", icon:"sword", check:{stat:"breakthroughs", n:3}, reward:{stone:500}},
+{id:"ach-dan1", group:"炼制", name:"初试丹炉", desc:"炼成第一炉丹药", icon:"furnace", check:{stat:"alchemy", n:1}, reward:{stone:80}},
+{id:"ach-dan10", group:"炼制", name:"丹道小成", desc:"炼丹成功十炉", icon:"lotus", check:{stat:"alchemy", n:10}, reward:{stone:300}},
+{id:"ach-qi1", group:"炼制", name:"器成初试", desc:"炼成第一件器物", icon:"sword", check:{stat:"forgeMade", n:1}, reward:{stone:80}},
+{id:"ach-qi8", group:"炼制", name:"炉火纯青", desc:"炼器成功八件", icon:"furnace", check:{stat:"forgeMade", n:8}, reward:{joy:200}},
+{id:"ach-juepin", group:"炼制", name:"绝品入手", desc:"获得一件绝品之物", icon:"seal", check:{juepin:true}, reward:{stone:400}},
+{id:"ach-aff80", group:"人情", name:"情投意合", desc:"与一位同道好感达 80", icon:"lotus", check:{aff:80, count:1}, reward:{joy:120}},
+{id:"ach-aff100", group:"人情", name:"生死相托", desc:"与一位同道好感达 100", icon:"star", check:{aff:100, count:1}, reward:{joy:300}},
+{id:"ach-contract1", group:"人情", name:"红绳初系", desc:"缔结第一份契约", icon:"seal", check:{contracts:1}, reward:{joy:150}},
+{id:"ach-letter1", group:"人情", name:"尺素传情", desc:"收到第一封来信", icon:"bamboo", check:{stat:"lettersGot", n:1}, reward:{stone:100}},
+{id:"ach-gift5", group:"人情", name:"赠礼达人", desc:"赠礼五次", icon:"lotus", check:{stat:"gifts", n:5}, reward:{stone:200}},
+{id:"ach-realm1", group:"探索", name:"秘境初探", desc:"完整探索一处秘境", icon:"bamboo", check:{stat:"realmsDone", n:1}, reward:{stone:150}},
+{id:"ach-realm5", group:"探索", name:"秘境老手", desc:"完整探索五处秘境", icon:"bamboo", check:{stat:"realmsDone", n:5}, reward:{stone:400}},
+{id:"ach-visit6", group:"探索", name:"游遍九州", desc:"踏足六处不同的地点", icon:"bamboo", check:{visited:6}, reward:{stone:300}},
+{id:"ach-stone5000", group:"探索", name:"腰缠万贯", desc:"灵石存量曾达 5000", icon:"seal", check:{stonePeak:5000}, reward:{joy:200}}
+];
+
+/* ── 契约三式（engine 契约机消费）──
+min = 结契好感门槛（灵兽契不看好感，看契约符 + 兽类身份，min 记 0）；
+floor = 契成后的好感下限：applyAffection 落账时不跌破（解契回落口径另见
+engine.breakContract：道侣回 60、师徒回其 floor、灵兽回其 floor）。 */
+const CONTRACT_TYPES = {
+partner: { label:"道侣", min:90, floor:80, blurb:"结为道侣，生死相托，此生唯一" },
+mentor:  { label:"师徒", min:60, floor:50, blurb:"结为师徒，授受有凭，香火相传" },
+beast:   { label:"灵兽", min:0,  floor:40, blurb:"焚符缔契，人兽相伴，心意相通" }
+};

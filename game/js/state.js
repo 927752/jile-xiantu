@@ -104,7 +104,9 @@ function newGameState(card){
     learned: [],                                  // 已领悟功法（商城功法类，限购 1）
     titles: [],                                   // 称号（抽奖等授予）
     shopBought: {},                               // 商城购买计数 {商品名: 次数}
-    stats: { breakthroughs: 0, realmsDone: 0 },   // 主线触发计数
+    stats: { breakthroughs: 0, realmsDone: 0, alchemy: 0, forgeMade: 0, gifts: 0, lettersGot: 0, lottery: 0, stonePeak: 0, juepin: false, visited: [] },   // 主线触发计数 + v48 成就账本（炼丹/炼器/赠礼/收信/抽奖计数、灵石峰值、绝品标记、踏足地点）
+    achievements: {},                             // v48 成就：id -> {day, date}（解锁时记）
+    contracts: [],                                // v48 契约：{npcId, name, type, day, date, note}
     forge: { exp: 0, made: [] },                  // v46 炼器：熟练度（成功 +2 / 失败 +1，每 10 点成功率 +1、封顶 +10）/ 已炼成器物名录
     /* ── v21 世界自运转 ── */
     rumors: [],                                   // 江湖传闻 {id, date, type, rel, text, read}，上限 30 条
@@ -126,7 +128,7 @@ function ensureState(st){
   if(!Array.isArray(st.learned)) st.learned = [];
   if(!Array.isArray(st.titles)) st.titles = [];
   if(!st.shopBought) st.shopBought = {};
-  if(!st.stats) st.stats = { breakthroughs: 0, realmsDone: 0 };
+  if(!st.stats) st.stats = { breakthroughs: 0, realmsDone: 0, alchemy: 0, forgeMade: 0, gifts: 0, lettersGot: 0, lottery: 0, stonePeak: 0, juepin: false, visited: [] };
   if(!Array.isArray(st.locRegistry)) st.locRegistry = [];   // v14：动态地点注册表
   /* v21：江湖传闻与坊市风声字段迁移（老档默认空） */
   if(!Array.isArray(st.rumors)) st.rumors = [];
@@ -244,6 +246,19 @@ function ensureState(st){
     st.stats.breakthroughs = Math.max(0, Math.round(num(st.stats.breakthroughs, 0)));
     st.stats.realmsDone = Math.max(0, Math.round(num(st.stats.realmsDone, 0)));
   }
+  /* v48：成就账本计数迁移——老档一律从 0 起记（补记只发生在各系统的新落账点，
+     幂等不重算：历史炼丹/赠礼次数无从追溯，也不假装追溯）；踏足地点自当前
+     所在地点起记。成就/契约容器同轮补齐，逐项类型兜底 */
+  if(st.stats){
+    for(const k of ["alchemy","forgeMade","gifts","lettersGot","lottery","stonePeak"])
+      st.stats[k] = Math.max(0, Math.round(num(st.stats[k], 0)));
+    st.stats.juepin = !!st.stats.juepin;
+    if(!Array.isArray(st.stats.visited)) st.stats.visited = [];
+    st.stats.visited = [...new Set(st.stats.visited.filter(v => typeof v === "string" && v))];
+  }
+  if(!st.achievements || typeof st.achievements !== "object" || Array.isArray(st.achievements)) st.achievements = {};
+  if(!Array.isArray(st.contracts)) st.contracts = [];
+  st.contracts = st.contracts.filter(c => c && typeof c === "object" && typeof c.npcId === "string" && CONTRACT_TYPES[c.type]);
   /* v46：炼器字段迁移（老档默认空炉：熟练 0、未炼成任何器物） */
   if(!st.forge || typeof st.forge !== "object" || Array.isArray(st.forge)) st.forge = { exp: 0, made: [] };
   st.forge.exp = Math.max(0, Math.round(num(st.forge.exp, 0)));

@@ -179,6 +179,7 @@ return out;
 /* 物品入池：同名同品阶叠加计数；每次获得都记入档案卡的流转记录（定版6） */
 function addItem(state, spec, origin){
 const c = classifyItem(spec.name, spec);
+if(state.stats && c.grade === "绝品") state.stats.juepin = true;   /* v48：成就账本——绝品入手标记（入池唯一入口，一次置记、幂等） */
 const found = state.inventory.find(i => i.name === c.name && i.grade === c.grade);
 const rec = `${fmtTime(state.time)} · 得自${origin}`;
 if(found){ found.count += spec.count || 1; found.history.push(rec); return found;}
@@ -236,6 +237,13 @@ return [...new Set(want)];
 function applyAffection(state, npc, delta){
 const before = npc.affection;
 npc.affection = clamp(npc.affection + delta, 0, 100);
+/* v48：契约好感下限——已结契者的好感不因任何事件跌破其契种下限
+   （道侣 80 / 师徒 50 / 灵兽 40）；只拦下跌，不代涨。手动修正走面板直写、
+   不经此处，玩家说了算，不在此列 */
+if(delta < 0 && typeof contractOf === "function"){
+const ct = contractOf(state, npc.id);
+if(ct){ const fl = CONTRACT_TYPES[ct.type] ? CONTRACT_TYPES[ct.type].floor : 0; if(npc.affection < fl) npc.affection = fl; }
+}
 return npc.affection - before;
 }
 
@@ -268,16 +276,20 @@ const whyTxt = sectNote === "foe" ? `${why}·对头宗门之物` : why;
 const fest = FESTIVALS.some(f => f.month === state.time.month && f.day === state.time.day);
 const scene = fest? 1.2: 1;
 const social = clamp(1 + ((attrOf(state, "容貌") - 50) + (attrOf(state, "媚骨") - 50)) / 200, 0.6, 1.5);
-const raw = Math.round(base * coef * scene * (coef > 0 ? social : 1));  // 社交修正只放大正向心意，不加重送错礼的惩罚
+let raw = Math.round(base * coef * scene * (coef > 0 ? social : 1));  // 社交修正只放大正向心意，不加重送错礼的惩罚
+/* v48：契约加成——赠礼给已结契之人，正向心意再 ×1.15（契约层，账本明示） */
+const contracted = typeof contractOf === "function" ? !!contractOf(state, npc.id) : false;
+if(raw > 0 && contracted) raw = Math.round(raw * 1.15);
 const delta = clamp(raw, -20, 40);
 const real = applyAffection(state, npc, delta);
+if(state.stats) state.stats.gifts = (state.stats.gifts || 0) + 1;   /* v48：成就账本——赠礼计数（每次赠送 +1，幂等补记点） */
 let discovered = false;
 if(coef!== 1 &&!npc.prefsKnown){ npc.prefsKnown = true; discovered = true;}
 npc.memories.push(`${fmtTime(state.time)}：收到赠礼「${item.name}」，反应：${whyTxt}。`);
 item.history.push(`${fmtTime(state.time)} · 赠予${npc.name}（好感${real>=0?"+":""}${real}）`);
 state.eventLog.push(`赠予${npc.name}「${item.name}」：好感${real>=0?"+":""}${real}（${whyTxt}）`);
 state.memory.long.push(`将「${item.name}」赠予${npc.name}，对方${why === "本宗特产"? "十分欢喜": sectNote === "foe"? "收是收了，只是碍于宗门恩怨，喜色淡了几分": why === "喜欢"? "十分欢喜": why === "无感"? "平平收下": "面露不悦"}。`);
-return { delta: real, why: whyTxt, discovered, festival: fest, social, sect: sectNote };
+return { delta: real, why: whyTxt, discovered, festival: fest, social, sect: sectNote, contract: contracted };
 }
 
 /* ═══════════ 世界书（酒馆规格，审计结论照此实现） ═══════════
@@ -361,6 +373,9 @@ const bag = state.inventory.length
 : "空";
 const qs = state.quests && state.quests.active.length
 ? state.quests.active.map(q => `${q.qid}《${q.title}》`).join("；") : "无";
+/* v48：契约名单注入——已结之契一行带过（名字+契种，≤60 字），AI 演关系时知道分量 */
+const contractLine = (Array.isArray(state.contracts) && state.contracts.length)
+? "已结之契：" + state.contracts.map(ct => `${ct.name}（${(CONTRACT_TYPES[ct.type] || {}).label || ct.type}）`).join("、").slice(0, 60) : "";
 const sr = state.secretRun ? `正在探索秘境「${state.secretRun.name}」（剩 ${state.secretRun.turnsLeft} 回合）` : "无";
 return `${LB}主控与当前状态 · 代码快照${RB}
 姓名：${c.name}｜身份：${identity}｜种族：${c.race}｜灵根：${c.rootGrade}（${c.rootAttr.join("、")}）｜体质：${c.physique}
@@ -370,7 +385,7 @@ return `${LB}主控与当前状态 · 代码快照${RB}
 十维：${attrs}${repNature ? `\n声望性质：${repNature}` : ""}${loreDigest ? `\n宗门档案：${loreDigest}` : ""}${masterFlavor ? `\n本宗师尊风范（你执掌此峰待人接物的气质底色）：${masterFlavor}` : ""}
 在场/已结识：${npcs}${personaLines.length ? `\n人物小传（近来在场者，演绎时照此立人，不要写变样）：\n${personaLines.join("\n")}` : ""}${sectStyleLines.length ? `\n人物门风（下列人物的出身宗门与门风，演绎其言行时照此立骨）：\n${sectStyleLines.join("\n")}` : ""}${rumorPick.length ? `\n江湖近闻（茶楼酒肆间流传的风声，可在剧情里自然提及一二，不要生硬播报）：\n${rumorPick.map(r => "- " + r.text).join("\n")}` : ""}
 当前状态：${sts}
-进行中任务：${qs}${beatLine ? `\n${beatLine}` : ""}
+进行中任务：${qs}${contractLine ? `\n${contractLine}` : ""}${beatLine ? `\n${beatLine}` : ""}
 秘境：${sr}
 背包：${bag}`;
 }
@@ -540,6 +555,7 @@ catch(e){ result.errors.push(`结算行解析失败：「${line}」`);}
 }
 checkMainTriggers(state, result.applied);
 advanceEntryBeats(state, true);   /* v45：每回合结算后验一次入门节拍（呈现计数 + 条件复验） */
+result.achievements = checkAchievements(state);   /* v48：结算落账后统一验一遍成就（新解锁即入账，ui 侧据此 toast） */
 state.settleLog.push({ turn: state.turn + 1, ok: result.errors.length === 0,
 msg: result.applied.join("；") || result.errors.join("；") || "无变动"});
 if(typeof capLogs === "function") capLogs(state);   /* v33：settleLog 随手封顶（审查 P2-11） */
@@ -1228,6 +1244,7 @@ function drawLottery(state){
   else return { ok:false, msg:`抽奖需要 1 张抽奖券或 ${LOTTERY_COST_STONE} 灵石` };
   const rarity = rollRarity(state);
   const prize = applyLotteryPrize(state, rarity);
+  if(state.stats) state.stats.lottery = (state.stats.lottery || 0) + 1;   /* v48：成就账本——抽奖计数（落账成功 +1） */
   state.eventLog.push(`抽奖：${rarity} · ${prize}`);
   return { ok:true, rarity, prize };
 }
@@ -1248,9 +1265,9 @@ function craftAlchemy(state, recipe){
   }
   for(const [mat, n] of Object.entries(recipe.needs)) removeItem(state, mat, n);
   const rate = alchemyRate(state), roll = Math.random() * 100;
-  if(roll < 6){ addItem(state, { name: recipe.out, count:2 }, "亲手炼制"); return { ok:true, kind:"极品", msg:`极品！「${recipe.out}」×2 已入背包` }; }
-  if(roll < rate){ addItem(state, { name: recipe.out }, "亲手炼制"); return { ok:true, kind:"成功", msg:`成丹：「${recipe.out}」已入背包` }; }
-  if(roll < rate + 15){ const other = pickOne(ALCHEMY_RECIPES.filter(r => r.out !== recipe.out)); addItem(state, { name: other.out }, "炼制偏差"); return { ok:true, kind:"偏差", msg:`功效走偏——炼出的竟是「${other.out}」，已入背包` }; }
+  if(roll < 6){ addItem(state, { name: recipe.out, count:2 }, "亲手炼制"); state.stats.alchemy = (state.stats.alchemy || 0) + 1; return { ok:true, kind:"极品", msg:`极品！「${recipe.out}」×2 已入背包` }; }
+  if(roll < rate){ addItem(state, { name: recipe.out }, "亲手炼制"); state.stats.alchemy = (state.stats.alchemy || 0) + 1; return { ok:true, kind:"成功", msg:`成丹：「${recipe.out}」已入背包` }; }
+  if(roll < rate + 15){ const other = pickOne(ALCHEMY_RECIPES.filter(r => r.out !== recipe.out)); addItem(state, { name: other.out }, "炼制偏差"); state.stats.alchemy = (state.stats.alchemy || 0) + 1; return { ok:true, kind:"偏差", msg:`功效走偏——炼出的竟是「${other.out}」，已入背包` }; }
   let extra = "";
   if(Math.random() < 0.15){ state.statuses.push({ id:"st"+Date.now().toString(36), name:"丹气侵体", source:"炼丹", expiresDay: absDay(state.time) + 1, note:"持续约 1 天" }); extra = "，丹气侵体（1 天）"; }
   return { ok:true, kind:"失败", msg:"这一炉没能成丹，材料已耗尽" + extra };
@@ -1287,6 +1304,7 @@ function craftForge(state, recipe){
     const desc = (cat ? cat.desc : recipe.desc) + " 出自自家炉火，亲手所炼。";
     addItem(state, { name: recipe.name, desc }, "亲手所炼");
     state.forge.exp += 2;
+    if(state.stats) state.stats.forgeMade = (state.stats.forgeMade || 0) + 1;   /* v48：成就账本——炼器成功计数（幂等补记点） */
     if(!state.forge.made.includes(recipe.name)) state.forge.made.push(recipe.name);
     state.eventLog.push(`炼器：炼成「${recipe.name}」（成功率 ${rate}%）。`);
     return { ok:true, kind:"成功", msg:`炼成：「${recipe.name}」已入背包（炼器熟练 +2）` };
@@ -1344,4 +1362,132 @@ function tickSecretRealm(state){
   state.memory.long.push(`完整探索了秘境「${run.name}」。`);
   checkMainTriggers(state, notes);
   return notes;
+}
+
+/* ═══════════ v48 成就机（读账本验达标，解锁即发奖） ═══════════
+checkAchievements 在「结算落账后」（applySettlement 尾）与「时间推进后及
+各面板动作落账后」（ui 侧 runAchChecks）统一跑：先幂等刷新两项现算账本
+（灵石峰值、当前地点踏足），再逐条验 ACHIEVEMENTS——已解锁的跳过，
+新达标的即刻发奖入账、记 state.achievements[id]={day,date} 并写 eventLog，
+返回新解锁清单供 ui toast。计数类字段（炼丹/炼器/赠礼/收信/抽奖）由各
+系统落账点补记（见 addItem/craftAlchemy/craftForge/giftAffection/
+drawLottery 与 ui 的 applyLetter），老档自迁移之日起记，不追溯不重算。 */
+function achMet(state, chk){
+  if(!chk) return false;
+  if(chk.realm != null) return state.realmIdx >= chk.realm;
+  if(chk.stat) return ((state.stats || {})[chk.stat] || 0) >= (chk.n || 1);
+  if(chk.aff) return Object.values(state.npcs || {}).filter(n => n.affection >= chk.aff).length >= (chk.count || 1);
+  if(chk.contracts != null) return (Array.isArray(state.contracts) ? state.contracts.length : 0) >= chk.contracts;
+  if(chk.visited != null) return ((state.stats && state.stats.visited) || []).length >= chk.visited;
+  if(chk.stonePeak != null) return ((state.stats && state.stats.stonePeak) || 0) >= chk.stonePeak;
+  if(chk.juepin) return !!(state.stats && state.stats.juepin);
+  return false;
+}
+function achRewardText(rw){
+  if(!rw) return "";
+  const p = [];
+  if(rw.stone) p.push(`灵石 +${rw.stone}`);
+  if(rw.joy) p.push(`欢愉 +${rw.joy}`);
+  return p.join("、");
+}
+function checkAchievements(state){
+  if(!state.stats) return [];
+  if(!state.achievements || typeof state.achievements !== "object") state.achievements = {};
+  /* 现算账本幂等刷新：灵石峰值只增不减；当前地点踏足去重记入 */
+  if(state.stone > (state.stats.stonePeak || 0)) state.stats.stonePeak = state.stone;
+  if(!Array.isArray(state.stats.visited)) state.stats.visited = [];
+  if(state.location && !state.stats.visited.includes(state.location)) state.stats.visited.push(state.location);
+  const fresh = [];
+  for(const ach of ACHIEVEMENTS){
+    if(state.achievements[ach.id]) continue;
+    if(!achMet(state, ach.check)) continue;
+    state.achievements[ach.id] = { day: absDay(state.time), date: fmtTime(state.time) };
+    if(ach.reward){
+      if(ach.reward.stone) state.stone += ach.reward.stone;
+      if(ach.reward.joy){ state.joy += ach.reward.joy; state.joyTotal += ach.reward.joy; }
+    }
+    const rwTxt = achRewardText(ach.reward);
+    state.eventLog.push(`${fmtTime(state.time)}：成就达成「${ach.name}」${rwTxt ? `（${rwTxt}）` : ""}。`);
+    if(typeof capLogs === "function") capLogs(state);
+    fresh.push({ ach, rewardText: rwTxt });
+  }
+  return fresh;
+}
+
+/* ═══════════ v48 契约机（三式：道侣/师徒/灵兽） ═══════════
+门槛全在代码验（CONTRACT_TYPES）：道侣好感 ≥90 且全档唯一；师徒好感 ≥60
+（师长身份/师尊线收徒两种都认——身份只作展示与粗筛，拿不准以好感为准）；
+灵兽须目标带兽类标记且背包有「灵兽契约符」（结契消耗一张）。
+效果在账本层：好感下限锁定在 applyAffection；赠礼 ×1.15 在 giftAffection；
+来信冷却减半在 ui 的 maybeNpcLetter；快照名单一行在 buildStateSnapshot。
+解契无惩罚：道侣好感回落 60、师徒/灵兽回落各自下限，写 eventLog。 */
+function contractOf(state, npcId){
+  if(!Array.isArray(state.contracts)) return null;
+  return state.contracts.find(c => c.npcId === npcId) || null;
+}
+function partnerContract(state){
+  if(!Array.isArray(state.contracts)) return null;
+  return state.contracts.find(c => c.type === "partner") || null;
+}
+/* 兽类粗口径：身份（或名字）带兽类标记——剧情 NPC 建卡时身份里写明
+   灵兽/妖兽/灵宠/兽形/化形，或名字/身份含常见兽字，即认 */
+function isBeastNpc(npc){
+  if(!npc) return false;
+  const hay = `${npc.identity || ""} ${npc.name || ""}`;
+  return /灵兽|妖兽|灵宠|兽形|化形兽|兽族/.test(hay) || /[猫犬狐鹤鹿蛟虎雀]/.test(hay);
+}
+function hasItemByName(state, name){
+  const it = state.inventory.find(i => i.name === name);
+  return !!it && it.count > 0;
+}
+function contractEligibility(state, npc, type){
+  const T = CONTRACT_TYPES[type];
+  if(!T || !npc) return { ok:false, reason:"无此契式" };
+  if(contractOf(state, npc.id)) return { ok:false, reason:"此人已与你结契" };
+  if(type === "partner"){
+    if(partnerContract(state)) return { ok:false, reason:"道侣之位已有其人" };
+    if(npc.affection < T.min) return { ok:false, reason:`好感需达 ${T.min}（现 ${npc.affection}）` };
+  } else if(type === "mentor"){
+    if(npc.affection < T.min) return { ok:false, reason:`好感需达 ${T.min}（现 ${npc.affection}）` };
+  } else if(type === "beast"){
+    if(!isBeastNpc(npc)) return { ok:false, reason:"对方并非兽类" };
+    if(!hasItemByName(state, "灵兽契约符")) return { ok:false, reason:"背包里没有「灵兽契约符」" };
+  }
+  return { ok:true, reason:"" };
+}
+function makeContract(state, npc, type){
+  const chk = contractEligibility(state, npc, type);
+  if(!chk.ok) return { ok:false, msg: chk.reason };
+  const T = CONTRACT_TYPES[type];
+  if(type === "beast") removeItem(state, "灵兽契约符", 1);
+  if(!Array.isArray(state.contracts)) state.contracts = [];
+  const ct = { npcId: npc.id, name: npc.name, type, day: absDay(state.time), date: fmtTime(state.time), note: T.blurb };
+  state.contracts.push(ct);
+  /* 结契即托底：好感不足下限者抬至下限（只抬不降） */
+  if(npc.affection < T.floor) npc.affection = T.floor;
+  npc.memories = npc.memories || [];
+  npc.memories.push(`与${state.card.name}结为${T.label}（${ct.date}）。`);
+  state.memory.long.push(`与${npc.name}结为${T.label}。`);
+  state.eventLog.push(`${fmtTime(state.time)}：与${npc.name}结为${T.label}。`);
+  if(typeof capLogs === "function") capLogs(state);
+  return { ok:true, contract: ct, text: `红绳既系，法阵光华渐敛——自今日起，${npc.name}与你结为${T.label}。` };
+}
+function breakContract(state, npcId){
+  if(!Array.isArray(state.contracts)) return { ok:false, msg:"并无此契" };
+  const idx = state.contracts.findIndex(c => c.npcId === npcId);
+  if(idx < 0) return { ok:false, msg:"并无此契" };
+  const ct = state.contracts[idx];
+  state.contracts.splice(idx, 1);
+  const npc = state.npcs[npcId];
+  /* 回落口径：道侣回 60（门槛之下、余情之上），师徒/灵兽回各自下限；
+     只在现值高于回落值时才落，无其他惩罚 */
+  const backTo = ct.type === "partner" ? 60 : (CONTRACT_TYPES[ct.type] ? CONTRACT_TYPES[ct.type].floor : 0);
+  if(npc && npc.affection > backTo){
+    npc.affection = backTo;
+    npc.memories = npc.memories || [];
+    npc.memories.push(`与${state.card.name}解了${(CONTRACT_TYPES[ct.type] || {}).label || "契"}（${fmtTime(state.time)}），好感回落至 ${backTo}。`);
+  }
+  state.eventLog.push(`${fmtTime(state.time)}：与${ct.name}解契（${(CONTRACT_TYPES[ct.type] || {}).label || ct.type}），好感回落至 ${backTo}。`);
+  if(typeof capLogs === "function") capLogs(state);
+  return { ok:true, contract: ct, backTo };
 }
