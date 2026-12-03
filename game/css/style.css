@@ -536,3 +536,47 @@ body.fx-off .amb-mist{animation:none}
    02 名牌全站仅此一处使用（剧情说话人行用的是 sheet2 nameplate_wide，不在此列）。 */
 .nameplate-banner{position:relative;height:auto;aspect-ratio:986/420}
 .nameplate-banner span{position:absolute;left:0;right:0;top:29%;height:34%;display:flex;align-items:center;justify-content:center;line-height:1.25}
+
+/* ════════════════ v15（2026-12-03）════════════════
+   ① rail 删「角色」钮后间距重新均分：原 6 钮（每钮约 70px 高 = 图标 50 + 标签约 18 +
+      间隙 2）以 7px 间距排布，总高约 455px；剩 5 钮若沿用 7px 只剩约 378px，左列明显
+      缩短且下段留白突兀。改 gap:18px → 总高约 422px，分布均匀、仍在主线卡之上收尾，
+      不侵入底部 home-foot 区域。
+   ② 「进入剧情」圆钮再下移：bottom 62px → 38px。钮在右侧（right:16px、宽 92px，
+      占右 108px 带），home-foot 的新游戏/存档钮在左侧（约占左 210px 内），360px 屏
+      两者横向不相交；38px 仍在手势安全区之上，不贴边。
+   ③ 名卡（主页左上角 .tb-user）排版 + 美化：身份（师尊/弟子）改作头像右下角的小徽记
+      （深玉底、浅金字、古金边），第二行只剩「境界 · 宗门」；姓名行与境界行均 nowrap。
+      宽度按最窄 360px 屏核算：顶栏横排 = 内边距 24 + 名卡 + 间隔 6 + 资源胶囊 168
+      （min-width 硬宽）→ 名卡约 162px；卡内 = 横内边距 16 + 头像 40 + 间隔 9 →
+      文本区约 99px。最长境界行「渡劫后期 · 御兽山庄」（8 个全角字 + 分隔点）以
+      .64rem/字距 -.02em 计约 95px，可单行容纳；姓名 5 字以内（约 90px）亦可。
+      美化（纯 CSS、无新图）：卡面加双层金线内框（内阴影描出纸沿 + 古金细线）、
+      外影加深一档；头像改双环金边（金环 + 宣纸隔圈 + 外金线），与徽记呼应。
+   ④ 角色面板名牌防溢出保险：文字 nowrap（绝不换行掉出牌面内区），字号由 ui15
+      按文案总字数阶梯内联缩放（>10 字起逐档减小），本段再把 span 横内边距
+      58px → 48px，给长文案多让出约 20px 单行宽度。 */
+.rail{gap:18px}
+.btn-enter{bottom:38px}
+.topbar{gap:6px}
+.tb-user{flex:1 1 auto;min-width:0;padding:6px 8px 6px 6px;border:1.5px solid var(--gold);border-radius:16px;
+  background:linear-gradient(160deg,rgba(253,250,241,.92),rgba(246,239,221,.88)),var(--skin-panel) center/cover;
+  box-shadow:0 8px 20px rgba(35,64,70,.30),inset 0 0 0 2px rgba(251,247,234,.85),inset 0 0 0 3px rgba(212,175,55,.45),inset 0 1px 0 rgba(255,255,255,.65)}
+.tb-ava-wrap{position:relative;flex:none}
+.tb-avatar{width:40px;height:40px;box-sizing:border-box;border:2px solid var(--gold);
+  box-shadow:0 0 0 2px #FBF7EA,0 0 0 3.5px rgba(212,175,55,.65),0 3px 8px rgba(35,64,70,.30)}
+.tb-badge{position:absolute;right:-7px;bottom:-5px;font-size:.55rem;line-height:1;padding:2.5px 6px;border-radius:999px;
+  letter-spacing:.06em;white-space:nowrap;color:#E8D19A;background:linear-gradient(165deg,#315F5D,#294C50);
+  border:1px solid var(--gold-l);text-shadow:0 1px 2px rgba(10,30,34,.5);
+  box-shadow:0 2px 5px rgba(35,64,70,.35),inset 0 1px 0 rgba(232,209,154,.35)}
+.tb-namebox{min-width:0}
+.tb-name{white-space:nowrap}
+.tb-realm{white-space:nowrap;font-size:.64rem;letter-spacing:-.02em}
+.tb-res{flex:none}
+.nameplate-banner span{white-space:nowrap;padding:0 48px;letter-spacing:.03em}
+/* ── ⑤ 系统000 气泡「默认沉默」（v15 追加，修正 v14 开关漏洞）：气泡默认透明隐藏
+   （visibility 保持占位，避免光球包裹层尺寸变化牵动已保存的拖动位置），双击出字时
+   加 .show 淡入，4.5 秒后由 ui15 的计时器摘掉 .show 自动淡出。 */
+.sys-bubble-txt{opacity:0;visibility:hidden;transform:translateY(4px);transition:opacity .45s ease,transform .45s ease,visibility 0s linear .45s}
+.sys-bubble-txt.show{opacity:1;visibility:visible;transform:none;transition:opacity .3s ease,transform .3s ease}
+@media (prefers-reduced-motion: reduce){.sys-bubble-txt{transition:none}}
