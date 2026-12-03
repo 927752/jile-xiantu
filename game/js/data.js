@@ -78,8 +78,16 @@ const LOCATIONS = [
 幽冥秘境地点图 loc_youming 的命名）——仅弟子线本宗山门查此表；师尊线峰头
 不查、维持 engine.homeLocation 给的 loc_yunmeng；未列宗门回落默认 loc_qingyun。
 home 地点由 engine.homeLocation 动态生成：弟子线名为「宗门 · 山门」、
-师尊线名为「宗门 · 峰名」，locImgFile 据此识别路线，只给弟子线换图。 */
-const SECT_HOME_IMG = {"碧波水府":"loc_bibo","寒月宫":"loc_hanyue","合欢宗":"loc_hehuan","太虚门":"loc_taixu","幽冥殿":"loc_youmingdian"};
+师尊线名为「宗门 · 峰名」，locImgFile 据此识别路线，只给弟子线换图。
+v41：补齐余下八宗（蜀山剑派 loc_shushan、烈阳宗 loc_lieyang、丹霞谷
+loc_danxia、无极道宗 loc_wuji、血煞宗 loc_xuesha、蓬莱仙岛 loc_penglai、
+天机阁 loc_tianji、御兽山庄 loc_yushou）；另补「万花谷」→ 既有专属图
+loc_wanhua（不入表时其弟子线 home 会随 homeLocation 的 img 默认落到
+loc_qingyun、与自家地点图不一致，故一并查表指向自家图）。至此十五宗
+弟子线山门口径：十四宗查本表（含万花谷指既有图）、青云宗走默认
+loc_qingyun（即其本宗图），全齐、无一借图。最终口径表见 BUILD_NOTES
+的 v41 条目。 */
+const SECT_HOME_IMG = {"碧波水府":"loc_bibo","寒月宫":"loc_hanyue","合欢宗":"loc_hehuan","太虚门":"loc_taixu","幽冥殿":"loc_youmingdian","蜀山剑派":"loc_shushan","烈阳宗":"loc_lieyang","丹霞谷":"loc_danxia","无极道宗":"loc_wuji","血煞宗":"loc_xuesha","蓬莱仙岛":"loc_penglai","天机阁":"loc_tianji","御兽山庄":"loc_yushou","万花谷":"loc_wanhua"};
 /* v40：心魔劫场景图（圆圆自生：黑水古镜残莲）——素材已备、待心魔劫轮次
 接入；本轮只注册常量，不接任何显示出口（心魔劫玩法未建）。 */
 const XINMO_IMG = "xinmo";
