@@ -47,6 +47,14 @@ function loadSettings(){
      系统面板滑杆调整；非数坏值回落 40，数值越界钳回 [10, 90]（滑杆口径） */
   if(typeof s.xinmoBase !== "number" || !Number.isFinite(s.xinmoBase)) s.xinmoBase = 40;
   s.xinmoBase = Math.max(10, Math.min(90, Math.round(s.xinmoBase)));
+  /* v74 原文窗口（近期剧情逐字带多少条）：默认 30（v73 前写死 14，圆圆嫌记
+     不住事、亲点 30），系统面板滑杆可调；非数坏值回落 30，越界钳回 [6, 60] */
+  if(typeof s.recentWindow !== "number" || !Number.isFinite(s.recentWindow)) s.recentWindow = 30;
+  s.recentWindow = Math.max(6, Math.min(60, Math.round(s.recentWindow)));
+  /* v74 自动摘要阈值（未摘要条目攒够多少才触发）：默认 50（v73 前写死 8，
+     圆圆亲点 50），系统面板滑杆可调；非数坏值回落 50，越界钳回 [10, 100] */
+  if(typeof s.summaryThreshold !== "number" || !Number.isFinite(s.summaryThreshold)) s.summaryThreshold = 50;
+  s.summaryThreshold = Math.max(10, Math.min(100, Math.round(s.summaryThreshold)));
   /* v16 主/副 API 分工：老设置迁移——当前启用配置自动视为主 API，副 API 留空；
      两个字段只存配置 id，配置本体仍在 apiProfiles 里 */
   if(typeof s.mainApiId !== "string") s.mainApiId = s.activeProfileId || (s.apiProfiles[0] ? s.apiProfiles[0].id : "");
@@ -80,6 +88,18 @@ function loadSettings(){
        玩家已改过的一字不动。每次加载结果一致，天然幂等 */
     const styleGuide = s.preset.find(p => p.id === "p-style-guide");
     if(styleGuide && styleGuide.content === "（待填写）") styleGuide.content = STYLE_YUNZHUAN;
+    /* v74：拼装顺序迁移——把 charState 快照 marker 挪到整表之末（锁定条目
+       之后），让前面的静态/只增内容形成稳定前缀吃缓存（口径见 data.js
+       defaultPreset 的 v74 注）。一次性迁移：ctxOrderV74 标记落盘后不再
+       干预，玩家之后在预设页手动排序的结果说了算；新设置天然带标记 */
+    if(!s.ctxOrderV74){
+      const ci = s.preset.findIndex(p => p && p.type === "marker" && p.marker === "charState");
+      if(ci >= 0 && ci !== s.preset.length - 1){
+        const entry = s.preset.splice(ci, 1)[0];
+        s.preset.push(entry);
+      }
+      s.ctxOrderV74 = true;
+    }
   }
   /* v73：世界书 wb-qingyun 触发词存量迁移——旧默认 key「青云宗,山门,入门」
      里的「山门/入门」是通用词，对任何宗门的剧情都会触发、把青云宗档案喂给
@@ -648,11 +668,12 @@ function popSnapshot(state){
 
 /* ── v16：核心记忆里的 AI 摘要行（前情提要 / 前情总述）──
    摘要由 ui16 的 AI 自动摘要写入 memory.core；refreshCoreMemory 每次重建规则
-   梗概时必须原样保留这些行，并执行注入封顶：单条正文 ≤400 字、核心记忆总长
-   ≤1800 字；超出时把最旧的两条摘要合并压成一条更短的总述（纯字符串拼接截断，
+   梗概时必须原样保留这些行，并执行注入封顶：单条正文 ≤600 字、核心记忆总长
+   ≤3000 字（v74 随摘要目标长度 300–450 字按比例放宽，v73 前为 400/1800）；
+   超出时把最旧的两条摘要合并压成一条更短的总述（纯字符串拼接截断，
    不再调 API），合并永远从最旧的开始——最近的提要优先保留。 */
-const CORE_SUMMARY_MAX = 400;
-const CORE_TOTAL_MAX = 1800;
+const CORE_SUMMARY_MAX = 600;
+const CORE_TOTAL_MAX = 3000;
 function isSummaryLine(l){
   /* v33（审查 P1-7）：新标签用 story 下标口径「剧情第 A–B 条」；旧标签「第 A–B 回合」
      是正文条数口径，老档里已存的行继续认（只读不改写，合并时按其原数字沿用） */
@@ -681,7 +702,7 @@ function capCoreMemory(lines){
   while(total() > CORE_TOTAL_MAX && ss.length > 1){
     const ra = summaryRangeOf(ss[0]), rb = summaryRangeOf(ss[1]);
     const head = (ra && rb) ? `前情总述（剧情第${ra[0]}–${rb[1]}条）：` : "前情总述：";
-    const body = (summaryBodyOf(ss[0]) + " " + summaryBodyOf(ss[1])).slice(0, 300);
+    const body = (summaryBodyOf(ss[0]) + " " + summaryBodyOf(ss[1])).slice(0, 450);
     ss = [head + body, ...ss.slice(2)];
   }
   if(total() > CORE_TOTAL_MAX && ss.length === 1){

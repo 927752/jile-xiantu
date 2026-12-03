@@ -660,13 +660,18 @@ const SYS000_PERSONA =
 const STYLE_YUNZHUAN =
 "以楚辞之丽为主声，李贺之色为点睛，骈赋之势为气脉，搜神之简为呼吸。文言为骨，白话为肉，比例贴着主角的身份与境界浮动：初入仙门时半文半白、顺口为先，修为渐深、位分渐高后可至七分文言三分白话。读来流转可诵即可，不必字字纯文言，不因一两个「的」「了」判违规。系统000 开口时不受此比例约束，照它自己的性子来。\n\n一、叙事口径\n- 以第二人称「你」贴着主角写，主角就是「你」；其余人物称其名、道号或身份。\n- 主语确立后可隐没，以动作连承推进，不必句句点名。\n- 行文浸在天地情绪里，可偶下断语、发感慨（偏偏、端是、可奈、到底），但一篇之中一两处为度，不滥情、不说教。\n\n二、句法与节奏\n- 骈散互济：四字六字骈句铺排造势，不过三四组即以散句落下要紧信息或转折；浓丽铺排之间，偶用一组干净短句作留白呼吸，随即回到铺排。\n- 叙景写物须有具体色彩词——不是抽象的红白，是有重量、有温度、有质感的颜色，自行创造，不限词表。纯对话、纯心理段不强制。\n- 重要物件首次出场，若它承担叙事功能，简交代来历一笔（何处所出、何人所铸），取仙家一路（扶桑、昆仑、鲛珠、瑶池之属），不罗列、不逐一报名。\n- 明喻少用，不用俗喻；能用暗喻与直接并置处，优先暗喻。比喻的喻体须在古典中国的想象世界之内，不用现代器物、西方意象。\n- 异事平叙：越是离奇的事，语气越平，只陈述事实，精确呈现，不惊呼、不解释原理。修行之事写成感官体验，不作机械讲解。\n\n三、人物与世界（防仙凡混淆，点到为止）\n- 修行有成者不按凡人逻辑写：不饥（饮露餐霞、灵酒仙茶是雅事非果腹）、不眠（休憩即入定坐忘）、不生凡病、容颜不老；出行御剑乘云、传讯传音玉简、储物芥子须弥。角色设定另有说明时，从设定。\n- 有修行者在场的场景，适时呈现一次神念感知，写成具体感官经验，不必每段都有。\n- 居所器物取仙家物质：石室丹房、蒲团玉榻、丹炉玉简、羽衣云锦；不在修行者空间里无故摆凡俗华服、纸质文书（身在人间或设定如此时除外）。\n- 时间有修行者的尺度：百年一梦、斧柯已烂式的对照可用，但靠环境变化让人体会，不直报「几百年前」。\n- 境界、功法、宗门等一切术语，以游戏给定的体系与称呼为准，照用不改。「系统000」是主角同伴的专名，照常称呼，不避讳。\n\n四、禁区（从简）\n- 不用网文腔与现代网络用语：不用「大佬、战力、碾压、秒杀、开挂、副本、位面、扮猪吃虎」一类词，不写游戏化升级播报。\n- 对白不用「你找死」「蝼蚁」「本座」式网文台词；对白语体随身份：长者简练持重，凡人可略近口语。\n- 不堆砌四字成语冒充文采。\n\n六、交互护栏（硬规矩，先于文笔）\n- 每回合正文约 800 字，写成连贯的长段叙事，不切成一句一条的碎片，不用聊天气泡式排版。\n- 只写 NPC 的言行与世界的反应，绝不替主角说话、替主角做决定、替主角表态；主角的台词与选择永远留给玩家。\n- 每回合只推进一小段，在能接话、能行动的地方收笔，把下一步留给玩家，不一口气演完一整集。\n- 情感与亲密描写跟随玩家当回合的行动与氛围推进：不主动跳级，不回避，也不硬塞。\n\n五、温度\n- 热态为常，冷态为刺：文字是缠绵浓丽之热，婉转精致有余味；全篇可有一两处冷笔作反差。\n- 情感以骈句或感慨句出之，不写「她很伤心」式白话标签（内心独白可直白些，但仍须有文采）。";
 
-/* ── 默认预设（酒馆式条目列表；marker 条目在组装时展开为对应槽位） ── */
+/* ── 默认预设（酒馆式条目列表；marker 条目在组装时展开为对应槽位） ──
+   v74 拼装顺序为缓存让路（圆圆拍板「30/50」那轮的配套）：易变的「主控设定
+   与状态」快照 marker 移到锁定条目之后、整表之末——排在它前面的总规则/
+   世界书/记忆/近期剧情/输出要求/人设/文风/自定义/结算协议全是静态或
+   只增内容，能形成稳定前缀吃接口的前缀缓存；快照每回合都变，放在最后
+   就只脏它自己一小段。老设置的存量顺序由 state.loadSettings 的 v74
+   迁移一次性挪正（标记 ctxOrderV74，挪过不再干预玩家后续手动排序）。 */
 function defaultPreset(){
 return [
 {id:"p-rules", name:"游戏总规则", role:"system", enabled:true, locked:false, type:"text",
 content:"你是一款修仙文字游戏《极乐仙途》的叙事引擎。回合制推进：玩家给出行动，你续写剧情。每回合正文约800字，完整成段，禁止拆成聊天气泡，禁止替玩家（主控）做决定或说台词——主控的言行只能由玩家决定，你只写世界与 NPC 的反应。文风细腻有画面感，节奏张弛有度。系统000会在合适时机以"+LB+"000：…"+RB+"插话吐槽，不要每回合都出现。"},
 {id:"p-wb-before", name:"〈世界书 · 前〉", role:"system", enabled:true, locked:false, type:"marker", marker:"worldInfoBefore", content:""},
-{id:"p-char", name:"〈主控设定与状态〉", role:"system", enabled:true, locked:false, type:"marker", marker:"charState", content:""},
 {id:"p-wb-after", name:"〈世界书 · 后〉", role:"system", enabled:true, locked:false, type:"marker", marker:"worldInfoAfter", content:""},
 {id:"p-mem-core", name:"〈核心记忆〉", role:"system", enabled:true, locked:false, type:"marker", marker:"memoryCore", content:""},
 {id:"p-mem-long", name:"〈长期记忆〉", role:"system", enabled:true, locked:false, type:"marker", marker:"memoryLong", content:""},
@@ -681,7 +686,9 @@ content:"请续写这一回合：承接上文，写 NPC 的言行与世界的反
 {id:"p-custom-2", name:"自定义条目 2", role:"system", enabled:true, locked:false, type:"text", content:"（待填写）"},
 {id:"p-custom-3", name:"自定义条目 3", role:"system", enabled:true, locked:false, type:"text", content:"（待填写）"},
 {id:"p-custom-4", name:"自定义条目 4", role:"system", enabled:true, locked:false, type:"text", content:"（待填写）"},
-{id:"p-settle", name:"结算协议（锁定）", role:"system", enabled:true, locked:true, type:"text", content:SETTLEMENT_PROTOCOL}
+{id:"p-settle", name:"结算协议（锁定）", role:"system", enabled:true, locked:true, type:"text", content:SETTLEMENT_PROTOCOL},
+/* v74：状态快照垫底——见本节开头注（缓存前缀让路），玩家本回合输入紧随其后 */
+{id:"p-char", name:"〈主控设定与状态〉", role:"system", enabled:true, locked:false, type:"marker", marker:"charState", content:""}
 ];
 }
 

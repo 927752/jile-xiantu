@@ -2,6 +2,7 @@
    v49（2026-12-03）约定写死：本文件自本轮起定名 ui.js，后续轮次直接改此
    文件、不再逐轮复制改名；缓存版本号靠 index.html 的统一 ?v= 每轮 +1。
    下方历轮版本头注释保留为变更沿革，不得删。 */
+/* ui74（2026-12-04）：v74 上下文经济包（圆圆连问命中率/手动压缩/记不住事，亲点窗口 30、阈值 50）——四件：① 拼装顺序为缓存让路：易变的状态快照 marker 挪到预设整表之末（默认表在 data.js、存量迁移在 state.loadSettings），assembleMessages 的近期剧情窗口改读 settings.recentWindow（engine 侧）；世界书「角色前/角色后」锚点改以剧情区为界（口径见 engine assembleMessages 头注）。② 原文窗口可调：settings.recentWindow（默认 30，滑杆 6–60），summaryPendingCount 与拼装同口径读它，再无写死的 14。③ 摘要阈值可调 + 加长：settings.summaryThreshold（默认 50，滑杆 10–100）替代写死的 8；摘要目标 150–250 字放宽到 300–450 字，本文件单条截断 400→600，state 侧核心记忆封顶同步放宽（单条 600 / 总量 3000 / 合并体 450）。④ 手动压缩：系统面板「立即压缩」钮（#sys-compress-now）——runAutoSummary 抽出 {manual} 入口并回传收束条数：手动忽略阈值、把滑出窗口的未摘要条目一次清零，忙碌态防连点（与自动摘要共用 summarizing 守卫），完成 toast 报条数，失败不推进水位（与自动同口径）；无待压缩条目时按钮置灰、说明行实时带当前待压缩条数。两个新滑杆在自动摘要行下方（#sys-recent-window / #sys-summary-threshold，徽标显当前值），绑定照 v55 心魔滑杆口径（input 即存、change 补 toast）。另：预设页「＋ 添加条目」的插入点由「末位之前」改为「锁定条目之前」——快照 marker 垫底后，末位之前是快照，新条目须仍落在自定义区（结算协议之前）。其余逻辑与 ui72 一致 */
 /* ui72（2026-12-04）：v72 按人设生成数值（圆圆提：能不能根据人设让 AI 给数值，先调用一次 API）——建角页十维区在「重新随机」旁加「按人设生成数值」钮（#btn-ai-attrs）：点击读建角草稿，人设来源 engine.personaSourceText（主控人设优先、外貌+触发偏好兜底、三处皆空先 toast 提示写一点、不发调用）；未配 API 走现行 openApiMissingPrompt 引导；经副 API（callLLM role "sub"、无副回落主、按 v64 口径不落主回合 usage 账）一次性请 engine.buildAttrGenMessages 组装的定数请求（人设全文 + 已选定性项 + data.attrBandsFor 区间——与 rollAttributes 掷骰同源同表），回值经 engine.parseAiAttrs 抠 JSON 并逐项 clamp 进区间，合并落进 pendingAttrs 再 renderAttrs——只是定个底子，之后逐项重随/全部重随照旧兼容。失败口径：调用失败或解析不出 → toast 说清、pendingAttrs 原样不动，绝不清空或锁死表单；生成期间按钮忙碌态（推演中…+ disabled + aiAttrsBusy 守卫）防连点，finally 必放开。只许建角页亲手点，不在任何别处自动触发。其余逻辑与 ui71 一致 */
 /* ui71（2026-12-04）：v71 主控人设格（圆圆点破：建角页「外貌」「触发偏好」两个 200 字小框是主控人设的雏形，但格子小、有字数限制，主角没有一段能自由写的人设）——补正式的「主控人设」：建角页在触发偏好后新增长文本域（rows=8、maxlength=PERSONA_MAX 3000、计数小字「已写 N / 3000」，与外貌/触发偏好并存不合并），readCardDraft 落 card.persona（slice 钳制兜底），快速开局留空不拦；角色面板在所在地行与十维属性之间加「主控人设」一节（同款长文本域 + 保存钮，data-act=save-persona 写回 card.persona 并即存自动档）；计数走一份 document 委托 input 监听（建角页/面板两处共用）。注入侧在 engine.buildStateSnapshot：主角档案处独拼一节【主控人设】，非空才拼、原文照拼不裁剪；state.ensureState 给老档 card.persona 缺失按空补齐。persona 随 card 走存档序列化，导出导入不丢。其余逻辑与 ui70 一致 */
 /* ui70（2026-12-04）：v70 等阶世界观接线 + 通用携带栏 + 性别明示（素材：Gemini《宗门等阶_Gemini回稿.md》一、二逐字落 data.js RANK_WORLD_SKELETON / SECT_RANK_LORE）——快照拼装在 engine.buildStateSnapshot：弟子线拼「宗门等阶」小节（骨架全文 + 本宗词条一段，只拼本宗）、师尊线拼镜像提示一句 + 本宗词条；RANK_TREAT_HINT 换成骨架提炼句；入门节拍追加画风分流（外门熬/抱团、高阶惊座/盛名之累）；engine.ensureBatchmate 建角/迁移自动记一名同批旧相识（同宗、低一等、好感 55、batchmateId 防重）。携带栏（玩家纠正概念后的定版：行头是穿戴、不是背包物品——先前「信物入背包」方案已整套作废）：等阶行头是 RANK_OUTFIT 派生名目，按等自动着装、晋升自动换、旧腰牌记 state.keepsakeBadges 在携带栏留旧物纪念位；通用穿戴在 engine（wearItem/unwearItem/wornDisplay，四位 衣/佩/饰/器，穿戴中的物品不在背包里、天然不可赠售耗）；本文件动五处：角色面板身份行下方加「性别」明示行（sexTextOf：card.sex 优先、缺失按头像池口径兜底）与「携带」栏（四位小标签、空位淡字「空」、行头缀「行头」、自选件旁「卸下」钮、旧物纪念位）、物品档案卡加「穿戴」入口（类别不对不显示，doWear）、分发器加 unwear 件、快照穿戴一行在 engine 侧。其余逻辑与 ui69 一致 */
@@ -1032,42 +1033,63 @@ $("#loading").classList.add("hidden");   /* v58：全屏旧幕兜底收起（doT
 }
 }
 /* ─────────── v16：AI 自动摘要（IB 式前情提要） ───────────
-   原文窗口只带最近 14 条剧情；滑出窗口的老剧情若直接丢掉，玩家早先说过的话、
-   许下的承诺就会被忘掉。故设水位线 memory.summarizedUpTo（已摘要到的 story
-   下标）：未摘要且已滑出窗口的条目攒够 8 条，便异步请模型（副 API，未设副
-   回退主）浓缩成一段前情提要存入核心记忆。全程静默：失败不推进水位、
-   下回合再试，绝不弹窗打断剧情；开关关掉则完全不触发，退回规则流水账。 */
+   原文窗口只带最近 N 条剧情（N = settings.recentWindow，v74 起可调、
+   默认 30，v73 前写死 14）；滑出窗口的老剧情若直接丢掉，玩家早先说过
+   的话、许下的承诺就会被忘掉。故设水位线 memory.summarizedUpTo（已摘
+   要到的 story 下标）：未摘要且已滑出窗口的条目攒够阈值（settings.
+   summaryThreshold，v74 起可调、默认 50，v73 前写死 8），便异步请模型
+   （副 API，未设副回退主）浓缩成一段前情提要存入核心记忆。全程静默：
+   失败不推进水位、下回合再试，绝不弹窗打断剧情；开关关掉则自动不
+   触发，退回规则流水账（手动「立即压缩」是玩家亲手点的事，不受此
+   开关拦阻，见 runManualCompress）。 */
 let summarizing = false;
-const SUMMARY_SYSTEM_PROMPT = "你是这个修仙文字游戏的记事者。下面给你的是一段已经发生的剧情（玩家言行与剧情正文）。请把它浓缩成一段 150–250 字的「前情提要」，供日后续写剧情时回望前事。\n要求：\n一、必须覆盖：玩家亲口说过的重要的话、许下的承诺与约定；与各人物的关键互动和关系变化；重大事件与重要物品的获得或失去；尚未了结的线索；当时的情绪走向。\n二、第三人称、记事口吻，只记事实：不续写剧情、不发表评论、不抒情。\n三、人名、地名、物品名照原文写明，不要含糊带过。\n四、只输出提要正文一段，不要标题、不要条目符号。";
+const SUMMARY_SYSTEM_PROMPT = "你是这个修仙文字游戏的记事者。下面给你的是一段已经发生的剧情（玩家言行与剧情正文）。请把它浓缩成一段 300–450 字的「前情提要」，供日后续写剧情时回望前事。\n要求：\n一、必须覆盖：玩家亲口说过的重要的话、许下的承诺与约定；与各人物的关键互动和关系变化；重大事件与重要物品的获得或失去；尚未了结的线索；当时的情绪走向。\n二、第三人称、记事口吻，只记事实：不续写剧情、不发表评论、不抒情。\n三、人名、地名、物品名照原文写明，不要含糊带过。\n四、只输出提要正文一段，不要标题、不要条目符号。";
+/* v74：窗口与阈值的唯一读口——与 state.loadSettings 的回填/钳制同口径，
+   设置缺失或坏值时回落默认（窗口 30 / 阈值 50），拼装侧 engine 读同一设置 */
+function recentWindowN(){
+  const n = settings && settings.recentWindow;
+  return Number.isFinite(n) ? Math.max(6, Math.min(60, Math.round(n))) : 30;
+}
+function summaryThresholdN(){
+  const n = settings && settings.summaryThreshold;
+  return Number.isFinite(n) ? Math.max(10, Math.min(100, Math.round(n))) : 50;
+}
 function summaryWatermark(st){
   return (st && st.memory && typeof st.memory.summarizedUpTo === "number") ? st.memory.summarizedUpTo : 0;
 }
 function summaryPendingCount(st){
   if(!st || !Array.isArray(st.story)) return 0;
-  return st.story.length - 14 - summaryWatermark(st);
+  return Math.max(0, st.story.length - recentWindowN() - summaryWatermark(st));
 }
 function maybeAutoSummarize(){
   try{
     if(summarizing || !state) return;
     if(settings.autoSummary === false) return;      /* 开关关：退回纯规则流水账 */
     if(!hasSubApi(settings)) return;                /* 主/副都不可用：无感跳过 */
-    if(summaryPendingCount(state) < 8) return;      /* 没攒够一批 */
+    if(summaryPendingCount(state) < summaryThresholdN()) return;      /* 没攒够一批 */
     summarizing = true;
     runAutoSummary(state)
       .catch(() => {})
       .finally(() => { summarizing = false; });
   }catch(e){ summarizing = false; }
 }
-async function runAutoSummary(st){
+/* 摘要一遍：把 [水位线, 窗口边缘) 的未摘要条目浓缩成一条前情提要。
+   返回本次收束的条数（0 = 没动成：无可摘 / 调用失败 / 期间换了档）；
+   失败绝不推进水位（与 v16 起的自动口径一致）。
+   opts.manual（v74 手动「立即压缩」）：忽略阈值，待压缩条目有几条摘几条。 */
+async function runAutoSummary(st, opts){
+  const manual = !!(opts && opts.manual);
   const upTo = summaryWatermark(st);
-  const end = st.story.length - 14;                 /* 摘要到原文窗口边缘为止（下标不含） */
-  if(end - upTo < 8) return;
+  const end = st.story.length - recentWindowN();    /* 摘要到原文窗口边缘为止（下标不含） */
+  const pending = end - upTo;
+  if(pending <= 0) return 0;
+  if(!manual && pending < summaryThresholdN()) return 0;
   const batch = st.story.slice(upTo, end);
   const convo = batch.filter(t => t.role === "player" || t.role === "story");
   if(!convo.length){                                /* 整批都是系统注记：无可记事，直接推进水位 */
     st.memory.summarizedUpTo = end;
     saveToSlot("auto", st, "自动存档");
-    return;
+    return pending;
   }
   /* v33 序号口径统一（审查 P1-7）：水位线是 story 下标，标签就用同口径的
      「剧情第 A–B 条」（A = 水位线 +1，B = 本批末尾下标）——旧版按「第几段正文」
@@ -1082,16 +1104,46 @@ async function runAutoSummary(st){
       { role: "system", content: SUMMARY_SYSTEM_PROMPT },
       { role: "user", content: script }
     ], "sub");
-  }catch(e){ return; }                              /* 失败静默：水位不动，下回合再试 */
-  if(state !== st) return;                          /* 期间已回溯/换档：丢弃本次结果，不写别人的档 */
+  }catch(e){ return 0; }                            /* 失败静默：水位不动，下回合再试 */
+  if(state !== st) return 0;                        /* 期间已回溯/换档：丢弃本次结果，不写别人的档 */
   text = String(text || "").replace(/\s+/g, " ").trim();
-  if(!text) return;
-  if(text.length > 400) text = text.slice(0, 400);  /* 单条封顶（state.capCoreMemory 还会再兜底） */
+  if(!text) return 0;
+  if(text.length > 600) text = text.slice(0, 600);  /* 单条封顶（v74 放宽，原 400；state.capCoreMemory 还会再兜底） */
   if(!Array.isArray(st.memory.core)) st.memory.core = [];
   st.memory.core.push(`前情提要（剧情第${fromBar}–${toBar}条）：${text}`);
   st.memory.summarizedUpTo = end;
   refreshCoreMemory(st);                            /* 规则梗概照常刷新，摘要行保留并执行总封顶 */
   saveToSlot("auto", st, "自动存档");
+  return pending;
+}
+/* ─────────── v74：手动压缩（系统面板「立即压缩」） ───────────
+   玩家亲手点：忽略阈值，把当前全部未摘要条目立刻走一遍 runAutoSummary
+   的手动入口。与自动摘要共用 summarizing 守卫防并发；忙碌态落在按钮
+   本人身上（置灰 + 「收束中…」），收尾必复原并刷新待压缩计数。失败
+   （接口没应声）只 toast 说明，水位不动（runAutoSummary 已保证）。 */
+let compressBusy = false;
+async function runManualCompress(){
+  if(compressBusy || summarizing || !state) return;
+  if(!hasSubApi(settings)){ toast("尚未接入模型，无法收束前情——先到「API 设置」填好接口地址与密钥"); return; }
+  const st = state;
+  const pending = summaryPendingCount(st);
+  if(pending <= 0){ toast("眼下没有滑出窗口的旧剧情可收束"); return; }
+  compressBusy = true; summarizing = true;
+  const btn = $("#sys-compress-now"), cnt = $("#sys-compress-count");
+  if(btn){ btn.disabled = true; btn.textContent = "收束中…"; }
+  try{
+    const n = await runAutoSummary(st, { manual: true });
+    if(state === st){
+      if(n > 0) toast(`已将 ${n} 条旧剧情收束为前情提要，存进核心记忆`);
+      else toast("这次没能收束成（接口未给出提要），水位未动，稍后再试");
+    }
+  }catch(e){
+    if(state === st) toast("收束时出了岔子，水位未动，稍后再试");
+  }finally{
+    compressBusy = false; summarizing = false;
+    if(btn){ btn.disabled = summaryPendingCount(st) <= 0; btn.textContent = "立即压缩"; }
+    if(cnt && state === st) cnt.textContent = String(summaryPendingCount(st));
+  }
 }
 /* ─────────── v17：新 NPC 人设小传（副 API 第二件杂活） ───────────
    建卡当下只有代码模板（身份/喜好/头像/初始好感），人物是张空脸。故在建卡
@@ -2145,6 +2197,17 @@ return `
 <div class="set-row"><div class="set-top"><span class="set-name">AI 自动摘要</span>
 <label class="switch"><input type="checkbox" id="sys-auto-summary" ${settings.autoSummary !== false ? "checked" : ""}><i></i></label></div>
 <p class="set-desc">开 = 故事行远后，旧事会自动收束为「前情提要」存进核心记忆，你说过的话、许下的诺言都不会淡忘（每积满一段会多耗些许接口额度，优先交由副 API 料理）；关 = 仅记要事流水，更为节省额度</p></div>
+<div class="set-row"><div class="set-top"><span class="set-name">原文窗口</span>
+<b class="set-val" id="sys-recent-window-val">${Number.isFinite(settings.recentWindow) ? settings.recentWindow : 30} 条</b></div>
+<input type="range" class="set-range" id="sys-recent-window" min="6" max="60" step="1" value="${Number.isFinite(settings.recentWindow) ? settings.recentWindow : 30}">
+<p class="set-desc">每回合原样带给模型的最近剧情条数：窗口越大，旧事记得越牢，每回合的耗费也越长；窗口之外的旧剧情靠「前情提要」留存</p></div>
+<div class="set-row"><div class="set-top"><span class="set-name">自动收束阈值</span>
+<b class="set-val" id="sys-summary-threshold-val">${Number.isFinite(settings.summaryThreshold) ? settings.summaryThreshold : 50} 条</b></div>
+<input type="range" class="set-range" id="sys-summary-threshold" min="10" max="100" step="5" value="${Number.isFinite(settings.summaryThreshold) ? settings.summaryThreshold : 50}">
+<p class="set-desc">滑出窗口的旧剧情攒够多少条，才自动请模型收束成一段前情提要：阈值越大，摘要越晚发生、单段记得越全，也越费一次调用</p></div>
+<div class="set-row"><div class="set-top"><span class="set-name">立即压缩</span>
+<button class="mini-btn" id="sys-compress-now" ${state && summaryPendingCount(state) > 0 ? "" : "disabled"}>立即压缩</button></div>
+<p class="set-desc">不等攒够阈值，立刻把滑出窗口的旧剧情收束为前情提要存进核心记忆（交由副 API 料理，耗些许额度）。当前待收束 <b id="sys-compress-count">${state ? summaryPendingCount(state) : 0}</b> 条</p></div>
 <div class="set-row"><div class="set-top"><span class="set-name">新人物小传</span>
 <label class="switch"><input type="checkbox" id="sys-npc-persona" ${settings.npcPersona !== false ? "checked" : ""}><i></i></label></div>
 <p class="set-desc">开 = 新相识之人登台后，会顺手替他立一段小传（写明性情、口癖与心结），此后他再现身皆依此而行，不致前后判若两人（每位新人只立一回，交由副 API 操持，仅耗微末额度）；关 = 不立新传，已成之传照旧留存</p></div>
@@ -2210,6 +2273,30 @@ if(sumT) sumT.addEventListener("change", () => {
 settings.autoSummary = sumT.checked; saveSettings(settings);
 toast(settings.autoSummary ? "AI 自动摘要已开启：老剧情会被整理成前情提要" : "AI 自动摘要已关闭：只记大事流水账");
 });
+/* v74：原文窗口 / 摘要阈值两根滑杆（口径同心魔滑杆：input 即存并同步徽标，
+   change 时补一句 toast）；待收束计数与压缩钮的可用态在面板打开时按当前
+   存档渲染，压缩完成后由 runManualCompress 的 finally 就地刷新 */
+const rwR = $("#sys-recent-window"), rwV = $("#sys-recent-window-val");
+if(rwR) rwR.addEventListener("input", () => {
+settings.recentWindow = Number(rwR.value); saveSettings(settings);
+if(rwV) rwV.textContent = rwR.value + " 条";
+const cc = $("#sys-compress-count"), cb = $("#sys-compress-now");
+if(state && cc) cc.textContent = String(summaryPendingCount(state));
+if(state && cb) cb.disabled = summaryPendingCount(state) <= 0;
+});
+if(rwR) rwR.addEventListener("change", () => {
+toast(`原文窗口已设为最近 ${rwR.value} 条（窗口外的旧事靠前情提要留存）`);
+});
+const stR = $("#sys-summary-threshold"), stV = $("#sys-summary-threshold-val");
+if(stR) stR.addEventListener("input", () => {
+settings.summaryThreshold = Number(stR.value); saveSettings(settings);
+if(stV) stV.textContent = stR.value + " 条";
+});
+if(stR) stR.addEventListener("change", () => {
+toast(`自动收束阈值已设为 ${stR.value} 条（攒够才自动收束，手动压缩不受此限）`);
+});
+const cpB = $("#sys-compress-now");
+if(cpB) cpB.addEventListener("click", () => { runManualCompress(); });
 const perT = $("#sys-npc-persona");
 if(perT) perT.addEventListener("change", () => {
 settings.npcPersona = perT.checked; saveSettings(settings);
@@ -2689,7 +2776,10 @@ const swap = (i, j) => { const a = settings.preset; [a[i], a[j]] = [a[j], a[i]];
 box.querySelectorAll("[data-pre-up]").forEach(b => b.addEventListener("click", () => swap(+b.dataset.preUp, +b.dataset.preUp - 1)));
 box.querySelectorAll("[data-pre-down]").forEach(b => b.addEventListener("click", () => swap(+b.dataset.preDown, +b.dataset.preDown + 1)));
 $("#pre-add").addEventListener("click", () => {
-settings.preset.splice(settings.preset.length - 1, 0, { id:"p"+Date.now().toString(36), name:"自定义条目", role:"system", enabled:true, locked:false, type:"text", content:""});
+/* v74：插入点改为锁定条目（结算协议）之前——快照 marker 垫底后，「末位
+   之前」是快照，新条目须仍落在自定义区、结算协议之前（与默认表同序） */
+const li = settings.preset.findIndex(p => p.locked);
+settings.preset.splice(li >= 0 ? li : settings.preset.length - 1, 0, { id:"p"+Date.now().toString(36), name:"自定义条目", role:"system", enabled:true, locked:false, type:"text", content:""});
 saveSettings(settings); renderPresetSection();
 });
 $("#pre-reset").addEventListener("click", () => { settings.preset = defaultPreset(); saveSettings(settings); renderPresetSection(); toast("预设已恢复默认");});

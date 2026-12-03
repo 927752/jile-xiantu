@@ -472,7 +472,7 @@ const curLoc = findLocation(state, state.location);
 const locTxt = state.location + (curLoc && curLoc.desc ? `（${curLoc.desc}）` : "");  // 快照只注入当前地点一处
 const recentCtx = state.story.slice(-8).filter(t => t.role === "player" || t.role === "story").map(t => t.text).join("\n");
 /* v33 名单收窄（审查 P1-5）：只注入「最近 8 条剧情里出现过的」与「好感 ≥60 的」并集——
-   早就不在场的旧相识不再每回合占额度；核心记忆里的已结识名单另有 1800 字总封顶管着，不在此列 */
+   早就不在场的旧相识不再每回合占额度；核心记忆里的已结识名单另有 3000 字总封顶管着（v74 放宽，原 1800），不在此列 */
 const npcs = Object.values(state.npcs)
 .filter(n => n.affection >= 60 || recentCtx.includes(n.name))
 .map(n => `${n.name}(${n.identity},好感${n.affection})`).join("、") || "暂无";
@@ -575,17 +575,27 @@ return `${LB}主控与当前状态 · 代码快照${RB}
 背包：${bag}${xinmoBlock}${rankWorldBlock}`;
 }
 
-/* ═══════════ 提示词组装（固定槽位顺序，审计结论） ═══════════
-顺序由预设条目列表驱动：系统规则→世界书前→主控与状态快照→世界书后→
-核心记忆→长期记忆→近期剧情→（输出要求）→结算协议（锁定，永远在场）。 */
+/* ═══════════ 提示词组装（v74 顺序：为前缀缓存让路） ═══════════
+顺序由预设条目列表驱动：总规则→世界书前→世界书后→核心记忆→长期记忆→
+近期剧情→（输出要求）→系统000人设→文风→自定义条目→结算协议（锁定）→
+主控与状态快照→玩家输入。快照每回合都变，垫到最后，前面的静态/只增
+内容便能形成稳定前缀吃接口前缀缓存（v73 前快照夹在世界书前/后之间，
+前缀到它为止就断）。世界书「角色前/角色后」的锚点随之改义：不再以
+快照为界，而是以剧情区（核心记忆起）为界——角色前 = 世界书区靠前
+（总规则之后），角色后 = 世界书区之末（紧贴剧情区之前）；两桶相对
+次序与玩家可感知的效果（世界书内容都在记忆与剧情之前、按各自排序
+展开）与旧版一致。@指定深度条目仍按 depth 插回近期剧情消息列，不受
+影响。快照本身仍由 charState marker 展开，只是位置挪到了整表之末。 */
 function assembleMessages(settings, state, playerInput){
 refreshCoreMemory(state);
 const recentTexts = state.story.slice(-10).map(t => t.text).join("\n");
 const wb = activateWorldbook(settings.worldbook, recentTexts + "\n" + playerInput);
 const wbText = list => list.map(e => e.content).join("\n");
-/* 近期剧情 → 消息序列（最近 14 条） */
+/* 近期剧情 → 消息序列（最近 N 条，N = settings.recentWindow，v74 起可调，
+   默认 30；坏值回落 30——窗口大小只此一处说了算，摘要侧 ui 同口径读设置） */
+const win = (settings && Number.isFinite(settings.recentWindow)) ? settings.recentWindow : 30;
 const histMsgs = [];
-for(const t of state.story.slice(-14)){
+for(const t of state.story.slice(-win)){
 if(t.role === "player") histMsgs.push({role:"user", content:t.text});
 else if(t.role === "story") histMsgs.push({role:"assistant", content:t.text});
 }
