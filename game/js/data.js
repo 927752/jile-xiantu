@@ -158,12 +158,15 @@ const ITEM_ICONS = {
 "口塞·环形":"sheet_faqi-04","肛塞·基础":"sheet_cailiao-12","肛塞·尾巴":"sheet_cailiao-04","共感娃娃":"sheet_faqi-11",
 "结界·外人勿扰":"sheet_faqi-05","阵法·春色满园":"sheet_faqi-05","情趣法衣":"sheet_life-11"
 };
-/* 大类代表格（名称未命中时的兜底图） */
-const CAT_ICONS = {"丹药":"sheet_danyao-01","食物":"sheet_life-07","酒食":"sheet_life-05","饰品":"sheet_life-03",
-"法器":"sheet_faqi-07","书籍":"sheet_life-09","花草":"sheet_danyao-09","材料":"sheet_cailiao-01","杂物":"sheet_life-16"};
+/* 大类代表图（名称未命中时的兜底图）：v18 起用圆圆自生 P2 九宫格裁片（assets/ui/cat_*.png），
+   分不清类别时返回空串，界面层再退到 emoji 兜底（ui 的 ITEM_ICON） */
+const CAT_ICONS = {"丹药":"cat_danyao","食物":"cat_food","酒食":"cat_wine","饰品":"cat_jewel",
+"法器":"cat_weapon","书籍":"cat_book","花草":"cat_herb","材料":"cat_material","杂物":"cat_misc"};
 function itemIconPath(name, cat){
-  const cell = ITEM_ICONS[name] || CAT_ICONS[cat];
-  return cell ? "../assets/icons/cells/" + cell + ".webp" : "";
+  const named = ITEM_ICONS[name];
+  if(named) return "../assets/icons/cells/" + named + ".webp";
+  const cc = CAT_ICONS[cat];
+  return cc ? "../assets/ui/" + cc + ".png" : "";
 }
 
 /* ── NPC 头像池（MANIFEST 逐格标签；sex 为空 = 不限性别） ── */
