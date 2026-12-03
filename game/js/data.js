@@ -56,9 +56,10 @@ v14：固定地点扩至 11 个；「本宗山门 / 师尊峰头」不在此表�
 按玩家宗门动态生成并置于列表首位（旧版写死的「青云宗 · 山门」条目已移除）。
 img = assets/locations/ 下的文件名（不带扩展名）；无专属图的地点给 cat，
 取图走 LOC_CAT_IMG 分类兜底（v19：分类正图已补，圆圆自生 P7 五图 →
-assets/locations/cat_*.webp；林、谷两类暂借「山」图，等后续补图）。 */
+assets/locations/cat_*.webp；林、谷两类暂借「山」图。v39：「谷」已补正图
+（圆圆自生樱花瀑布谷 → cat_gu），仅「林」仍借「山」图）。 */
 const LOC_CATS = ["山","水","城","秘境","荒原","林","谷"];
-const LOC_CAT_IMG = {"山":"cat_shan","水":"cat_shui","城":"cat_cheng","秘境":"cat_mijing","荒原":"cat_huangye","林":"cat_shan","谷":"cat_shan"};
+const LOC_CAT_IMG = {"山":"cat_shan","水":"cat_shui","城":"cat_cheng","秘境":"cat_mijing","荒原":"cat_huangye","林":"cat_shan","谷":"cat_gu"};
 const LOCATIONS = [
 {id:"fangshi", name:"落霞坊市", desc:"散修与宗门弟子混杂的坊市，五店林立，消息最灵通的地方。", img:"loc_fangshi", cat:"城"},
 {id:"wanhua", name:"万花谷", desc:"四季花开不败，谷中多医修与花灵，香气有安神之效。", img:"loc_wanhua", cat:"谷"},
@@ -71,9 +72,22 @@ const LOCATIONS = [
 {id:"linyuan", name:"临渊城", desc:"依灵脉而建的修士大城，散修云集，拍卖行与任务堂都在此城。", cat:"城"},
 {id:"guzhanchang", name:"古战场遗迹", desc:"上古正魔大战的旧址，残兵断旗半埋土中，夜里偶有金铁之声。", cat:"荒原"}
 ];
-/* 地点取图：专属图优先，无专属图按分类兜底（返回文件名，不带扩展名） */
+/* v39：宗门专属山门图（圆圆自生）——仅弟子线本宗山门查此表；师尊线峰头
+不查、维持 engine.homeLocation 给的 loc_yunmeng；未列宗门回落默认 loc_qingyun。
+home 地点由 engine.homeLocation 动态生成：弟子线名为「宗门 · 山门」、
+师尊线名为「宗门 · 峰名」，locImgFile 据此识别路线，只给弟子线换图。 */
+const SECT_HOME_IMG = {"碧波水府":"loc_bibo","寒月宫":"loc_hanyue"};
+function sectHomeImgFile(loc){
+  if(!loc || !loc.home || !loc.name) return "";
+  const suffix = " · 山门";
+  if(!loc.name.endsWith(suffix)) return "";
+  return SECT_HOME_IMG[loc.name.slice(0, -suffix.length)] || "";
+}
+/* 地点取图：宗门专属山门图（弟子线 home）→ 专属图 → 分类兜底（返回文件名，不带扩展名） */
 function locImgFile(loc){
   if(!loc) return "";
+  const home = sectHomeImgFile(loc);
+  if(home) return home;
   if(loc.img) return loc.img;
   return LOC_CAT_IMG[loc.cat] || "loc_yunmeng";
 }
