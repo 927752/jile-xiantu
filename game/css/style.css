@@ -1528,17 +1528,18 @@ button .ic{pointer-events:none}
    ≥226/255 近纯纸色、横向全幅均匀；顶部花水区约占前 26%，纸面二左上书法尾
    扫到约 33%——故 feed 顶部留 27vh 让首行落进留白区（顶栏约 57px 垫在其上，
    首行实际落在约 34% 处，两张图都安全）；底部远山带（85% 以下）局部有深色
-   山形（纸面二最暗约 93/255），字滚过时靠 .paper .story-veil 的无边框暖白
-   渐变（下半渐强）兜底可读性——那是雾不是框。 */
+   山形（纸面二最暗约 93/255）——v62 当时靠 .paper .story-veil 的暖白渐变
+   兜底可读性；该渐变连同剧情页一切渐变/罩层已于 v66 全撤（圆圆原话「不要
+   这个渐变效果了」「直接就全显示吧」），现行口径见文末 v66 段。 */
 
 /* ── 底图：纸面类（图走 CSS 相对路径 → game/assets/） ── */
 .story-bg-wrap.paper .story-bg{inset:0;filter:none;background-position:center top}
 .story-bg-wrap.paper1 .story-bg{background-image:url("../assets/story_bg.webp")}
 .story-bg-wrap.paper2 .story-bg{background-image:url("../assets/story_bg2.webp")}
-.story-bg-wrap.paper .story-veil{opacity:1;background:linear-gradient(180deg,rgba(250,247,239,0) 50%,rgba(250,247,239,.34) 82%,rgba(250,247,239,.55))}
+.story-bg-wrap.paper .story-veil{opacity:0;background:none}/* v66：纸面模式 veil 直接不显形（原暖白渐变已撤） */
 
-/* ── 阅读流版心：顶部让开花水区，左右留白取纸面安全区 ── */
-.story-feed{padding:27vh 24px 30px}
+/* ── 阅读流版心：常规 padding（v66 起不再为花带留专区，整幅图全显示） ── */
+.story-feed{padding:16px 24px 30px}
 
 /* ── 回合无框：框图/底色/阴影/filter 全退，字直接落纸；回合间细线分隔 ── */
 .story-feed .turn:not(.guide-card){background:none;border:none;border-image:none;border-radius:0;box-shadow:none;filter:none;padding:0 0 24px;margin-bottom:24px;color:#3B3A36}
@@ -1569,8 +1570,8 @@ button .ic{pointer-events:none}
 #view-story .choice-btn:disabled{background:none;color:#9A978C;filter:none;text-shadow:none}
 #view-story .choice-btn:disabled .ch-no{border-color:rgba(120,118,108,.35);color:#9A978C;background:none}
 
-/* ── 顶栏无框浮字：去掉底板，只留一道自上而下的纸色淡晕托住题头 ── */
-#view-story .story-head{background:linear-gradient(180deg,rgba(251,247,239,.68),rgba(251,247,239,0));border-bottom:none;box-shadow:none}
+/* ── 顶栏无框：底板与渐变全退（v66），只剩文字与纸色晕影托字 ── */
+#view-story .story-head{background:none;border-bottom:none;box-shadow:none}
 #view-story .story-loc{color:#22332F;text-shadow:0 1px 0 rgba(251,247,239,.9),0 0 10px rgba(251,247,239,.65)}
 #view-story .story-time{color:rgba(34,51,47,.8);text-shadow:0 1px 0 rgba(251,247,239,.9),0 0 8px rgba(251,247,239,.6)}
 
@@ -1600,7 +1601,9 @@ button .ic{pointer-events:none}
    首末行不进渐隐区、照常清晰），花带下沿再叠一层纸色晕染（veil 的
    --band 层），画与纸互相融、看不出分界线。底部同理：feed 一直铺到远
    山区上方，下沿渐隐，远山上的字靠 veil 下段暖白渐变兜底（本轮略加
-   强），不加框、不加实线。输入行/快捷钮那条的原有分隔不在本轮范围。 */
+   强），不加框、不加实线。输入行/快捷钮那条的原有分隔不在本轮范围。
+   ※ ⑤ 的花带避让（margin/mask/--band 晕染）与 ④ 的顶栏浮字已于 v66 全撤
+   （圆圆原话「不要这个渐变效果了」「直接就全显示吧」），现行口径见文末 v66 段。 */
 
 /* ② 段间分隔线全撤（v62 的实线在本段后置覆盖为 none，段间只靠留白） */
 .story-feed .turn:not(.guide-card):not(:last-child){border-bottom:none}
@@ -1624,17 +1627,8 @@ button .ic{pointer-events:none}
 #view-story .story-loc{font-weight:700;font-size:1.03rem}
 #view-story .story-loc::before{content:"❙";color:#A83C2A;font-weight:400;margin-right:7px}
 
-/* ⑤ 花带：纸面模式下顶栏浮字、feed 视口自花带下沿起、上下沿渐隐 */
-#view-story.paper-on{position:relative}
-#view-story.paper-on .story-head{position:absolute;top:0;left:0;right:0;z-index:3}
-#view-story.paper-on .story-feed{margin-top:23vh;padding:4vh 24px 5vh;-webkit-mask-image:linear-gradient(180deg,transparent 0,#000 3.5vh,#000 calc(100% - 3.5vh),transparent 100%);mask-image:linear-gradient(180deg,transparent 0,#000 3.5vh,#000 calc(100% - 3.5vh),transparent 100%)}
-#view-story.paper-on .story-feed.pf2{margin-top:32vh}
-
-/* ⑤ 底图侧晕染：花带下沿一层纸色雾（--band 与 feed 的 margin-top 同值，两处
-   对齐），向下减淡融进纸面；远山段暖白渐变较 v62 略加强，兜字压山时的可读性 */
-.story-bg-wrap.paper1{--band:23vh}
-.story-bg-wrap.paper2{--band:32vh}
-.story-bg-wrap.paper .story-veil{background:linear-gradient(180deg,rgba(250,247,239,0) calc(var(--band,23vh) - 8vh),rgba(250,247,239,.40) var(--band,23vh),rgba(250,247,239,0) calc(var(--band,23vh) + 9vh)),linear-gradient(180deg,rgba(250,247,239,0) 42%,rgba(250,247,239,.38) 80%,rgba(250,247,239,.66))}
+/* ⑤ 花带避让 / 顶栏浮字 / feed 上下渐隐 mask / veil --band 晕染：已于 v66 全撤
+   （顶栏回文档流、feed 无专区 margin 无 mask、veil 纸面不显形），见文末 v66 段 */
 
 /* ═══════════════ v65 · 真机热修三宗罪（圆圆 vivo + 百度壳真机截图实证，云端桌面验收没复现） ═══════════════
    ① 纸面底图被糊：纸面模式下旧 blurred 路径在真机上没退干净（截图里纸面图顶部
@@ -1655,19 +1649,10 @@ button .ic{pointer-events:none}
       花区上。本段以 #view-story.paper-on 高作用域把这几行的颜色钉回 v62 定版
       墨色系并摘掉浅色光晕 text-shadow；题头浮字（地点名/时间）一并复核钉死。 */
 
-/* ② 包裹层：接过 feed 的 flex 份额与花带 margin；渐隐条只在纸面模式显形 */
+/* ② 包裹层：只余 flex 容器本职（v66 起无 margin、无罩条——.story-fade 罩条与
+   花带 margin、feed 的 mask 摘除型覆盖均已删除，mask 源头在 v63 段已连根拔掉） */
 .story-feed-wrap{position:relative;z-index:1;flex:1;display:flex;min-height:0}
 .story-feed-wrap .story-feed{flex:1;min-height:0}
-.story-fade{position:absolute;left:0;right:0;height:3.5vh;pointer-events:none;z-index:2;opacity:0}
-.story-fade-top{top:0;background:linear-gradient(180deg,rgba(250,247,239,.92),rgba(250,247,239,0))}
-.story-fade-bottom{bottom:0;background:linear-gradient(0deg,rgba(250,247,239,.92),rgba(250,247,239,0))}
-#view-story.paper-on .story-fade{opacity:1}
-#view-story.paper-on .story-feed-wrap{margin-top:23vh}
-#view-story.paper-on .story-feed-wrap.pf2w{margin-top:32vh}
-/* ② feed 本人摘 mask、花带 margin 归零（后置覆盖 v63 同名规则；pf2 的更高
-   作用域规则另起一条同级覆盖，margin 与 mask 一并摘净） */
-#view-story.paper-on .story-feed{margin-top:0;-webkit-mask-image:none;mask-image:none}
-#view-story.paper-on .story-feed.pf2{margin-top:0;-webkit-mask-image:none;mask-image:none}
 
 /* ①+② 背景层子层永不拦截触摸；纸面底图变换以 ID 级作用域 + !important 归零 */
 .story-bg,.story-veil{pointer-events:none}
@@ -1683,3 +1668,28 @@ button .ic{pointer-events:none}
 /* ③ 题头浮字在纸面模式下的可读性复核（地点名黛青墨、时间灰黛，纸色晕影保留托字） */
 #view-story.paper-on .story-loc{color:#22332F}
 #view-story.paper-on .story-time{color:rgba(34,51,47,.82)}
+
+/* ═══════════════ v66 · 剧情页减法（圆圆原话：「不要这个渐变效果了」「直接就全显示吧」「都别做边框了」） ═══════════════
+   玩家对 v63/v65 的渐隐减淡一整套下了撤除令：太绕、不要。本轮把剧情页一切
+   渐变 / 淡出 / 罩层 / 边框全撤，回到最素的形态——整幅纸面图全显示，顶栏回
+   文档流占位，文字从顶栏下方开始正常排、正常滚，不为花带留专区、不做交界
+   减淡。撤除清单（均已就地清理，非靠后置覆盖）：
+   · 上下渐隐罩条 .story-fade-top/.story-fade-bottom——index.html 元素与本文件
+     样式一并删除（v65 段只剩 #story-feed-wrap 的 flex 本职）；
+   · feed 的 mask 渐隐（v63 源头规则整条删除，v65 的「摘除型」覆盖随之退役）；
+   · .story-veil 在纸面模式下的全部纸色渐变（v62 的下段渐强 + v63 的 --band
+     晕染层）——veil 改为纸面模式直接不显形（见下方兜底钉死）；blurred 时代的
+     veil 是心魔/地点图口径，不在纸面作用域内，未动；
+   · 花带避让 margin 23vh/32vh（feed 与包裹层两处）+ feed 的 27vh 顶 padding
+     ——feed 回常规 padding（16px 24px 30px），上距 = 顶栏高度 + 常规 padding；
+   · 顶栏浮字（paper-on 下 position:absolute）与顶栏纸色渐变底——顶栏回文档
+     流、无背景、无边框、无阴影（v62 段就地改 background:none）。
+   保留清单（玩家点名要的与本轮无关的，一律不误伤）：逐行虚线格线（v63）、
+   酒馆式分色（v62/v63）、首字放大、选项入流 + 朱砂字标行、题头 ❙ 竖条式样、
+   v65 的纸面不糊双保险（:not(.paper) 作用域 + ID 级 !important 归零）与纸面
+   墨色接管、覆盖层 pointer-events:none。心魔劫口径不受影响（本就不走纸面）。
+   JS 侧：renderStory 的 paper-on 打标保留（仅余 v65 墨色作用域用途）；pf2 /
+   pf2w 打标保留但对应样式已全撤、成惰性标记（ui.js ui66 头注）。本段只放
+   两条兜底钉死，防旧规则日后被翻出来复活： */
+.story-bg-wrap.paper .story-veil{opacity:0 !important;background:none !important}
+#view-story .story-head{background:none !important}
