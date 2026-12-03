@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/noto-serif-sc@5.2.5/index.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/lxgw-wenkai@5.2.5/index.css">
-<link rel="stylesheet" href="css/style.css?v=31">
+<link rel="stylesheet" href="css/style.css?v=32">
 </head>
 <body>
 <div id="app">
@@ -88,7 +88,7 @@
     <header class="page-head">
       <button class="back-btn" id="create-back">‹</button>
       <h2>创建角色</h2>
-      <button class="head-act" id="btn-quick-start">快速开局 ⚡</button>
+      <button class="head-act" id="btn-quick-start">快速开局</button>
     </header>
     <div class="page-scroll">
       <p class="form-note">以下内容由你亲笔填写，系统原样保存，绝不经 AI 改写。</p>
@@ -152,26 +152,26 @@
         <div class="story-loc" id="story-loc">青云宗 · 山门</div>
         <div class="story-time" id="story-time">仙历元年正月初一</div>
       </div>
-      <button class="head-act" id="btn-undo" title="回溯到上一回合">↩ 回溯</button>
+      <button class="head-act" id="btn-undo" title="回溯到上一回合"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.5 5.5 4 10l4.5 4.5"/><path d="M4.2 10H14a6 6 0 0 1 0 12h-3"/></svg>回溯</button>
     </header>
     <div id="story-feed" class="story-feed"></div>
     <div id="choice-bar" class="choice-bar"></div>
     <div class="input-bar">
       <input id="story-input" type="text" placeholder="输入你的行动…" maxlength="500">
-      <button id="btn-send" class="btn-send">➤</button>
+      <button id="btn-send" class="btn-send" aria-label="发送"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 3 10.4 13.6"/><path d="M21 3 14.6 20.6 10.4 13.6 3.4 9.4 21 3Z"/></svg></button>
     </div>
     <div class="director-bar">
-      <button class="dir-btn" data-dir="time">⏳ 推进一天</button>
-      <button class="dir-btn" data-dir="rest">🛌 休整一晚</button>
-      <button class="dir-btn" data-dir="quests">📜 看任务</button>
-      <button class="dir-btn" id="btn-inspire" data-act="inspire">💡 没灵感了</button>
+      <button class="dir-btn" data-dir="time">推进一天</button>
+      <button class="dir-btn" data-dir="rest">休整一晚</button>
+      <button class="dir-btn" data-dir="quests">看任务</button>
+      <button class="dir-btn" id="btn-inspire" data-act="inspire">没灵感了</button>
     </div>
   </section>
 
   <!-- ══════════ 抽屉面板 ══════════ -->
   <div id="drawer-mask" class="mask hidden"></div>
   <aside id="drawer" class="drawer hidden">
-    <header class="drawer-head"><h3 id="drawer-title">面板</h3><button class="drawer-close" id="drawer-close">✕</button></header>
+    <header class="drawer-head"><h3 id="drawer-title">面板</h3><button class="drawer-close" id="drawer-close" aria-label="关闭"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M5 5l14 14M19 5L5 19"/></svg></button></header>
     <div id="drawer-body" class="drawer-body"></div>
   </aside>
 
@@ -188,7 +188,7 @@
 <script src="js/state.js?v=24"></script>
 <script src="js/engine.js?v=23"></script>
 <script src="js/fx.js?v=20"></script>
-<script src="js/ui31.js?v=31"></script>
+<script src="js/ui32.js?v=32"></script>
 <script src="js/main.js?v=11"></script>
 </body>
 </html>
