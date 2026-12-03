@@ -17,7 +17,6 @@ function loadSettings(){
     s = {
       apiProfiles: [],            // {id, name, base, key, model}
       activeProfileId: "",
-      demoMode: true,             // 无可用配置时自动演示模式；有配置后可手动开关
       worldbook: defaultWorldBook(),
       preset: defaultPreset()
     };
@@ -32,6 +31,21 @@ function loadSettings(){
   if(Array.isArray(s.preset)){
     const locked = s.preset.find(p => p.locked);
     if(locked) locked.content = SETTLEMENT_PROTOCOL;
+    /* 内置空白条目（系统000 人设 / 文风 / 自定义 1~4）：老设置缺哪条补哪条，
+       插在锁定条目之前；只补不改，玩家已填的内容永不覆盖，重复加载不重复补 */
+    const blanks = [
+      {id:"p-sys000", name:"系统000 · 人设"},
+      {id:"p-style-guide", name:"文风 · 文笔走向"},
+      {id:"p-custom-1", name:"自定义条目 1"},
+      {id:"p-custom-2", name:"自定义条目 2"},
+      {id:"p-custom-3", name:"自定义条目 3"},
+      {id:"p-custom-4", name:"自定义条目 4"}
+    ].filter(b => !s.preset.some(p => p.id === b.id))
+     .map(b => ({ id:b.id, name:b.name, role:"system", enabled:true, locked:false, type:"text", content:"（待填写）" }));
+    if(blanks.length){
+      const li = s.preset.findIndex(p => p.locked);
+      if(li >= 0) s.preset.splice(li, 0, ...blanks); else s.preset.push(...blanks);
+    }
   }
   return s;
 }
@@ -55,12 +69,11 @@ function newGameState(card){
     choices: [],
     turn: 0,
     questStep: 0,                                 // 主线骨架进度（MAIN_QUEST_STEPS 下标）
-    stage: "bind",                                // 开局流程锚点：bind→enter→master→daily（仅供 mock 与追踪条）
+    stage: "bind",                                // 开局流程锚点：bind→enter→master→daily（主线追踪条与主线触发用）
     memory: { core: [], long: [] },               // 核心记忆（梗概行）/ 长期记忆（大事记行）
     eventLog: [],                                 // 结算事件流水（供梗概生成与调试）
     snapshots: [],                                // 每回合快照（回溯用），上限 30
     settleLog: [],                                // 结算解析日志（失败也记录，清单：解析失败要留痕）
-    mockIdx: 0,                                   // 演示模式剧本轮转下标
     /* ── 二期系统状态 ── */
     quests: { active: [], done: 0, dailyDay: -1, weeklyWeek: -1, mainClaimed: [] }, // 任务：进行中/累计完成/刷新标记/主线已领
     heartVoices: [],                              // 心声存档 {npc, text, when, turn}
