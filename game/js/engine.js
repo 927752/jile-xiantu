@@ -612,6 +612,36 @@ const txt = data.choices && data.choices[0] && data.choices[0].message && data.c
 if(!txt) throw new Error("API 返回为空（模型没有给出任何内容）");
 return txt;
 }
+/* v59：拉取模型列表——GET {base}/models，与 callLLM 同一拼 URL 口径
+   （base 去尾斜杠再拼），带 Bearer 密钥；配置不全先经 assertApiUsable
+   快速失败、不发请求；30 秒超时；失败一律翻成玩家可读的原因。
+   返回模型 id 数组（去重、保接口原序）；空列表也作失败报出。 */
+async function fetchModelList(p){
+assertApiUsable(p);
+const url = String(p.base).trim().replace(/\/+$/,"") + "/models";
+const ctrl = new AbortController();
+const timer = setTimeout(() => ctrl.abort(), 30000);
+let res;
+try{
+res = await fetch(url, { method:"GET", headers:{ "Authorization":"Bearer " + p.key }, signal: ctrl.signal });
+}catch(e){
+if(ctrl.signal.aborted) throw new Error("拉取超时（30 秒没等到回应）——网络可能不稳，也可以手动填写模型名");
+throw new Error("网络错误，连不上这个接口——检查一下地址与网络，也可以手动填写模型名");
+}finally{ clearTimeout(timer); }
+const rawText = await res.text();
+if(!res.ok) throw apiHttpError(res.status, rawText);
+let data = null;
+try{ data = JSON.parse(rawText); }catch(e){}
+if(!data) throw new Error("接口返回的内容不是模型列表——接口地址可能填错，也可以手动填写模型名");
+const rows = Array.isArray(data.data) ? data.data : (Array.isArray(data.models) ? data.models : []);
+const ids = [];
+for(const r of rows){
+const id = typeof r === "string" ? r : (r && r.id);
+if(id && !ids.includes(String(id))) ids.push(String(id));
+}
+if(!ids.length) throw new Error("接口没返回可用模型，也可以手动填写模型名");
+return ids;
+}
 /* v33（审查 P0-3）：单次请求拆出 callLLMOnce，套 60 秒超时（AbortController）——
    此前 fetch 无超时，接口卡住时玩家只能干等浏览器自己的超时（可能数分钟）；
    v58：响应先读文本再解析，HTTP 错误与「回了网页」都翻成玩家可读的原因 */
