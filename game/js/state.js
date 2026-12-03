@@ -35,6 +35,8 @@ function loadSettings(){
   if(typeof s.npcPersona !== "boolean") s.npcPersona = true;
   /* v21 世界自运转开关：默认开（关掉后时间流逝不再触发江湖演化，已存传闻保留） */
   if(typeof s.worldTurn !== "boolean") s.worldTurn = true;
+  /* v23 NPC 来信开关：默认开（关掉后不再生成新信，已收到的信保留可读可回） */
+  if(typeof s.letters !== "boolean") s.letters = true;
   /* v16 主/副 API 分工：老设置迁移——当前启用配置自动视为主 API，副 API 留空；
      两个字段只存配置 id，配置本体仍在 apiProfiles 里 */
   if(typeof s.mainApiId !== "string") s.mainApiId = s.activeProfileId || (s.apiProfiles[0] ? s.apiProfiles[0].id : "");
@@ -103,7 +105,9 @@ function newGameState(card){
     stats: { breakthroughs: 0, realmsDone: 0 },   // 主线触发计数
     /* ── v21 世界自运转 ── */
     rumors: [],                                   // 江湖传闻 {id, date, type, rel, text, read}，上限 30 条
-    marketBuzz: null                              // 坊市价格风声 {cat, factor, expiresDay}，同一时间只留最新一条
+    marketBuzz: null,                             // 坊市价格风声 {cat, factor, expiresDay}，同一时间只留最新一条
+    /* ── v23 NPC 来信 ── */
+    letters: []                                   // 来信 {id, npcId, name, date, absDay, text, read, replied, replyText}，上限 30 封
   };
 }
 
@@ -121,6 +125,8 @@ function ensureState(st){
   /* v21：江湖传闻与坊市风声字段迁移（老档默认空） */
   if(!Array.isArray(st.rumors)) st.rumors = [];
   if(st.marketBuzz === undefined) st.marketBuzz = null;
+  /* v23：来信字段迁移（老档默认空信匣） */
+  if(!Array.isArray(st.letters)) st.letters = [];
   /* v16：记忆结构补齐 + AI 摘要水位线迁移（老档默认 0 = 尚未摘要过） */
   if(!st.memory) st.memory = { core: [], long: [] };
   if(!Array.isArray(st.memory.core)) st.memory.core = [];
@@ -141,6 +147,7 @@ function ensureState(st){
     for(const n of Object.values(st.npcs)){
       if(!n.portrait){ n.portrait = assignPortrait(n, used); if(n.portrait) used.add(n.portrait); }
       if(typeof n.persona !== "string") n.persona = "";   // v17：老档 NPC 小传字段迁移（空 = 尚未生成）
+      if(typeof n.lastLetterDay !== "number") n.lastLetterDay = -999999;   // v23：老档 NPC 来信冷却迁移（极小值 = 从未写过信）
     }
   }
   return st;
@@ -178,6 +185,12 @@ function advanceTime(state, days){
      typeof 守卫 + try 包裹：ui 未加载/开关关时静默跳过，绝不影响时间结算本身 */
   if(days >= 3 && typeof maybeWorldEvolve === "function"){
     try{ maybeWorldEvolve(state, days); }catch(e){}
+  }
+  /* v23：NPC 来信——同在时间推进落地后判定（好感门槛/冷却/概率都在 ui 侧
+     maybeNpcLetter 里把关，不限推进天数：日子一动，亲近的人就可能提笔）；
+     同样 typeof 守卫 + try 包裹，绝不影响时间结算本身 */
+  if(typeof maybeNpcLetter === "function"){
+    try{ maybeNpcLetter(state, days); }catch(e){}
   }
   return notes;
 }
