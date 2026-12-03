@@ -2,6 +2,7 @@
    v49（2026-12-03）约定写死：本文件自本轮起定名 ui.js，后续轮次直接改此
    文件、不再逐轮复制改名；缓存版本号靠 index.html 的统一 ?v= 每轮 +1。
    下方历轮版本头注释保留为变更沿革，不得删。 */
+/* ui75（2026-12-04）：v75「按人设生成数值」抢修（圆圆真机实测：每次要点好几下、提示「没读出数值」/「API 返回为空」、数值纹丝不动）——根因三层：① maxTokens 300 被推理型模型先耗在思考上、正文没出来就截断；② deepseek-flash 这类模型把输出全写进 reasoning_content、content 为空，旧取值直接报「返回为空」；③ 旧解析「首 { 到末 }」一刀切，带围栏/夹长推理必炸。本轮：maxTokens 300→1000；解析器加固在 engine.parseAiAttrs（剥围栏→配平块 parse→末块 parse→正则扫名值对）；取值经 callLLM 的 allowReasoning/returnFull 兜底——content 为空时对 reasoning_content 用同一解析器再抠一遍（只此定数线，全局取值口径不动）；第一次（副口径）无论调用失败还是解析失败，自动换另一口径（主）再试一次，只有一份可用配置时同线降温 0.2 再试，两次都失败才 toast 并写明两次各自原因；成功 toast 报「已按人设生成数值」+ 数值区短暂高亮（#attr-grid.attr-flash）。忙碌态「推演中…」+ disabled + aiAttrsBusy 同步守卫防触摸连点，finally 必放开。其余逻辑与 ui74 一致 */
 /* ui74（2026-12-04）：v74 上下文经济包（圆圆连问命中率/手动压缩/记不住事，亲点窗口 30、阈值 50）——四件：① 拼装顺序为缓存让路：易变的状态快照 marker 挪到预设整表之末（默认表在 data.js、存量迁移在 state.loadSettings），assembleMessages 的近期剧情窗口改读 settings.recentWindow（engine 侧）；世界书「角色前/角色后」锚点改以剧情区为界（口径见 engine assembleMessages 头注）。② 原文窗口可调：settings.recentWindow（默认 30，滑杆 6–60），summaryPendingCount 与拼装同口径读它，再无写死的 14。③ 摘要阈值可调 + 加长：settings.summaryThreshold（默认 50，滑杆 10–100）替代写死的 8；摘要目标 150–250 字放宽到 300–450 字，本文件单条截断 400→600，state 侧核心记忆封顶同步放宽（单条 600 / 总量 3000 / 合并体 450）。④ 手动压缩：系统面板「立即压缩」钮（#sys-compress-now）——runAutoSummary 抽出 {manual} 入口并回传收束条数：手动忽略阈值、把滑出窗口的未摘要条目一次清零，忙碌态防连点（与自动摘要共用 summarizing 守卫），完成 toast 报条数，失败不推进水位（与自动同口径）；无待压缩条目时按钮置灰、说明行实时带当前待压缩条数。两个新滑杆在自动摘要行下方（#sys-recent-window / #sys-summary-threshold，徽标显当前值），绑定照 v55 心魔滑杆口径（input 即存、change 补 toast）。另：预设页「＋ 添加条目」的插入点由「末位之前」改为「锁定条目之前」——快照 marker 垫底后，末位之前是快照，新条目须仍落在自定义区（结算协议之前）。其余逻辑与 ui72 一致 */
 /* ui72（2026-12-04）：v72 按人设生成数值（圆圆提：能不能根据人设让 AI 给数值，先调用一次 API）——建角页十维区在「重新随机」旁加「按人设生成数值」钮（#btn-ai-attrs）：点击读建角草稿，人设来源 engine.personaSourceText（主控人设优先、外貌+触发偏好兜底、三处皆空先 toast 提示写一点、不发调用）；未配 API 走现行 openApiMissingPrompt 引导；经副 API（callLLM role "sub"、无副回落主、按 v64 口径不落主回合 usage 账）一次性请 engine.buildAttrGenMessages 组装的定数请求（人设全文 + 已选定性项 + data.attrBandsFor 区间——与 rollAttributes 掷骰同源同表），回值经 engine.parseAiAttrs 抠 JSON 并逐项 clamp 进区间，合并落进 pendingAttrs 再 renderAttrs——只是定个底子，之后逐项重随/全部重随照旧兼容。失败口径：调用失败或解析不出 → toast 说清、pendingAttrs 原样不动，绝不清空或锁死表单；生成期间按钮忙碌态（推演中…+ disabled + aiAttrsBusy 守卫）防连点，finally 必放开。只许建角页亲手点，不在任何别处自动触发。其余逻辑与 ui71 一致 */
 /* ui71（2026-12-04）：v71 主控人设格（圆圆点破：建角页「外貌」「触发偏好」两个 200 字小框是主控人设的雏形，但格子小、有字数限制，主角没有一段能自由写的人设）——补正式的「主控人设」：建角页在触发偏好后新增长文本域（rows=8、maxlength=PERSONA_MAX 3000、计数小字「已写 N / 3000」，与外貌/触发偏好并存不合并），readCardDraft 落 card.persona（slice 钳制兜底），快速开局留空不拦；角色面板在所在地行与十维属性之间加「主控人设」一节（同款长文本域 + 保存钮，data-act=save-persona 写回 card.persona 并即存自动档）；计数走一份 document 委托 input 监听（建角页/面板两处共用）。注入侧在 engine.buildStateSnapshot：主角档案处独拼一节【主控人设】，非空才拼、原文照拼不裁剪；state.ensureState 给老档 card.persona 缺失按空补齐。persona 随 card 走存档序列化，导出导入不丢。其余逻辑与 ui70 一致 */
@@ -507,13 +508,16 @@ function rerollOneAttr(n){
   if(!pendingAttrs) pendingAttrs = fresh; else pendingAttrs[n] = fresh[n];
   renderAttrs();
 }
-/* ─────────── v72：按人设生成数值 ───────────
+/* ─────────── v72 按人设生成数值 · v75 抢修 ───────────
    玩家写完主控人设后亲手点一次：请副 API（无副回落主）读人设给十维定数，
    替代纯随机掷骰——只是定个底子，落值后逐项重随/全部重随照旧。
    区间与解析在 data.attrBandsFor / engine.buildAttrGenMessages /
    engine.parseAiAttrs：回值逐项 clamp 进与掷骰同源的区间才准落控件。
-   失败绝不动 pendingAttrs：没写人设先提示、没配 API 走引导弹窗、
-   调用/解析失败 toast 说清；生成中忙碌态防连点，任何出口都放开。 */
+   v75 抢修（根因见文件头 ui75 注）：maxTokens 1000 防推理截断；content 为空
+   时对 reasoning_content 再抠一遍；第一次失败自动换线重试一次（另一口径，
+   或同线降温），两次都失败才 toast 并写明两次各自的原因——绝不静默。
+   失败绝不动 pendingAttrs：没写人设先提示、没配 API 走引导弹窗；
+   生成中忙碌态防连点（同步守卫 + disabled），任何出口都放开。 */
 let aiAttrsBusy = false;
 async function genAttrsFromPersona(){
   if(aiAttrsBusy) return;
@@ -524,16 +528,34 @@ async function genAttrsFromPersona(){
   const btn = $("#btn-ai-attrs");
   aiAttrsBusy = true;
   if(btn){ btn.disabled = true; btn.textContent = "推演中…"; }
-  try{
-    const raw = await callLLM(settings, buildAttrGenMessages(draft, src), "sub", { maxTokens: 300, temperature: 0.4 });
-    const got = parseAiAttrs(raw, draft);
-    if(!got){ toast("这次数值没推演出来——接口回的内容认不全，原有数值没动，可以再点一次", 3600); return; }
+  const msgs = buildAttrGenMessages(draft, src);
+  const sub = pickApi(settings, "sub"), main = pickApi(settings, "main");
+  const twoLines = !!(sub && main && sub.id !== main.id);
+  /* 一次尝试：指定配置发定数请求；正文先抠、正文空/抠不出再对推理内容抠。
+     返回 { got } 或 { why }（why 已是玩家可读的原因） */
+  const attempt = async (profile, temperature) => {
+    let r;
+    try{
+      r = await callLLM(settings, msgs, "sub", { maxTokens: 1000, temperature, profile, returnFull: true, allowReasoning: true });
+    }catch(e){ return { why: turnErrText(e) }; }
+    let got = parseAiAttrs(r && r.text, draft);
+    if(!got && r && r.reasoning) got = parseAiAttrs(r.reasoning, draft);
+    return got ? { got } : { why: "没读出数值（接口回了内容，但里面认不出十维数值）" };
+  };
+  const land = got => {
     if(!pendingAttrs) pendingAttrs = rollAttributes(draft);
     Object.assign(pendingAttrs, got);
     renderAttrs();
-    toast("已按人设定下根骨——哪项不合意，点它行尾的小钮还能逐项重随", 3000);
-  }catch(e){
-    toast("这次数值没推演出来：" + turnErrText(e) + "（原有数值没动）", 3600);
+    const grid = $("#attr-grid");
+    if(grid && grid.classList){ grid.classList.remove("attr-flash"); void grid.offsetWidth; grid.classList.add("attr-flash"); setTimeout(() => grid.classList.remove("attr-flash"), 1400); }
+  };
+  try{
+    const first = await attempt(sub, 0.4);
+    if(first.got){ land(first.got); toast("已按人设生成数值——哪项不合意，点它行尾的小钮还能逐项重随", 3000); return; }
+    const second = twoLines ? await attempt(main, 0.4) : await attempt(sub, 0.2);
+    if(second.got){ land(second.got); toast("已按人设生成数值（换了条线才推演出来）——哪项不合意，点它行尾的小钮还能逐项重随", 3200); return; }
+    toast("这次数值没推演出来——头一次（" + (twoLines ? "副线" : "这条线") + "）：" + first.why
+      + "；再试（" + (twoLines ? "主线" : "同线降温") + "）：" + second.why + "。原有数值没动，可以再点一次", 5200);
   }finally{
     aiAttrsBusy = false;
     if(btn){ btn.disabled = false; btn.textContent = "按人设生成数值"; }
