@@ -81,25 +81,26 @@ function initOrb(){
       wrap.style.left = saved.x + "px"; wrap.style.top = saved.y + "px"; wrap.style.bottom = "auto";
     }
   }catch(e){}
-  let drag = null;
-  const onMove = e => {
+  /* 拖动：触摸事件为主（安卓 WebView 最稳），鼠标兜底 */
+  let drag = null, lastTouchEnd = 0;
+  function dragStart(x, y){
+    const wr = wrap.getBoundingClientRect(), ar = app.getBoundingClientRect();
+    drag = { sx:x, sy:y, lx: wr.left - ar.left, ly: wr.top - ar.top, ar, moved:false };
+    wrap.classList.add("dragging");
+  }
+  function dragMove(x, y){
     if(!drag) return;
-    const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
+    const dx = x - drag.sx, dy = y - drag.sy;
     if(!drag.moved && Math.abs(dx) + Math.abs(dy) < 6) return;
     drag.moved = true;
-    const ar = drag.ar;
-    let x = drag.lx + dx, y = drag.ly + dy;
-    x = Math.max(2, Math.min(x, ar.width - 70));
-    y = Math.max(2, Math.min(y, ar.height - 70));
-    wrap.style.left = x + "px"; wrap.style.top = y + "px"; wrap.style.bottom = "auto";
-  };
-  const onUp = () => {
+    let nx = Math.max(2, Math.min(drag.lx + dx, drag.ar.width - 70));
+    let ny = Math.max(2, Math.min(drag.ly + dy, drag.ar.height - 70));
+    wrap.style.left = nx + "px"; wrap.style.top = ny + "px"; wrap.style.bottom = "auto";
+  }
+  function dragEnd(){
     if(!drag) return;
     const wasDrag = drag.moved;
     drag = null; wrap.classList.remove("dragging");
-    window.removeEventListener("pointermove", onMove);
-    window.removeEventListener("pointerup", onUp);
-    window.removeEventListener("pointercancel", onUp);
     if(wasDrag){
       try{ localStorage.setItem(POS_KEY, JSON.stringify({ x: parseFloat(wrap.style.left) || 0, y: parseFloat(wrap.style.top) || 0 })); }catch(e){}
       return;
@@ -108,17 +109,14 @@ function initOrb(){
     orb.classList.remove("pop"); void orb.offsetWidth; orb.classList.add("pop");
     if(window.FX) FX.burstAt(0.22, 0.72);
     $("#sys-bubble-txt").textContent = SYS000_LINES[Math.floor(Math.random() * SYS000_LINES.length)];
-  };
-  wrap.style.touchAction = "none";
-  wrap.addEventListener("pointerdown", e => {
-    e.preventDefault();
-    const wr = wrap.getBoundingClientRect(), ar = app.getBoundingClientRect();
-    drag = { sx: e.clientX, sy: e.clientY, lx: wr.left - ar.left, ly: wr.top - ar.top, ar, moved:false };
-    wrap.classList.add("dragging");
-    window.addEventListener("pointermove", onMove);
-    window.addEventListener("pointerup", onUp);
-    window.addEventListener("pointercancel", onUp);
-  });
+  }
+  wrap.addEventListener("touchstart", e => { dragStart(e.touches[0].clientX, e.touches[0].clientY); }, { passive:true });
+  document.addEventListener("touchmove", e => { if(drag){ e.preventDefault(); dragMove(e.touches[0].clientX, e.touches[0].clientY); } }, { passive:false });
+  document.addEventListener("touchend", () => { if(drag){ lastTouchEnd = Date.now(); dragEnd(); } });
+  document.addEventListener("touchcancel", () => { drag = null; wrap.classList.remove("dragging"); });
+  wrap.addEventListener("mousedown", e => { if(Date.now() - lastTouchEnd < 500) return; dragStart(e.clientX, e.clientY); });
+  document.addEventListener("mousemove", e => { if(drag) dragMove(e.clientX, e.clientY); });
+  document.addEventListener("mouseup", () => { if(drag && Date.now() - lastTouchEnd >= 500) dragEnd(); });
 }
 
 /* ─────────── 建角 ─────────── */
