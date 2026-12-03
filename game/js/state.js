@@ -31,6 +31,8 @@ function loadSettings(){
   if(typeof s.orbTalk !== "boolean") s.orbTalk = true;
   /* v16 AI 自动摘要开关：默认开（关掉后核心记忆只走规则流水账梗概） */
   if(typeof s.autoSummary !== "boolean") s.autoSummary = true;
+  /* v17 NPC 人设小传开关：默认开（关掉后新人物不再生成小传，已生成的小传保留展示与注入） */
+  if(typeof s.npcPersona !== "boolean") s.npcPersona = true;
   /* v16 主/副 API 分工：老设置迁移——当前启用配置自动视为主 API，副 API 留空；
      两个字段只存配置 id，配置本体仍在 apiProfiles 里 */
   if(typeof s.mainApiId !== "string") s.mainApiId = s.activeProfileId || (s.apiProfiles[0] ? s.apiProfiles[0].id : "");
@@ -130,6 +132,7 @@ function ensureState(st){
     const used = new Set(Object.values(st.npcs).map(n => n.portrait).filter(Boolean));
     for(const n of Object.values(st.npcs)){
       if(!n.portrait){ n.portrait = assignPortrait(n, used); if(n.portrait) used.add(n.portrait); }
+      if(typeof n.persona !== "string") n.persona = "";   // v17：老档 NPC 小传字段迁移（空 = 尚未生成）
     }
   }
   return st;
