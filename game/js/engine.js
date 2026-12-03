@@ -569,8 +569,52 @@ function hasSubApi(settings){
 const p = pickApi(settings, "sub");
 return!!(p && p.base && p.key);
 }
+/* v58：报错必须玩家可读——HTTP 状态翻成人话，并尽量带上接口自己回的那句
+   错误说明（如「模型不存在」原文）；配置不全/地址格式不对在发请求之前就
+   快速失败，绝不让玩家对着空地址干等到超时 */
+function providerErrMsg(bodyText){
+try{
+const j = JSON.parse(bodyText);
+const m = j && j.error && (j.error.message || j.error.code);
+if(m) return String(m).slice(0, 90);
+}catch(e){}
+return "";
+}
+function apiHttpError(status, bodyText){
+const hints = {
+400: "请求被接口拒绝——模型名或参数可能不对",
+401: "密钥可能不对，或已经失效",
+403: "密钥没有这个权限，或被接口拒绝",
+404: "没找到这个接口——接口地址可能填错",
+429: "请求太频繁，或额度不足",
+500: "接口那边出了问题", 502: "接口那边出了问题", 503: "接口那边暂时忙不过来", 504: "接口那边响应太慢"
+};
+let msg = "接口返回 " + status + "：" + (hints[status] || "请求没有成功");
+const pm = providerErrMsg(bodyText);
+if(pm && !msg.includes(pm)) msg += "（接口原话：" + pm + "）";
+const e = new Error(msg);
+e.status = status;
+return e;
+}
+/* 发请求前的配置体检：缺地址/缺密钥/地址不是 http(s) 开头——立即抛可读错，不重试 */
+function assertApiUsable(p){
+if(!p) throw new Error("尚未接入模型：先到「系统 → API 设置」填好接口地址与密钥");
+if(!p.base || !String(p.base).trim()) throw new Error("接口地址还没填：到「系统 → API 设置」补上接口地址");
+if(!/^https?:\/\//i.test(String(p.base).trim())) throw new Error("接口地址不对：要填以 https:// 开头的完整地址（现在填的像是缺了开头）");
+if(!p.key || !String(p.key).trim()) throw new Error("密钥还没填：到「系统 → API 设置」补上密钥");
+}
+/* 整段响应 → 正文：不是 JSON（如地址填错打到了网页、回了一页 HTML）给可读错 */
+function chatContentFromJson(rawText){
+let data = null;
+try{ data = JSON.parse(rawText); }catch(e){}
+if(!data) throw new Error("接口返回的内容不是模型响应——接口地址可能填错（回过来的像是一页网页）");
+const txt = data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
+if(!txt) throw new Error("API 返回为空（模型没有给出任何内容）");
+return txt;
+}
 /* v33（审查 P0-3）：单次请求拆出 callLLMOnce，套 60 秒超时（AbortController）——
-   此前 fetch 无超时，接口卡住时玩家只能干等浏览器自己的超时（可能数分钟） */
+   此前 fetch 无超时，接口卡住时玩家只能干等浏览器自己的超时（可能数分钟）；
+   v58：响应先读文本再解析，HTTP 错误与「回了网页」都翻成玩家可读的原因 */
 async function callLLMOnce(url, p, body){
 const ctrl = new AbortController();
 const timer = setTimeout(() => ctrl.abort(), 120000);
@@ -581,17 +625,15 @@ headers:{ "Content-Type":"application/json", "Authorization":"Bearer " + p.key},
 body: JSON.stringify(body),
 signal: ctrl.signal
 });
-if(!res.ok){ const e = new Error("API 请求失败：" + res.status); e.status = res.status; throw e; }
-const data = await res.json();
-const txt = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
-if(!txt) throw new Error("API 返回为空");
-return txt;
+const rawText = await res.text();
+if(!res.ok) throw apiHttpError(res.status, rawText);
+return chatContentFromJson(rawText);
 }finally{ clearTimeout(timer); }
 }
 async function callLLM(settings, messages, role, opts){
 const p = pickApi(settings, role || "main");
-if(!p) throw new Error("未配置 API");
-const url = p.base.replace(/\/+$/,"") + "/chat/completions";
+assertApiUsable(p);   /* v58：配置不全先快速失败，不发空请求干等 */
+const url = String(p.base).trim().replace(/\/+$/,"") + "/chat/completions";
 /* opts（v17）：杂活可传 { maxTokens } 压低单次输出上限省额度；{ temperature } 覆盖默认温度 */
 const body = { model: p.model || "gpt-4o-mini", messages,
 temperature: (opts && typeof opts.temperature === "number") ? opts.temperature : 0.85 };
@@ -608,7 +650,7 @@ await new Promise(r => setTimeout(r, 2000));
 try{ return await callLLMOnce(url, p, body); }
 catch(e2){
 if(e2 && e2.name === "AbortError") throw new Error("API 请求超时（120 秒无响应），请稍后重试");
-if(e2 instanceof TypeError) throw new Error("网络请求失败，请检查网络或接口地址");
+if(e2 instanceof TypeError) throw new Error("网络请求失败：请检查网络是否通畅、接口地址是否正确");
 throw e2;
 }
 }
@@ -666,15 +708,13 @@ headers:{ "Content-Type":"application/json", "Authorization":"Bearer " + p.key},
 body: JSON.stringify(Object.assign({}, body, { stream: true })),
 signal: ac.signal
 });
-if(!res.ok){ const e = new Error("API 请求失败：" + res.status); e.status = res.status; throw e; }
+if(!res.ok){ let errText = ""; try{ errText = await res.text(); }catch(e){} throw apiHttpError(res.status, errText); }   /* v58：流式同样把状态码翻成人话 */
 const ct = (res.headers && typeof res.headers.get === "function") ? (res.headers.get("content-type") || "") : "";
 if(!/event-stream/i.test(ct) || !res.body || typeof res.body.getReader !== "function"){
-/* 兜底：不是 SSE——按非流式整段读（中转可能直接回整段 JSON） */
+/* 兜底：不是 SSE——按非流式整段读（中转可能直接回整段 JSON）；
+   v58：解析失败（回了网页等）走 chatContentFromJson 的可读报错 */
 const rawText = await res.text();
-let data = null;
-try{ data = JSON.parse(rawText); }catch(e){}
-const txt = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
-if(!txt) throw new Error("API 返回为空");
+const txt = chatContentFromJson(rawText);
 if(onText) onText(txt);
 return txt;
 }
@@ -728,8 +768,8 @@ if(reader){ try{ reader.cancel(); }catch(e){} }
 }
 async function callLLMStream(settings, messages, onText, ctl){
 const p = pickApi(settings, "main");
-if(!p) throw new Error("未配置 API");
-const url = p.base.replace(/\/+$/,"") + "/chat/completions";
+assertApiUsable(p);   /* v58：配置不全先快速失败，不发空请求干等 */
+const url = String(p.base).trim().replace(/\/+$/,"") + "/chat/completions";
 const body = { model: p.model || "gpt-4o-mini", messages, temperature: 0.85 };
 try{
 return await callLLMStreamOnce(url, p, body, onText, ctl);
@@ -738,7 +778,12 @@ if(ctl && ctl.aborted) throw e;   /* 玩家手动停止：不重试，立即走�
 const retryable = (e && (e.status === 429 || e.status === 500 || e.status === 502 || e.status === 503 || e.status === 504)) || (e && e.name === "AbortError") || (e instanceof TypeError);
 if(!retryable) throw e;
 await new Promise(r => setTimeout(r, 2000));
-return await callLLMStreamOnce(url, p, body, onText, ctl);
+try{ return await callLLMStreamOnce(url, p, body, onText, ctl); }
+catch(e2){
+/* v58：重试再失败时把浏览器原生的网络错误翻成人话，别给玩家看英文报错 */
+if(e2 instanceof TypeError) throw new Error("网络请求失败：请检查网络是否通畅、接口地址是否正确");
+throw e2;
+}
 }
 }
 
