@@ -10,6 +10,9 @@ v14 特效升级（圆圆把特效菜单 1–6 全点）：
   ⑥ 按地点换氛围 FX.setMood：flora 万花谷花瓣加强 / nether 幽冥秘境幽光孢子+雾 /
      market 落霞坊市暖色灯火 / rain 云梦山细雨丝 / gate 山门与默认灵光微尘。
      剧情页一律克制：氛围只保留最轻一档（花瓣仍为 0、雨丝/孢子减量、丝缕/鹤/涟漪不进剧情页）。
+v20：位移/相位改 delta-time 驱动（旧版按帧推进，高刷屏 120Hz 下速度翻倍、满屏乱窜）：
+  每帧按真实帧间隔算步长 S（钳制 50ms，防切后台回来跳一截），基线速度再 ×0.7 放慢三成；
+  乘性衰减（涟漪淡出/迸发摩擦）改 pow(系数, S)，倒计时（窜动/迸发寿命）按 S 递减。
 约束：全部受 settings.fx 开关与 prefers-reduced-motion 管辖（开关即 setEnabled）；
 粒子总量设上限；帧率持续偏低时自动降密度（densityScale 四档）。 */
 "use strict";
@@ -123,7 +126,7 @@ v14 特效升级（圆圆把特效菜单 1–6 全点）：
   }
   function drawCrane(c, t){
     /* 仙鹤剪影：极简路径（身/颈/喙/尾羽/双翅扇动/垂腿），黛青半透明 */
-    const flap = Math.sin(t * 0.006 + c.ph) * 0.55;
+    const flap = Math.sin(t * 0.0042 + c.ph) * 0.55;   // v20：扇翅随整体基线放慢三成（t 为绝对时间、本就与刷新率无关）
     ctx.save();
     ctx.translate(c.x, c.y);
     ctx.scale(c.dir, 1);
@@ -152,6 +155,8 @@ v14 特效升级（圆圆把特效菜单 1–6 全点）：
   }
   function frame(t){
     if(!running) return;
+    /* v20 步长：以 60fps 一帧为 1，按真实间隔缩放并整体放慢三成 */
+    const S = (Math.min(50, lastT ? Math.max(0, t - lastT) : 16.7) / 16.667) * 0.7;
     /* 帧率自适应 */
     if(lastT){ emaDt = emaDt * 0.95 + Math.min(100, t - lastT) * 0.05; }
     lastT = t;
@@ -164,7 +169,7 @@ v14 特效升级（圆圆把特效菜单 1–6 全点）：
     ctx.clearRect(0, 0, W, H);
     /* ⑥ 幽冥雾团（最底层） */
     for(const f of fogs){
-      f.x += f.vx; f.ph += 0.002;
+      f.x += f.vx * S; f.ph += 0.002 * S;
       if(f.x < -f.r) f.x = W + f.r; if(f.x > W + f.r) f.x = -f.r;
       const g = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, f.r);
       const al = 0.05 + 0.02 * Math.sin(f.ph);
@@ -181,7 +186,7 @@ v14 特效升级（圆圆把特效菜单 1–6 全点）：
       }
       ribbons = ribbons.filter(r => r.life > 0 && r.x - r.w < W + 60);
       for(const r of ribbons){
-        r.x += r.vx; r.life -= r.decay;
+        r.x += r.vx * S; r.life -= r.decay * S;
         const fade = Math.min(1, r.life * 2.4) * 0.16;
         for(let k = 0; k < 3; k++){
           ctx.beginPath();
@@ -208,7 +213,7 @@ v14 特效升级（圆圆把特效菜单 1–6 全点）：
         grad.addColorStop(1, "rgba(217,188,114,.85)");
         ctx.strokeStyle = grad; ctx.lineWidth = 1.6;
         ctx.beginPath(); ctx.moveTo(s.x - 90, s.y - 23); ctx.lineTo(s.x, s.y); ctx.stroke();
-        s.x += s.vx; s.y += s.vy;
+        s.x += s.vx * S; s.y += s.vy * S;
         if(s.x - 90 > W){ streak = null; nextStreakAt = t + 6000 + Math.random() * 9000; }
       }
       /* ④ 仙鹤掠影（主页彩蛋，40~85 秒一只） */
@@ -217,7 +222,7 @@ v14 特效升级（圆圆把特效菜单 1–6 全点）：
         crane = { x: dir > 0 ? -46 : W + 46, y: H * (0.10 + Math.random() * 0.13), dir, vx: (W + 120) / 1050, ph: Math.random() * 6 };
       }
       if(crane){
-        crane.x += crane.vx * crane.dir;
+        crane.x += crane.vx * crane.dir * S;
         drawCrane(crane, t);
         if(crane.x < -60 || crane.x > W + 60){ crane = null; nextCraneAt = t + 40000 + Math.random() * 45000; }
       }
@@ -229,7 +234,7 @@ v14 特效升级（圆圆把特效菜单 1–6 全点）：
     }
     ripples = ripples.filter(r => r.a > 0.01);
     for(const r of ripples){
-      r.r += 0.55; r.a *= 0.965;
+      r.r += 0.55 * S; r.a *= Math.pow(0.965, S);
       for(let k = 0; k < 2; k++){
         const rr = r.r - k * 7; if(rr <= 1) continue;
         ctx.beginPath();
@@ -241,7 +246,7 @@ v14 特效升级（圆圆把特效菜单 1–6 全点）：
     }
     /* ⑥ 云梦细雨丝 */
     for(const d of drops){
-      d.y += d.spd; d.x -= d.spd * 0.16;
+      d.y += d.spd * S; d.x -= d.spd * 0.16 * S;
       if(d.y > H + 16){ Object.assign(d, spawnDrop(false)); }
       ctx.beginPath();
       ctx.moveTo(d.x, d.y);
@@ -251,22 +256,22 @@ v14 特效升级（圆圆把特效菜单 1–6 全点）：
       ctx.stroke();
     }
     /* ② 萤火灵光：游走 + 脉动 + 偶窜 */
-    parts = parts.filter(p => p.burst ? --p.burst > 0 : true);
+    parts = parts.filter(p => p.burst ? (p.burst -= S) > 0 : true);
     for(const p of parts){
       if(p.burst){
-        p.x += p.vx; p.y += p.vy; p.vy += 0.012; p.vx *= 0.985; p.vy *= 0.985;
+        p.x += p.vx * S; p.y += p.vy * S; p.vy += 0.012 * S; const fr = Math.pow(0.985, S); p.vx *= fr; p.vy *= fr;
       } else {
-        p.ph += p.ps * 16;
-        p.wph += 0.016 * p.ws;
+        p.ph += p.ps * 16 * S;
+        p.wph += 0.016 * p.ws * S;
         let mx = p.vx + Math.sin(p.wph) * 0.22 + Math.sin(p.ph) * 0.10;
         let my = -p.vy + Math.cos(p.wph * 0.8) * 0.10;
-        if(p.dash > 0){ p.dash--; mx += p.dvx * (p.dash / 12); my += p.dvy * (p.dash / 12); }
-        else if(--p.dashIn <= 0){
+        if(p.dash > 0){ p.dash -= S; mx += p.dvx * (p.dash / 12); my += p.dvy * (p.dash / 12); }
+        else if((p.dashIn -= S) <= 0){
           const ang = Math.random() * Math.PI * 2, sp = 1.5 + Math.random() * 1.6;
           p.dvx = Math.cos(ang) * sp; p.dvy = Math.sin(ang) * sp; p.dash = 12;
           p.dashIn = 260 + Math.random() * 480;
         }
-        p.x += mx; p.y += my;
+        p.x += mx * S; p.y += my * S;
         if(p.y < -8 || p.y > H + 8 || p.x < -8 || p.x > W + 8) Object.assign(p, spawn(false));
       }
       const tw = p.burst ? Math.min(1, p.burst / 30)
@@ -284,10 +289,10 @@ v14 特效升级（圆圆把特效菜单 1–6 全点）：
     }
     /* ① 花瓣拉丝：正弦轨迹 + 翻面打旋 + 渐淡拖尾 */
     for(const p of petals){
-      p.ph += p.ps * 16;
-      p.rot += p.rs * 16;
-      p.y += p.vy;
-      p.baseX += (mood === "flora" ? 0.05 : 0.02) * Math.sin(p.ph * 0.5);
+      p.ph += p.ps * 16 * S;
+      p.rot += p.rs * 16 * S;
+      p.y += p.vy * S;
+      p.baseX += (mood === "flora" ? 0.05 : 0.02) * Math.sin(p.ph * 0.5) * S;
       p.x = p.baseX + Math.sin(p.ph) * p.amp;
       if(p.y > H + 14 || p.baseX < -40 || p.baseX > W + 40){ Object.assign(p, spawnPetal(false)); p.baseX = p.x; p.trail = []; }
       const fl = 0.35 + 0.65 * Math.abs(Math.sin(p.ph));   // 翻面收放
