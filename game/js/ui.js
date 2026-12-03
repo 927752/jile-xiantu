@@ -2,6 +2,7 @@
    v49（2026-12-03）约定写死：本文件自本轮起定名 ui.js，后续轮次直接改此
    文件、不再逐轮复制改名；缓存版本号靠 index.html 的统一 ?v= 每轮 +1。
    下方历轮版本头注释保留为变更沿革，不得删。 */
+/* ui59（2026-12-03）：v59 API 设置加「拉取模型」（圆圆原话：地址和密钥填进去了，能不能做一个拉取模型）——每套配置的「模型」字段旁加「拉取模型」钮：点击经 engine.fetchModelList 以该配置的地址+密钥 GET {base}/models（与 callLLM 同一拼 URL 口径、30 秒超时）；成功把模型 id 列表渲染在该配置卡内（当前已填的那个标「（当前）」+ 金边），点中即填入模型字段并 saveSettings 落盘；列表上方带一个按名字过滤的小输入框（只切显隐、不动数据）；失败原因内嵌显示在卡内（复用 v58 apiHttpError 人话口径，真实拉取失败时补一句「也可以手动填写模型名」），不许静默；拉取中按钮忙碌态（置灰 + 「拉取中…」）且防重复点，任何收尾都放开。列表按配置 id 缓存在模块级 apiModelCache（含拉取时的地址/密钥快照），渲染与点选时都核对快照——地址或密钥改过，旧列表自动作废，免得拿着旧地址的名单填错家。② 引导卡改「配好即消失」（圆圆明确口径）：renderStory 渲染 guide 条目时 hasApi 为真则整条跳过不渲染，删掉 v58 的「仙途已启」版面分支；只动显示层，存档里的旧条目不删不改。其余逻辑与 ui58 一致 */
 /* ui58（2026-12-03）：v58 热修「回合别静默卡死」（真机录屏实证：API 已配好、回合发出后无字无报错、界面像卡死）——① 等待指示改剧情流内等待卡（.wait-turn「系统000 正在落笔」+ 呼吸点，发送瞬间即挂、流式首段正文到或回合收尾即撤），退役全屏 #loading 遮罩在 doTurn 的使用：那层幕盖住整个应用（连 v57 停止钮都压在下面），长等时玩家什么都按不了；② doTurn 结构加固：sending 置位后的全部步骤（含压快照/渲染）收进 try，任何出口都走 finally 释放守卫；导演指令段亦加守卫，异常给 toast 不再静默吞掉；③ 失败必可见：回合失败在剧情流留一条 note 说明原因（回滚后写入并存档，不随重试消失）+ 现行重试 toast 保留；错误文本统一经 turnErrText 翻成人话，engine 侧同步把 HTTP 状态/接口原话/回了网页/地址格式错都翻成可读原因（见 engine v58 注）；④ 未接入模型发送时弹引导卡（openApiMissingPrompt：一键跳系统面板 API 设置），不再只闪一条 3.2 秒 toast；rerollTurn 在 pop 快照前先查 hasApi，没配 API 不许先把回合毁了；⑤ 引导卡防陈旧：剧情流里的 guide 条目若渲染时 API 已接通，改出「已接通」版文案，不再假装尚未接入。其余逻辑与 ui57 一致 */
 /* ui57（2026-12-03）：v57 主剧情回合改流式输出（圆圆转来克的提醒：非流式 120 秒超时仍可能腰斩长回合）——engine 新增 callLLMStream（SSE 逐块拼全文、45 秒静默超时、非 SSE 响应自动回退整段读取、失败重试口径与 callLLM 对齐）+ streamVisibleText（流式中途只露正文：结算/选项/心声块及其半截标记一律截掉，绝不闪给玩家）；本文件 doTurn 在 settings.streamStory 开（默认开）时走流式：首段正文到达即撤加载幕、在剧情流尾挂一张临时卡（.stream-turn）逐段刷新正文（段落渲染与正式回合共用 renderStoryPara），输入栏旁「停止」钮（#btn-stop-gen）经 currentStreamCtl 中止当前流；流完结仍以完整原文走 parseAndApplySettlement 全流程落账，与非流式逐字一致；中止/失败照现行失败回合处理（回滚 + 回填 + 重试钮，部分文本不落账）。副 API 全部杂活（摘要/小传/传闻/来信/任务/灵感）仍走非流式 callLLM，一行未动。设置「界面与动效」组加「流式输出」开关（关掉即主回合全程非流式，中转流式异常时玩家可自救）。其余逻辑与 ui55 一致 */
 /* ui55（2026-12-03）：v55 心魔劫基础胜率开放玩家可调（圆圆点选「设置里加可调项」）——系统面板「界面与动效」组末尾（NPC 来信之后）加滑杆行「心魔劫基础胜率」（10–90、步进 5、右侧实时数值，input 即写 settings.xinmoBase 并落盘、change 时 toast 确认），小注写明实际胜率还随道心浮动、钳制 5%~98%。胜率出数全局收拢 engine.xinmoWinRate（读 settings.xinmoBase，默认 40 = v50 旧公式常数，老玩家手感不变）：本文件角色面板「心魔劫胜算」行改读 xinmoWinRate；判定/入劫注记/快照注入在 engine 侧同函数。心魔未退标记的 -10（breakthroughChance 内）与本项无关，未动。其余逻辑与 ui50 一致 */
@@ -605,10 +606,11 @@ feed.innerHTML = state.story.map((t, idx) => {
    本回合刚 push、还没经迁移的新条目；收藏钮按 sid 判定，渲染前人人有号 */
 if(typeof t.sid !== "number"){ if(typeof state.storySeq !== "number") state.storySeq = 0; t.sid = ++state.storySeq; }
 if(t.role === "player") return `<div class="turn"><p class="player-line">${esc(t.text)}</p></div>`;
-/* v58：guide 卡是存进剧情流的历史条目——渲染时若 API 已经接通，出「已接通」
-   版面，免得玩家对着填好之前的旧卡误以为没配上（存档结构不动，只改呈现） */
+/* v59（圆圆明确口径，取代 v58 的「仙途已启」版面）：guide 卡是存进剧情流的
+   历史条目——配好 API 之后它必须直接消失，整条跳过不渲染；只动显示层，
+   存档结构与旧条目不删不改；没配 API 时照常出「仙途未启」卡 */
 if(t.role === "guide"){
-if(hasApi(settings)) return `<div class="turn guide-card guide-done"><div class="guide-banner"><span class="guide-title">仙途已启</span></div><p>此间模型已经接通——这张卡是早先尚未接入时留下的，不必再理会它。</p><p>往下走便是：把你想做的事写进输入框，第一卷就此开篇。</p></div>`;
+if(hasApi(settings)) return "";
 return `<div class="turn guide-card"><div class="guide-banner"><span class="guide-title">仙途未启</span></div><p>此间江湖并无既定戏文——它全凭你接上的模型，照着你的身世、设定与世界书，随行随写。眼下尚未接入模型，这一页便先停在此处等你落笔。</p><p>往「系统 → API 设置」填妥接口地址与密钥，归来之时，第一卷便就此开篇。</p><button class="guide-btn" data-guide-api>去填写 API 设置</button></div>`;
 }
 if(t.role === "note") return `<div class="turn note-turn"><p class="sys-line">${esc(t.text)}</p></div>`;
@@ -2283,6 +2285,16 @@ toast(`「${inst.name}」已入池`);
    每套配置可标角色：主 API 写剧情、副 API 干杂活（摘要等），未指定不参与。
    角色只存配置 id（settings.mainApiId / subApiId）；activeProfileId 与主 API
    保持同步（旧字段兼容）。一套配置不能同时是主和副，后标的为准。 */
+/* v59：拉取模型的名单缓存与忙碌态——按配置 id 存，条目带拉取那一刻的
+   地址/密钥快照；渲染与点选时都核对快照，地址或密钥改过则旧名单作废 */
+const apiModelCache = {};
+const apiModelBusy = {};
+function apiModelBoxHtml(pr){
+const c = apiModelCache[pr.id];
+if(!c || c.base !== pr.base || c.key !== pr.key) return "";
+if(c.error) return `<p class="api-models-err">${esc(c.error)}</p>`;
+return `<div class="api-models"><input type="text" class="api-models-filter" data-api-models-filter="${pr.id}" placeholder="按名字过滤模型…"><div class="api-models-list">${c.list.map(id => `<button class="api-model-item${id === pr.model ? " cur" : ""}" data-api-model-pick="${esc(id)}" data-id="${pr.id}">${esc(id)}${id === pr.model ? "（当前）" : ""}</button>`).join("")}</div></div>`;
+}
 function renderApiSection(){
 const box = $("#sys-api"); if(!box) return;
 const p = activeProfile(settings);
@@ -2294,7 +2306,9 @@ ${settings.apiProfiles.map(pr => `
 <input type="text" data-api-f="name" data-id="${pr.id}" value="${esc(pr.name)}" placeholder="配置名">
 <button class="icon-btn" data-api-del="${pr.id}">${ICO_TRASH}</button></div>
 <div class="wb-opts">地址 <input type="text" data-api-f="base" data-id="${pr.id}" value="${esc(pr.base)}" placeholder="https://…/v1" style="max-width:190px">
-模型 <input type="text" data-api-f="model" data-id="${pr.id}" value="${esc(pr.model)}" placeholder="模型名"></div>
+模型 <input type="text" data-api-f="model" data-id="${pr.id}" value="${esc(pr.model)}" placeholder="模型名">
+<button class="mini-btn" data-api-models="${pr.id}" ${apiModelBusy[pr.id] ? "disabled" : ""}>${apiModelBusy[pr.id] ? "拉取中…" : "拉取模型"}</button></div>
+<div data-api-models-box="${pr.id}">${apiModelBoxHtml(pr)}</div>
 <div class="wb-opts">Key <input type="text" data-api-f="key" data-id="${pr.id}" value="${esc(pr.key)}" placeholder="sk-…" style="max-width:230px"></div>
 <div class="wb-opts">分工 ${[["main","主 API"],["sub","副 API"],["none","未指定"]].map(([r, label]) => `<button class="mini-btn" data-api-role="${r}" data-id="${pr.id}" style="${roleOf(pr) === r ? "font-weight:700;box-shadow:inset 0 0 0 1.5px var(--gold)" : ""}">${label}</button>`).join("")}
 <span class="hint">${roleOf(pr) === "main" ? "写剧情用它" : roleOf(pr) === "sub" ? "干杂活用它" : "暂不参与"}</span></div>
@@ -2351,6 +2365,53 @@ saveSettings(settings); renderApiSection();
 box.querySelectorAll("[data-api-f]").forEach(inp => inp.addEventListener("change", () => {
 const pr = settings.apiProfiles.find(x => x.id === inp.dataset.id);
 if(pr){ pr[inp.dataset.apiF] = inp.value.trim(); saveSettings(settings); renderHome();}
+}));
+/* v59：拉取模型——忙碌态防重复点；成败都落进 apiModelCache 再重渲本区，
+   失败原因内嵌显示在配置卡里（不静默）；确已发起过请求才失败的，补一句
+   「也可以手动填写模型名」（没填地址/密钥的提示本身已说清，不重复补） */
+box.querySelectorAll("[data-api-models]").forEach(b => b.addEventListener("click", async () => {
+const id = b.dataset.apiModels;
+const pr = settings.apiProfiles.find(x => x.id === id);
+if(!pr || apiModelBusy[id]) return;
+apiModelBusy[id] = true; renderApiSection();
+try{
+const ids = await fetchModelList(pr);
+apiModelCache[id] = { base: pr.base, key: pr.key, list: ids };
+}catch(err){
+let msg = (err && err.message) || "拉取失败";
+if(pr.base && pr.key && !msg.includes("手动填写")) msg += "；也可以手动填写模型名";
+apiModelCache[id] = { base: pr.base, key: pr.key, error: msg };
+}finally{
+delete apiModelBusy[id]; renderApiSection();
+}
+}));
+/* v59：点选名单里的模型——先核对快照（地址/密钥改过则名单作废、提示重拉），
+   再写回该配置的模型字段并按现行机制 saveSettings 落盘 */
+box.querySelectorAll("[data-api-model-pick]").forEach(b => b.addEventListener("click", () => {
+const pr = settings.apiProfiles.find(x => x.id === b.dataset.id);
+if(!pr) return;
+const c = apiModelCache[pr.id];
+if(!c || c.base !== pr.base || c.key !== pr.key){ delete apiModelCache[pr.id]; renderApiSection(); toast("地址或密钥已变更，请重新拉取模型"); return; }
+pr.model = b.dataset.apiModelPick;
+saveSettings(settings);
+const inp = box.querySelector(`[data-api-f="model"][data-id="${pr.id}"]`);
+if(inp) inp.value = pr.model;
+box.querySelectorAll(`[data-api-model-pick][data-id="${pr.id}"]`).forEach(x => {
+const on = x.dataset.apiModelPick === pr.model;
+x.classList.toggle("cur", on);
+x.textContent = x.dataset.apiModelPick + (on ? "（当前）" : "");
+});
+renderHome();
+toast("已填入模型：" + pr.model);
+}));
+/* v59：名单过滤——只按名字切显隐，不动名单数据 */
+box.querySelectorAll("[data-api-models-filter]").forEach(f => f.addEventListener("input", () => {
+const q = f.value.trim().toLowerCase();
+const wrap = f.closest(".api-models");
+if(!wrap) return;
+wrap.querySelectorAll(".api-model-item").forEach(it => {
+it.style.display = (!q || it.dataset.apiModelPick.toLowerCase().includes(q)) ? "" : "none";
+});
 }));
 }
 
