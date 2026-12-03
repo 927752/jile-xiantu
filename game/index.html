@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/noto-serif-sc@5.2.5/index.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/lxgw-wenkai@5.2.5/index.css">
-<link rel="stylesheet" href="css/style.css?v=13">
+<link rel="stylesheet" href="css/style.css?v=14">
 </head>
 <body>
 <div id="app">
@@ -93,7 +93,7 @@
         <div class="f-row"><label>路线</label>
           <div class="seg" id="seg-route">
             <button type="button" class="seg-btn on" data-v="disciple">路线A · 弟子</button>
-            <button type="button" class="seg-btn" data-v="rogue">散修</button>
+            <button type="button" class="seg-btn" data-v="master">路线B · 师尊</button>
           </div>
         </div>
         <div class="f-row" id="row-sect"><label>门派</label><select name="sect" id="sel-sect"></select></div>
@@ -140,6 +140,8 @@
 
   <!-- ══════════ 剧情页 ══════════ -->
   <section id="view-story" class="view hidden">
+    <!-- 地点全屏背景层（v14）：当前地点图垫底，无文字时清晰、有文字时渐变虚化，点横幅可切换 -->
+    <div class="story-bg-wrap" id="story-bg-wrap" aria-hidden="true"><div class="story-bg" id="story-bg"></div><div class="story-veil"></div></div>
     <header class="page-head story-head">
       <button class="back-btn" id="story-back">‹</button>
       <div class="story-meta">
@@ -178,11 +180,11 @@
   <div id="loading" class="loading hidden"><div class="loading-ring"></div><div>系统000 正在编排剧情…</div></div>
 </div>
 
-<script src="js/data.js?v=12"></script>
-<script src="js/state.js?v=9"></script>
-<script src="js/engine.js?v=9"></script>
-<script src="js/fx.js?v=11"></script>
-<script src="js/ui13.js?v=13"></script>
+<script src="js/data.js?v=14"></script>
+<script src="js/state.js?v=14"></script>
+<script src="js/engine.js?v=14"></script>
+<script src="js/fx.js?v=14"></script>
+<script src="js/ui14.js?v=14"></script>
 <script src="js/main.js?v=9"></script>
 </body>
 </html>
