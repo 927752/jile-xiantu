@@ -105,6 +105,7 @@ function newGameState(card){
     titles: [],                                   // 称号（抽奖等授予）
     shopBought: {},                               // 商城购买计数 {商品名: 次数}
     stats: { breakthroughs: 0, realmsDone: 0 },   // 主线触发计数
+    forge: { exp: 0, made: [] },                  // v46 炼器：熟练度（成功 +2 / 失败 +1，每 10 点成功率 +1、封顶 +10）/ 已炼成器物名录
     /* ── v21 世界自运转 ── */
     rumors: [],                                   // 江湖传闻 {id, date, type, rel, text, read}，上限 30 条
     marketBuzz: null,                             // 坊市价格风声 {cat, factor, expiresDay}，同一时间只留最新一条
@@ -243,6 +244,11 @@ function ensureState(st){
     st.stats.breakthroughs = Math.max(0, Math.round(num(st.stats.breakthroughs, 0)));
     st.stats.realmsDone = Math.max(0, Math.round(num(st.stats.realmsDone, 0)));
   }
+  /* v46：炼器字段迁移（老档默认空炉：熟练 0、未炼成任何器物） */
+  if(!st.forge || typeof st.forge !== "object" || Array.isArray(st.forge)) st.forge = { exp: 0, made: [] };
+  st.forge.exp = Math.max(0, Math.round(num(st.forge.exp, 0)));
+  if(!Array.isArray(st.forge.made)) st.forge.made = [];
+  st.forge.made = st.forge.made.filter(m => typeof m === "string");
   if(st.memory) st.memory.summarizedUpTo = (typeof st.memory.summarizedUpTo === "number" && Number.isFinite(st.memory.summarizedUpTo))
     ? Math.max(0, Math.floor(st.memory.summarizedUpTo)) : 0;
   capLogs(st);    /* v33：导入的旧档两本流水一并封顶（审查 P2-11） */

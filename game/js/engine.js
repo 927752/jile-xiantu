@@ -1256,6 +1256,51 @@ function craftAlchemy(state, recipe){
   return { ok:true, kind:"失败", msg:"这一炉没能成丹，材料已耗尽" + extra };
 }
 
+/* ─────────── 炼器（v46，与炼丹同构） ───────────
+成功率 = 器谱 baseRate + 灵力修正（驭火：（灵力-50)/5，每 5 点 ±1）
++ 体态修正（手稳：（体态-50)/10，每 10 点 ±1）+ 熟练加成，clamp 35–95。
+熟练度：state.forge.exp，成功 +2 / 失败 +1；加成 = min(10, floor(exp/10))。
+失败不炸炉不伤人：每种材料损耗需求的一半（向上取整），但需求为 1 的材料
+不损耗——即每种材料炼后至少留 1 件（火种口径），损耗明细写进结果文案。 */
+function forgeBonus(state){
+  const exp = state.forge && typeof state.forge.exp === "number" ? state.forge.exp : 0;
+  return Math.min(10, Math.floor(exp / 10));
+}
+function forgeRate(state, recipe){
+  let r = recipe.baseRate
+    + Math.floor((attrOf(state, "灵力") - 50) / 5)
+    + Math.floor((attrOf(state, "体态") - 50) / 10)
+    + forgeBonus(state);
+  return clamp(Math.round(r), 35, 95);
+}
+function craftForge(state, recipe){
+  if(!state.forge || typeof state.forge !== "object") state.forge = { exp:0, made:[] };
+  if(!Array.isArray(state.forge.made)) state.forge.made = [];
+  for(const [mat, n] of Object.entries(recipe.need)){
+    const own = state.inventory.find(i => i.name === mat);
+    if(!own || own.count < n) return { ok:false, msg:`材料不足：${mat} 需 ${n}` };
+  }
+  const rate = forgeRate(state, recipe), roll = Math.random() * 100;
+  if(roll < rate){
+    for(const [mat, n] of Object.entries(recipe.need)) removeItem(state, mat, n);
+    const cat = ITEM_CATALOG[recipe.name];
+    const desc = (cat ? cat.desc : recipe.desc) + " 出自自家炉火，亲手所炼。";
+    addItem(state, { name: recipe.name, desc }, "亲手所炼");
+    state.forge.exp += 2;
+    if(!state.forge.made.includes(recipe.name)) state.forge.made.push(recipe.name);
+    state.eventLog.push(`炼器：炼成「${recipe.name}」（成功率 ${rate}%）。`);
+    return { ok:true, kind:"成功", msg:`炼成：「${recipe.name}」已入背包（炼器熟练 +2）` };
+  }
+  const lost = [];
+  for(const [mat, n] of Object.entries(recipe.need)){
+    const loss = n <= 1 ? 0 : Math.ceil(n / 2);
+    if(loss > 0){ removeItem(state, mat, loss); lost.push(`${mat}×${loss}`); }
+  }
+  state.forge.exp += 1;
+  state.eventLog.push(`炼器：炼制「${recipe.name}」未成（成功率 ${rate}%），损耗 ${lost.length ? lost.join("、") : "无"}。`);
+  return { ok:true, kind:"失败", msg:`这一炉没能成器${lost.length ? `，损耗 ${lost.join("、")}` : "，材料原样留作火种"}（炼器熟练 +1）` };
+}
+
 /* ─────────── 秘境 ───────────
 进入后复用剧情管线：每回合 tick 倒数，到 0 自动出境结算（欢愉区间掷骰 + 掉落/状态）。
 改造券进入：奖励 ×1.5 并消耗 1 张秘境改造券。 */
