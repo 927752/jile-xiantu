@@ -83,7 +83,14 @@ function onTimeAdvanced(state, days, notes){
    （声望的主线门槛 50/80 为既有触发规则，未动。） */
 function shopPrice(state, item){
   const rep = attrOf(state, "声望");
-  const factor = rep >= 80 ? 0.85 : rep >= 50 ? 0.92 : rep >= 30 ? 0.97 : rep < 10 ? 1.05 : 1;
+  let factor = rep >= 80 ? 0.85 : rep >= 50 ? 0.92 : rep >= 30 ? 0.97 : rep < 10 ? 1.05 : 1;
+  /* v21：江湖传闻的坊市风声——对应大类在有效期内（absDay < expiresDay）再叠一层
+     涨/跌系数；到期自动失效，过期记录留着也无害，下次新风声会整体覆盖。
+     大类口径：物品实例/目录用 cat，商城货品的游戏大类在 gameCat（cat 是货架名），两者都认 */
+  const buzz = state.marketBuzz;
+  const itemCat = item ? (item.gameCat || item.cat) : "";
+  if(buzz && itemCat && itemCat === buzz.cat && typeof buzz.factor === "number" && absDay(state.time) < buzz.expiresDay)
+    factor *= buzz.factor;
   return { price: Math.max(1, Math.ceil(item.price * factor)), factor };
 }
 /* 抽奖概率（气运微调）：基表 LOTTERY_RATES 的 R55/SR28/SSR12/UR5，
@@ -300,6 +307,11 @@ const recentCtx = state.story.slice(-8).filter(t => t.role === "player" || t.rol
 const personaLines = Object.values(state.npcs)
 .filter(n => n.persona && recentCtx.includes(n.name))
 .map(n => `- ${n.name}：${n.persona.length > 220 ? n.persona.slice(0, 220) : n.persona}`);
+/* v21 江湖传闻注入：最近 2 条一行一条——有未读时优先带未读的，否则带最新的；
+   主 AI 可在剧情里自然提及，不必逐条播报 */
+const allRumors = Array.isArray(state.rumors) ? state.rumors : [];
+const unreadRumors = allRumors.filter(r => !r.read);
+const rumorPick = (unreadRumors.length ? unreadRumors : allRumors).slice(-2);
 const sts = state.statuses.map(s => s.name).join("、") || "无";
 const bag = state.inventory.map(i => `${i.name}×${i.count}`).join("、") || "空";
 const qs = state.quests && state.quests.active.length
@@ -311,7 +323,7 @@ return `${LB}主控与当前状态 · 代码快照${RB}
 境界：${REALMS[state.realmIdx]}${REALM_STAGES[state.stageIdx]}（修为 ${state.exp}/${expMaxFor(state.realmIdx, state.stageIdx)}）
 灵石：${state.stone}｜欢愉值：${state.joy}｜时间：${fmtTime(state.time)}｜地点：${locTxt}
 十维：${attrs}${repNature ? `\n声望性质：${repNature}` : ""}
-在场/已结识：${npcs}${personaLines.length ? `\n人物小传（近来在场者，演绎时照此立人，不要写变样）：\n${personaLines.join("\n")}` : ""}
+在场/已结识：${npcs}${personaLines.length ? `\n人物小传（近来在场者，演绎时照此立人，不要写变样）：\n${personaLines.join("\n")}` : ""}${rumorPick.length ? `\n江湖近闻（茶楼酒肆间流传的风声，可在剧情里自然提及一二，不要生硬播报）：\n${rumorPick.map(r => "- " + r.text).join("\n")}` : ""}
 当前状态：${sts}
 进行中任务：${qs}
 秘境：${sr}
