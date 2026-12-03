@@ -929,3 +929,27 @@ body.fx-off .amb-mist{animation:none}
    ① .sys-orb 系统000 → system000-cutout-512_a.png（底部灰白涂抹改深青灰真影版，第 59 行 url 已换）
    ② .quest-done-pop → 08_quest_completed_popup_a.png（清 12 个游离碎点版，第 369 行 url 已换）
    ③ 大类图标 cat_*_a 改在 data.js 的 CAT_ICONS（不在本文件）。逐件结论见 BUILD_NOTES 第 80 条。 */
+
+/* ═══════════ v29 三处定点修复（2026-12-03，圆圆 15:21–15:29 截图反馈）═══════════
+   ① 左侧栏标签摘金角：v27 给 .rail-label 加的四角 L 形金线（8 层 linear-gradient
+      线段）被圆圆点名像扫码框——本段用 background 简写整体重置为 v26 的素面小牌：
+      半透明深玉底 rgba(49,95,93,.55) 一层到底，边框回到 1px 古金细描边
+      rgba(212,175,55,.65)，圆角 8px；字距 .16em、内边距 2px 9px、字号/行高/暖白字
+      与描边阴影仍沿用 v25 段原规则（本段只覆盖 background / border / border-radius）。
+      资源条 .res-chip 的四角金线本轮按圆圆指示不碰。
+   ② 日期卷轴收边距：.home-date 左右边距改 12px，与主页 12px 网格（.topbar 内边距、
+      .home-quick 左距）对齐；两端金轴头由 left/right:-5px 收进条身内侧 -2px——
+      轴头外缘距屏边 ≥10px，完整落在屏内，不再有被切一半的观感；文字居中不变。
+   ③ 晕染护字：.tb-user::before 渐变停靠点右移——实色段（alpha ≥.78）一路铺到
+      72%，85% 仍有 .62 托住「境界 · 宗门」整行末字，之后加快收尾（95% → .18、
+      100% → 0）。几何实测：360px 屏上最长境界行（渡劫后期 · 御兽山庄）末字约
+      落在晕染盒宽的 82% 处，旧停靠点 78% 已全透、末字被雾吃；新停靠点下该处
+      alpha ≈ .66，深玉底 + 浅金字 + 既有描边阴影，对比达标。晕染盒本体
+      （inset -5px -16px -5px -8px）与下沿 mask 均不动，仍是贴头像+姓名的窄带，
+      不横贯顶部。 */
+.rail-label{background:rgba(49,95,93,.55);
+  border:1px solid rgba(212,175,55,.65);border-radius:8px}
+.home-date{margin:9px 12px 4px}
+.home-date::before{left:-2px}
+.home-date::after{right:-2px}
+.tb-user::before{background:linear-gradient(95deg,rgba(35,64,68,.92) 0%,rgba(41,76,80,.86) 45%,rgba(49,95,93,.78) 72%,rgba(49,95,93,.62) 85%,rgba(49,95,93,.18) 95%,rgba(49,95,93,0) 100%)}
