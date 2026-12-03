@@ -1342,3 +1342,19 @@ button .ic{pointer-events:none}
   display:flex;align-items:center;gap:4px;cursor:pointer;box-shadow:0 2px 6px rgba(70,60,30,.16)}
 .reroll-btn .ic{width:14px;height:14px}
 .reroll-btn:disabled{opacity:.45;cursor:default}
+
+/* ═══════════ v40 六图接入（横幅）+ 薄膜总检接线复核（2026-12-03）═══════════
+   ① 引导横幅换圆圆自生新图 guide_banner.png（2046×597，v18/v22 管线抠图
+      + v37 硬化，残留实测 0.0006%）：深青玉牌身、金边莲花、双侧流苏。
+      旧 05 图（05_choice_button_disabled）退役出 guide-banner（文件留盘，
+      全站已无其它引用——choice 钮禁用态用的是 05b，不受影响）。
+   ② 标题对位与翻色：新图牌面（青玉面）实测中央带 y 50–569/597、中心
+      51.8%，标题 top 由 v37 的 38%（旧图口径）改 52%；牌身深色，标题
+      由深黛 var(--dai-d) 翻浅金 #E8D19A + 一层极轻深影提字。字号沿用
+      .guide-title 现口径（1.3rem / 字距 .14em）不动。
+   ③ 接线层总检（与 v40 素材层总检配套）：全量解析级联后，28 个 PNG
+      背景选择器的有效 box-shadow 均为 none/未设、border 均 none/未设、
+      无矩形底色垫在图轮廓之外——v38 清单之外无遗漏，本段不新增阴影
+      规则。数据与逐项归类见 BUILD_NOTES 的 v40 条目。 */
+.guide-banner{aspect-ratio:2046/597;background-image:url("../assets/ui/guide_banner.png")}
+.guide-banner .guide-title{top:52%;color:#E8D19A;text-shadow:0 1px 3px rgba(20,45,50,.45)}
