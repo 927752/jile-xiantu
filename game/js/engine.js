@@ -691,6 +691,18 @@ const txt = data.choices && data.choices[0] && data.choices[0].message && data.c
 if(!txt) throw new Error("API 返回为空（模型没有给出任何内容）");
 return txt;
 }
+/* v75：正文与推理内容分开取——带推理的模型（如 deepseek-flash）可能把输出
+   全写进 reasoning_content、content 留空。全局口径不变（正文为空照旧报错，
+   推理文字绝不许漏进剧情正文）；只有显式声明要兜底的调用方（如定数解析）
+   才拿 reasoning 再抠一遍。非 JSON 响应同样给可读错。 */
+function chatPartsFromJson(rawText){
+let data = null;
+try{ data = JSON.parse(rawText); }catch(e){}
+if(!data) throw new Error("接口返回的内容不是模型响应——接口地址可能填错（回过来的像是一页网页）");
+const msg = (data.choices && data.choices[0] && data.choices[0].message) || {};
+return { content: typeof msg.content === "string" ? msg.content : "",
+reasoning: typeof msg.reasoning_content === "string" ? msg.reasoning_content : "" };
+}
 /* v59：拉取模型列表——GET {base}/models，与 callLLM 同一拼 URL 口径
    （base 去尾斜杠再拼），带 Bearer 密钥；配置不全先经 assertApiUsable
    快速失败、不发请求；30 秒超时；失败一律翻成玩家可读的原因。
@@ -781,7 +793,7 @@ return "上回合调用：输入 " + r.prompt + "（缓存命中 " + r.hit + " �
    此前 fetch 无超时，接口卡住时玩家只能干等浏览器自己的超时（可能数分钟）；
    v58：响应先读文本再解析，HTTP 错误与「回了网页」都翻成玩家可读的原因；
    v64：Full 版连同响应 usage 一并返回（供主路落账），callLLMOnce 仍只回正文 */
-async function callLLMOnceFull(url, p, body){
+async function callLLMOnceFull(url, p, body, opts){
 const ctrl = new AbortController();
 const timer = setTimeout(() => ctrl.abort(), 120000);
 try{
@@ -793,7 +805,12 @@ signal: ctrl.signal
 });
 const rawText = await res.text();
 if(!res.ok) throw apiHttpError(res.status, rawText);
-return { text: chatContentFromJson(rawText), usage: usageFromJsonText(rawText) };
+/* v75：默认口径与旧版一致（正文为空即报错）；opts.allowReasoning 时，正文
+   为空但带 reasoning_content 不报错，把推理内容一并交回给调用方兜底解析 */
+const parts = chatPartsFromJson(rawText);
+if(!parts.content && !(opts && opts.allowReasoning && parts.reasoning))
+throw new Error("API 返回为空（模型没有给出任何内容）");
+return { text: parts.content, reasoning: parts.reasoning, usage: usageFromJsonText(rawText) };
 }finally{ clearTimeout(timer); }
 }
 async function callLLMOnce(url, p, body){
@@ -801,7 +818,10 @@ const r = await callLLMOnceFull(url, p, body);
 return r.text;
 }
 async function callLLM(settings, messages, role, opts){
-const p = pickApi(settings, role || "main");
+/* v75：opts.profile 可直接指定配置（定数换线重试用——副线倒了改走主线那份
+   配置，但 role 仍记 "sub" 杂活口径，不落主回合 usage 账）；
+   opts.returnFull 时resolve 成 { text, reasoning }（配合 allowReasoning 兜底） */
+const p = (opts && opts.profile) || pickApi(settings, role || "main");
 assertApiUsable(p);   /* v58：配置不全先快速失败，不发空请求干等 */
 const url = String(p.base).trim().replace(/\/+$/,"") + "/chat/completions";
 /* opts（v17）：杂活可传 { maxTokens } 压低单次输出上限省额度；{ temperature } 覆盖默认温度 */
@@ -813,18 +833,19 @@ if(opts && opts.maxTokens) body.max_tokens = opts.maxTokens;
    其余 HTTP 错误与「返回为空」不重试（重试也不会变好，只白等） */
 /* v64：成功后按角色落账——只有 main 路记 usage（副 API 杂活不冲主回合的账） */
 const isMain = (role || "main") === "main";
+const pack = r => (opts && opts.returnFull) ? { text: r.text, reasoning: r.reasoning || "" } : r.text;
 try{
-const r = await callLLMOnceFull(url, p, body);
+const r = await callLLMOnceFull(url, p, body, opts);
 if(isMain) recordMainUsage(r.usage, p.model);
-return r.text;
+return pack(r);
 }catch(e){
 const retryable = (e && (e.status === 429 || e.status === 500 || e.status === 502 || e.status === 503 || e.status === 504)) || (e && e.name === "AbortError") || (e instanceof TypeError);
 if(!retryable) throw e;
 await new Promise(r => setTimeout(r, 2000));
 try{
-const r2 = await callLLMOnceFull(url, p, body);
+const r2 = await callLLMOnceFull(url, p, body, opts);
 if(isMain) recordMainUsage(r2.usage, p.model);
-return r2.text;
+return pack(r2);
 }
 catch(e2){
 if(e2 && e2.name === "AbortError") throw new Error("API 请求超时（120 秒无响应），请稍后重试");
@@ -1154,16 +1175,49 @@ const user = "先天定性：性别 " + (draft.sex || "") + "；体型 " + (draf
 + "玩家为他写下的" + (src ? src.label : "人设") + "：\n" + (src ? src.text : "");
 return [{ role: "system", content: sys }, { role: "user", content: user }];
 }
-/* 解析定数回值：从文本里抠出第一个 JSON 对象（前后夹带文字也容忍），
-   逐项经 clampAttrsToBands 验进区间；抠不出对象、或一项合法值都没有 → null */
+/* v75 解析加固：玩家实测旧解析三连败——① maxTokens 300 被推理型模型先耗在
+   思考上、正文没出来就截断（ui 侧已提到 1000）；② content 为空、内容全进
+   reasoning_content（ui 侧经 allowReasoning 把推理内容也递进来抠）；
+   ③ 回文带围栏/夹长推理时，旧「首 { 到末 }」一刀切 parse 必炸。
+   现顺序：剥围栏 → 第一个括号配平块 JSON.parse → 最后一个配平块再试 →
+   正则扫描全文的「属性名[:：=] 数字」对（含带引号键）→ 全空才判没读出。
+   每个候选都经 clampAttrsToBands 验进区间，一项合法值都没有不算成功。 */
+/* 剥 markdown 代码围栏（```json … ``` 或光秃秃的 ```） */
+function stripCodeFences(text){
+return String(text || "").replace(/```[a-zA-Z]*\s*\n?/g, "").replace(/```/g, "");
+}
+/* 扫出全部顶层括号配平的 {...} 块（字符串内的括号不计），截断的半截块不收 */
+function balancedJsonBlocks(text){
+const s = String(text || ""), blocks = [];
+let depth = 0, start = -1, inStr = false, esc = false;
+for(let i = 0; i < s.length; i++){
+const ch = s[i];
+if(inStr){ if(esc) esc = false; else if(ch === "\\") esc = true; else if(ch === '"') inStr = false; continue; }
+if(ch === '"'){ inStr = true; continue; }
+if(ch === "{"){ if(depth === 0) start = i; depth++; }
+else if(ch === "}" && depth > 0){ depth--; if(depth === 0 && start >= 0){ blocks.push(s.slice(start, i + 1)); start = -1; } }
+}
+return blocks;
+}
 function parseAiAttrs(text, draft){
-const raw = String(text || "");
-const a = raw.indexOf("{"), b = raw.lastIndexOf("}");
-if(a < 0 || b <= a) return null;
+const raw = stripCodeFences(text);
+const clampObj = o => { const out = clampAttrsToBands(o, draft); return Object.keys(out).length ? out : null; };
+const blocks = balancedJsonBlocks(raw);
+const tries = blocks.length ? [blocks[0]] : [];
+if(blocks.length > 1) tries.push(blocks[blocks.length - 1]);
+for(const blk of tries){
 let obj = null;
-try{ obj = JSON.parse(raw.slice(a, b + 1)); }catch(e){ return null; }
-const out = clampAttrsToBands(obj, draft);
-return Object.keys(out).length ? out : null;
+try{ obj = JSON.parse(blk); }catch(e){}
+if(obj){ const out = clampObj(obj); if(out) return out; }
+}
+/* 正则兜底：全文扫「属性名[:：=] 数字」对（键可带引号、冒号可全角） */
+const found = {};
+for(const n of ATTR_NAMES){
+const m = raw.match(new RegExp('"?' + n + '"?\\s*[:：=＝]\\s*"?(-?\\d+(?:\\.\\d+)?)'));
+if(m) found[n] = parseFloat(m[1]);
+}
+if(Object.keys(found).length){ const out = clampObj(found); if(out) return out; }
+return null;
 }
 
 function applySettleLine(state, line, result){
