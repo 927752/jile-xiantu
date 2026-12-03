@@ -427,7 +427,7 @@ function assertTurnSucceeded(snap, label) {
     ok(!css.includes("--band:23vh") && !css.includes("--band:32vh"), "v66：veil 的 --band 晕染层已删（纸面渐变全撤）");
     ok(!css.includes("mask-image:linear-gradient(180deg,transparent 0,#000 3.5vh"), "v66：feed 上下渐隐 mask 已连源头一并删除（不再靠后置覆盖摘除）");
     ok(ui.includes('classList.toggle("paper-on"') && ui.includes('classList.toggle("pf2"'), "v63：renderStory 给 view/feed 打 paper-on/pf2 标（心魔劫中不打）");
-    ok(html.includes("?v=69") && !html.includes("?v=68"), "v69：index.html 引用统一 ?v=69");
+    ok(html.includes("?v=70") && !html.includes("?v=69"), "v70：index.html 引用统一 ?v=70");
   }
 
   /* ── 8) v65 真机热修：纸面不糊 / 拖得动 / 墨色接管 ── */
@@ -708,8 +708,125 @@ function assertTurnSucceeded(snap, label) {
     }
   }
 
-  /* ── 13) 游离异步异常清点 ── */
-  console.log("13) 游离异步异常");
+  /* ── 13) v70 等阶世界观接线 + 等阶信物 ── */
+  console.log("13) v70 等阶世界观（骨架/本宗词条动态拼装 / 师尊镜像 / 画风分流 / 旧相识）+ 携带栏（行头着装/晋升换装/旧牌纪念/穿戴往返）+ 性别明示");
+  {
+    const { sandbox } = boot();
+    await arrange(sandbox, { stream: false });
+    const ev = s => vm.runInContext(s, sandbox);
+    const ATTRS = `{ "容貌":50,"体态":50,"灵力":0,"资质":50,"柔韧":50,"敏感":50,"承欢":50,"媚骨":50,"道心":50,"声望":0 }`;
+    const mkCard = (grade, route, sect) => `{ name:"测等弟子", route:"${route || "disciple"}", sect:"${sect || "青云宗"}", sex:"女", rootGrade:"${grade}", rootAttr:["金"], physique:"凡体", attrs:${ATTRS} }`;
+
+    /* 世界观文本逐字在位（Gemini 回稿一、二，不许改写） */
+    ok(ev(`RANK_WORLD_SKELETON.includes("门内生态底色") && RANK_WORLD_SKELETON.includes("体面遣散下山")`), "v70：通用骨架全文在位（含生态底色段）");
+    ok(ev(`Object.keys(SECT_RANK_LORE).length === 15 && SECT_RANK_LORE["血煞宗"].includes("死斗台") && SECT_RANK_LORE["天机阁"].includes("无字天书")`), "v70：十五宗异化词条齐全（键对齐 SECTS）");
+    ok(ev(`RANK_TREAT_HINT["外门"].includes("庶务堂管事脸色") && !RANK_TREAT_HINT["外门"].includes("份例最薄")`), "v70：待遇提示已换骨架提炼句（v69 占位退役）");
+
+    /* 快照拼装：弟子线含骨架 + 本宗词条、不含他宗词条 */
+    {
+      const snap = ev(`buildStateSnapshot(newGameState(${mkCard("双灵根")}))`);
+      ok(snap.includes("宗门等阶") && snap.includes("门内生态底色"), "v70 快照：弟子线拼入骨架全文");
+      ok(snap.includes("本宗（青云宗）") && snap.includes("玉牒墨痕"), "v70 快照：拼入本宗（青云宗）词条");
+      ok(!snap.includes("死斗台") && !snap.includes("无字天书"), "v70 快照：不含他宗词条（血煞/天机不串味）");
+    }
+    /* 师尊线：无骨架、有镜像句、本宗词条照拼 */
+    {
+      const snap = ev(`buildStateSnapshot(newGameState(${mkCard("天灵根", "master")}))`);
+      ok(!snap.includes("门内生态底色") && !snap.includes("仅准入藏书阁一层"), "v70 快照：师尊线不拼骨架");
+      ok(snap.includes("一峰之主") && snap.includes("护短"), "v70 快照：师尊线拼镜像提示一句");
+      ok(snap.includes("本宗（青云宗）"), "v70 快照：师尊线本宗词条照拼");
+    }
+
+    /* 节拍画风分流两路（入门链进行中才有 beatLine；新档 stage=bind 无当前拍，
+       故直接验分流文案的源码口径 + 以 currentBeat 桩验两路其一：
+       这里走源码断言 + 落点映射断言，分流句与等阶落点一一对应） */
+    {
+      const eng = fs.readFileSync(__dirname + "/../js/engine.js", "utf8");
+      ok(eng.includes("熬外门、抱团取暖") && eng.includes("灵光惊座、长老争抢"), "v70：节拍画风分流两句在位（engine 源码）");
+      ok(eng.includes(`rank === "外门"`), "v70：画风分流以外门为界（外门一路、高阶一路）");
+    }
+
+    /* 同批旧相识：建角自动生成（同宗、低一等、好感 55、identity 与 persona 种子） */
+    {
+      const r = ev(`(() => { const st = newGameState(${mkCard("天灵根")}); const b = st.npcs[st.batchmateId]; return b ? { name: b.name, sect: b.sect, rank: b.rank, aff: b.affection, idn: b.identity, per: b.persona } : null; })()`);
+      ok(!!r, "v70 旧相识：亲传建角自动生成同批旧相识（batchmateId 有着落）");
+      ok(r && r.sect === "青云宗" && r.rank === "内门", `v70 旧相识：同宗、低玩家一等（亲传 → 内门，实际 ${r && r.rank}）`);
+      ok(r && r.aff === 55 && r.idn === "同批入门的旧相识", "v70 旧相识：好感 55、identity 标注同批旧相识");
+      ok(r && r.per.includes("同批入门") && r.per.includes("知根知底"), "v70 旧相识：persona 种子带同批渊源");
+      const r2 = ev(`(() => { const st = newGameState(${mkCard("五灵根")}); const b = st.npcs[st.batchmateId]; return b ? b.rank : ""; })()`);
+      ok(r2 === "外门", "v70 旧相识：外门玩家 → 旧相识同为外门");
+      const r3 = ev(`(() => { const st = newGameState(${mkCard("双灵根", "master")}); return { bid: st.batchmateId, n: Object.keys(st.npcs).length }; })()`);
+      ok(r3.bid === "" && r3.n === 0, "v70 旧相识：师尊线不生成");
+    }
+    /* 防重 + 迁移补建：ensureState 连跑两次人数不变；删掉 batchmateId 的老档补建一次 */
+    {
+      const n = ev(`(() => { const st = newGameState(${mkCard("双灵根")}); const id1 = st.batchmateId; ensureState(st); ensureState(st); return { same: st.batchmateId === id1, count: Object.values(st.npcs).filter(x => x.identity === "同批入门的旧相识").length }; })()`);
+      ok(n.same && n.count === 1, "v70 旧相识：ensureState 连跑不重建（防重）");
+      const m = ev(`(() => { const st = newGameState(${mkCard("双灵根")}); st.npcs = {}; st.batchmateId = ""; st.npcSeq = 0; ensureState(st); const b = st.npcs[st.batchmateId]; return b ? b.rank : ""; })()`);
+      ok(m === "外门", "v70 旧相识：老档无此人时迁移补建（内门玩家 → 外门旧相识）");
+    }
+
+    /* 携带栏：行头是派生穿戴、不进背包（先前「信物入背包」方案作废） */
+    ok(ev(`newGameState(${mkCard("天灵根")}).inventory.length`) === 0, "v70 携带栏：建角背包为空——行头不注册成背包物品");
+    {
+      const dOuter = ev(`wornDisplay(newGameState(${mkCard("五灵根")})).map(d => d.label + "：" + d.text).join("|")`);
+      ok(dOuter.includes("衣：粗麻窄袖衣") && dOuter.includes("佩：木腰牌"), `v70 行头：外门着粗麻窄袖衣、佩木腰牌（实际 ${dOuter}）`);
+      const dPersonal = ev(`wornDisplay(newGameState(${mkCard("天灵根")})).map(d => d.label + "：" + d.text).join("|")`);
+      ok(dPersonal.includes("衣：本峰仙袂") && dPersonal.includes("佩：玉腰牌") && dPersonal.includes("印：师尊私印"), "v70 行头：亲传着本峰仙袂、佩玉腰牌、悬师尊私印");
+      const dMaster = ev(`wornDisplay(newGameState(${mkCard("天灵根", "master")})).every(d => !d.text)`);
+      ok(dMaster === true, "v70 行头：师尊线无弟子行头（四位皆空）");
+    }
+    /* 晋升换装 + 旧牌纪念位：行头随新等自动换、旧腰牌记名留念、不进背包 */
+    {
+      const r = ev(`(() => { const st = newGameState(${mkCard("五灵根")}); st.card.attrs["声望"] = 30; checkRankPromotions(st, [], []); const disp = wornDisplay(st).map(d => d.text).join(","); return { disp, keeps: (st.keepsakeBadges || []).join(","), bag: st.inventory.length }; })()`);
+      ok(r.disp.includes("云纹青衫") && r.disp.includes("青玉腰牌"), "v70 换装：晋内门后行头自动换云纹青衫+青玉腰牌");
+      ok(r.keeps === "木腰牌" && r.bag === 0, "v70 纪念位：旧腰牌记进 keepsakeBadges、背包仍空（不进背包）");
+    }
+    /* 通用穿戴：类别判定 / 穿戴卸下往返 / 同位换件 / 穿戴中够不着赠礼与消耗 */
+    {
+      const r = ev(`(() => {
+        const st = newGameState(${mkCard("双灵根")});
+        const out = {};
+        out.slotDan = wearableSlotFor({ name:"聚灵丹", cat:"丹药" });
+        out.slotPei = wearableSlotFor({ name:"流苏玉佩", cat:"饰品" });
+        out.slotJian = wearableSlotFor({ name:"青锋剑", cat:"法器" });
+        addItem(st, { name:"碧玉簪" }, "测试"); addItem(st, { name:"银铃铛" }, "测试"); addItem(st, { name:"青锋剑" }, "测试");
+        const zan = st.inventory.find(i => i.name === "碧玉簪");
+        out.wearOk = wearItem(st, zan.iid).ok;
+        out.bagAfterWear = st.inventory.some(i => i.name === "碧玉簪");
+        out.wornName = st.worn.accessory && st.worn.accessory.name;
+        out.giftReach = !st.inventory.includes(zan) && removeItem(st, "碧玉簪", 1) === false;
+        const ling = st.inventory.find(i => i.name === "银铃铛");
+        wearItem(st, ling.iid);
+        out.swappedBack = st.inventory.some(i => i.name === "碧玉簪");
+        out.wornNow = st.worn.accessory && st.worn.accessory.name;
+        out.unwearOk = unwearItem(st, "accessory").ok;
+        out.bagAfterUnwear = st.inventory.some(i => i.name === "银铃铛");
+        const jian = st.inventory.find(i => i.name === "青锋剑");
+        wearItem(st, jian.iid);
+        out.snap = buildStateSnapshot(st);
+        return out;
+      })()`);
+      ok(r.slotDan === "" && r.slotPei === "pendant" && r.slotJian === "weapon", "v70 穿戴：类别判定——丹药无位、玉佩入佩位、法器入器位");
+      ok(r.wearOk && r.bagAfterWear === false && r.wornName === "碧玉簪", "v70 穿戴：穿戴后物品离包入位（背包不再重复显示）");
+      ok(r.giftReach === true, "v70 穿戴：穿戴中物品不在背包——赠礼按 iid 够不着、结算消耗按名也够不着（不可赠/不可耗）");
+      ok(r.swappedBack === true && r.wornNow === "银铃铛", "v70 穿戴：同位换件——旧件自动回包、新件入位");
+      ok(r.unwearOk && r.bagAfterUnwear === true, "v70 穿戴：卸下原样回包");
+      ok(r.snap.includes("当前穿戴") && r.snap.includes("携青锋剑"), "v70 快照：穿戴一行含自选器位（携青锋剑）");
+    }
+    /* 快照行头 + 面板携带栏/性别行/穿戴入口源码断言 */
+    {
+      const snap = ev(`buildStateSnapshot(newGameState(${mkCard("五灵根")}))`);
+      ok(snap.includes("当前穿戴：着粗麻窄袖衣、佩木腰牌"), "v70 快照：身份行后附当前穿戴（外门行头两件）");
+      const ui = fs.readFileSync(__dirname + "/../js/ui.js", "utf8");
+      ok(ui.includes("carryBarHtml(state, c)") && ui.includes('data-act="unwear"'), "v70 面板：携带栏在位（身份行下方、四位标签 + 卸下钮）");
+      ok(ui.includes("<span>性别</span>") && ui.includes("sexTextOf(c)"), "v70 面板：性别明示行在位（与身份行相邻、取 sexTextOf）");
+      ok(ui.includes("data-wear=") && ui.includes("wearableSlotFor(it)"), "v70 物品卡：穿戴入口在位（类别不对不渲染）");
+    }
+  }
+
+  /* ── 14) 游离异步异常清点 ── */
+  console.log("14) 游离异步异常");
   await new Promise(r => setTimeout(r, 30));
   ok(!strayErrors.some(e => e.includes("is not defined")), `无游离 ReferenceError（收集到 ${strayErrors.length} 条游离异常，均非未定义引用）`);
 
