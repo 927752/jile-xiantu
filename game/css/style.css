@@ -1723,3 +1723,11 @@ button .ic{pointer-events:none}
 .story-feed .reroll-btn .ic{width:13px;height:13px}
 .story-feed .turn:not(.guide-card) > p:not(.player-line):not(.sys-line):not(.gift-line):not(.contract-line):not(.wait-line),
 .story-feed .stream-body > p{font-weight:700;color:#45423C}
+
+/* ── v71 主控人设：建角页长文本域的包裹格（textarea + 计数小字上下排，整体占 .f-row 的 flex:1） ── */
+.ta-cell{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
+.ta-cell textarea{width:100%;box-sizing:border-box;resize:vertical;line-height:1.7}
+.char-count{font-size:.72rem;color:var(--ink2);text-align:right}
+/* 角色面板「主控人设」一节的编辑域：与建角页同款纸面框 */
+.persona-edit{width:100%;box-sizing:border-box;background:var(--card);border:1px solid var(--line);border-radius:9px;padding:8px 10px;outline:none;resize:vertical;line-height:1.7}
+.persona-edit:focus{border-color:var(--gold)}
