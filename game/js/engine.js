@@ -1448,6 +1448,85 @@ state.memory.long.push(ch.key === "master" ? "立峰诸事已毕，一脉气象�
 }
 function c_sectName(state){ return (state.card && state.card.sect) || "本宗"; }
 
+/* ═══════════ v76 开局首幕（自动开场） ═══════════
+痛点（圆圆真机反馈）：旧开局只有一句「我睁开眼，环顾四周」，主笔接得随意，
+玩家莫名其妙就已是弟子——亲传怎么来的、师父是谁，全没人交代。本轮起，新
+角色第一次进剧情时由代码自动发起一个开场回合（ui.maybePlayOpening 以
+isOpening 走 doTurn 主线通道），请主笔现写一整场入门记/立峰记。触发与防重
+的真相是 state.openingPlayed：只在开场回合成功落账后由 settleOpeningTurn
+置 true；失败回滚不落标记，之后进剧情会自动补发，玩家先自己开口也行
+（有了真实回合，ui.openingPending 自然判否，永不补演）。老存档（已有剧情）
+由 ensureState 迁移时直接置 true，永不触发。 */
+
+/* 开场指令（代码内置，玩家不可见原文：isOpening 回合不落玩家气泡，等待卡
+   只出「系统000 正在落笔」）。内容按路线分两式，拼料全取自本档既有事实：
+   宗门档案与等阶词条在快照里常驻、主控人设在快照的主角档案节，指令里只点
+   本程要演的仪程骨架——本宗节拍链头三拍的标题与原文描述照表拼入，让主笔
+   演的正是节拍机认的那三程，落账后由 settleOpeningTurn 把链进度接上。 */
+function openingDirectiveFor(state){
+const c = state && state.card;
+if(!c) return "";
+const ch = entryChainFor(state);
+const beats = ch ? ch.beats.slice(0, 3) : [];
+const beatTxt = beats.length
+? `仪程照本程节拍头三拍来：${beats.map(b => `《${b.title}》${b.desc}`).join("；")}。` : "";
+if(c.route === "disciple"){
+const rank = discipleRank(state);
+const rankWhy = rank === "亲传"
+? "灵根惊座、长老亲自出面收为亲传的来由要写足——为何破格、谁争谁让，都要有个说法"
+: rank === "内门"
+? "凭这灵根直接入内门的来由要交代清楚——执事如何勘验、玉牒如何录名"
+: rank === "外门"
+? "灵根寻常、只能从外门熬起的来由要照实写——不要破格、不要怜悯施舍，就从寻常人入门的样子演"
+: "定等的来由须与灵根品级相称，照规矩当场宣布";
+return `开局第一幕 · 入门记：这是主角踏入仙途的第一回合，不要等主角开口，直接以开场第一幕，把主角的入门全过程一气写完。`
++ `主角${c.name}，${c.rootGrade}（${(c.rootAttr || []).join("、")}），投${c.sect}门下。${beatTxt}`
++ `这一幕要演足五件事：一、主角如何登门；二、如何测灵根、勘验根骨；三、测验当场如何定等——主角的入门等阶已由规矩落定为「${rank || "外门"}弟子」，${rankWhy}，宣布时照此演、不要另行改判；四、由谁出面收下主角（这位师长要立住，是主角在师门里的第一个人）；五、入门礼成后的第一个照面。开场之前，系统000 在主角识海苏醒的那一瞬可以轻轻带过，不必另起一场。`
++ `收束：演到入门礼成、第一个照面落定、局面停在主角能接话应答处为止，不要再往后多演日常。`
++ `结算照常申报：阶段申报「推进：enter」；本幕登场的新人物照常以「新NPC」申报；其余变动照实申报，并照常给出行动选项。`;
+}
+if(c.route === "master"){
+const peak = c.peak || "师尊峰";
+return `开局第一幕 · 立峰记：这是主角自立一峰的第一回合，不要等主角开口，直接以开场第一幕，把受峰立峰的来历一气写完。`
++ `主角${c.name}，${c.sect}师尊，新受${peak}。${beatTxt}`
++ `这一幕要演足四件事：一、主角如何受领这座${peak}（掌门如何交割、峰头气象如何）；二、峰主印信与本峰仙袂的来历——印从何来、袂出谁手，要有个说法；三、峰上第一个照面是谁——门下首名弟子或峰上执事，要立住这个人；四、立峰之礼如何收束。系统000 在主角识海苏醒的那一瞬可以轻轻带过，不必另起一场。`
++ `收束：演到立峰礼成、第一个照面落定、局面停在主角能开口吩咐处为止，不要再往后多演日常。`
++ `结算照常申报：阶段申报「推进：master」；本幕登场的新人物照常以「新NPC」申报；其余变动照实申报，并照常给出行动选项。`;
+}
+return "";   /* 散修旧档等无节拍链的路线不自动开场（其存档本已有剧情，不会走到这） */
+}
+
+/* 开场回合落账衔接（ui.doTurn 在开场回合成功落账后调用一次）：
+   ① 落开场标记 openingPlayed —— 此后永不重复触发；
+   ② 阶段衔接：开场演的正是「绑定之后、入门礼成」这一程——若主笔没在结算
+      里申报推进、阶段还停在链所在阶段之前，由代码补推到链所在阶段（弟子
+      enter / 师尊 master）；已越过的阶段不回拉；
+   ③ 节拍衔接：链头三拍（弟子：登门/测验/入籍；师尊：选址/昭告/收徒）已由
+      开场整场演完，把链进度直接记到第 4 拍（第一课）续接，免得后续回合被
+      快照的当前节拍提示带着重演登门测验。链已自然入链并推进的（主笔申报
+      推进后 advanceEntryBeats 已记过呈现），只往前补、不回退。 */
+function settleOpeningTurn(state){
+if(!state) return;
+state.openingPlayed = true;
+const ch = entryChainFor(state);
+if(!ch) return;
+if(BEAT_STAGE_ORDER.indexOf(state.stage) < BEAT_STAGE_ORDER.indexOf(ch.stage))
+setStage(state, ch.stage);
+if(state.stage !== ch.stage) return;
+const eb = entryBeatOf(state);
+if(eb.done) return;
+if(eb.chain !== ch.key){
+eb.chain = ch.key; eb.idx = 0; eb.startDay = absDay(state.time); eb.turnsOnBeat = 0;
+}
+const covered = Math.min(3, ch.beats.length);
+if(eb.idx < covered){
+eb.idx = covered; eb.turnsOnBeat = 0;
+if(Array.isArray(state.eventLog))
+state.eventLog.push(`开局首幕已演完${ch.label}仪程头三拍（${ch.beats.slice(0, covered).map(b => b.title).join("/")}），节拍链自第 ${covered + 1} 拍续接。`);
+}
+if(eb.idx >= ch.beats.length) eb.done = true;
+}
+
 /* ═══════════ 输入侧代码拦截：特定格式的输入先经代码处理，不直达 AI ═══════════
 支持：登记物品（→分类+确认卡）、时间推进。其余内容原样作为行动发送。
 注：此机制只存在于代码层，游戏内一切可见文案均不提及、不教学。 */
