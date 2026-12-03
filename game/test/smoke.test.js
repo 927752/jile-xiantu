@@ -428,7 +428,7 @@ function assertTurnSucceeded(snap, label) {
     ok(!css.includes("--band:23vh") && !css.includes("--band:32vh"), "v66：veil 的 --band 晕染层已删（纸面渐变全撤）");
     ok(!css.includes("mask-image:linear-gradient(180deg,transparent 0,#000 3.5vh"), "v66：feed 上下渐隐 mask 已连源头一并删除（不再靠后置覆盖摘除）");
     ok(ui.includes('classList.toggle("paper-on"') && ui.includes('classList.toggle("pf2"'), "v63：renderStory 给 view/feed 打 paper-on/pf2 标（心魔劫中不打）");
-    ok(html.includes("?v=76") && !html.includes("?v=75"), "v76：index.html 引用统一 ?v=76");
+    ok(html.includes("?v=77") && !html.includes("?v=76"), "v77：index.html 引用统一 ?v=77");
   }
 
   /* ── 8) v65 真机热修：纸面不糊 / 拖得动 / 墨色接管 ── */
@@ -1065,7 +1065,7 @@ function assertTurnSucceeded(snap, label) {
     {
       const html = fs.readFileSync(__dirname + "/../index.html", "utf8");
       ok(!html.includes('id="story-loc">青云宗'), "v73 源码：剧情顶栏占位文本不再写死青云宗");
-      ok(!html.includes("?v=75") && (html.match(/\?v=76/g) || []).length === 7, "v76 源码：index.html 全部引用统一 ?v=76");
+      ok(!html.includes("?v=76") && (html.match(/\?v=77/g) || []).length === 7, "v77 源码：index.html 全部引用统一 ?v=77（恰 7 处）");
     }
   }
 
@@ -1497,8 +1497,174 @@ function assertTurnSucceeded(snap, label) {
     }
   }
 
-  /* ── 22) 游离异步异常清点 ── */
-  console.log("22) 游离异步异常");
+  /* ── 22) v77 剧情滚动定位 ── */
+  console.log("22) v77 剧情滚动定位（贴底才跟随 / 落账定位正文头 / 短回合不跳 / 失败只送注记）");
+  {
+    const ev0 = (sandbox, s) => vm.runInContext(s, sandbox);
+
+    /* 纯函数层：turnScrollTarget 的算术与 feedNearBottom 的阈值 */
+    {
+      const { sandbox } = boot();
+      const ev = s => ev0(sandbox, s);
+      const r1 = ev(`turnScrollTarget({ scrollTop: 3500, scrollHeight: 4000, clientHeight: 500, getBoundingClientRect: () => ({ top: 0, bottom: 500 }) }, { getBoundingClientRect: () => ({ top: -2600, bottom: -2000 }) })`);
+      ok(r1 && r1.top === 888 && r1.atBottom === false, `v77 算术：长回合目标 = 正文顶部 900 − 间隙 12 = 888、非落底（实际 ${r1 && r1.top}/${r1 && r1.atBottom}）`);
+      const r2 = ev(`turnScrollTarget({ scrollTop: 700, scrollHeight: 1200, clientHeight: 500, getBoundingClientRect: () => ({ top: 0, bottom: 500 }) }, { getBoundingClientRect: () => ({ top: 300, bottom: 420 }) })`);
+      ok(r2 && r2.top === 700 && r2.atBottom === true, "v77 算术：短回合开头与底部同屏 → 目标钳到最大滚动量 700、atBottom 直落不跳");
+      ok(ev(`feedNearBottom({ scrollTop: 880, scrollHeight: 1500, clientHeight: 500 })`) === true, "v77 阈值：距底恰 120（=STREAM_FOLLOW_PX）算贴底、跟随");
+      ok(ev(`feedNearBottom({ scrollTop: 879, scrollHeight: 1500, clientHeight: 500 })`) === false, "v77 阈值：距底 121 已算上翻、不跟随");
+      ok(ev(`turnScrollTarget(null, null)`) === null, "v77 算术：几何缺失回 null（定位静默放弃、不抛错）");
+    }
+
+    /* 长回合落账：平滑定位到新正文开头（桩几何：正文顶部在内容坐标 1400 处） */
+    {
+      const { sandbox, clock, document } = boot();
+      await arrange(sandbox, { stream: false });
+      const feed = document.querySelector("#story-feed");
+      feed.scrollHeight = 4000; feed.clientHeight = 500;
+      feed.getBoundingClientRect = () => ({ top: 0, bottom: 500, left: 0, right: 390, width: 390, height: 500 });
+      const fakeTurn = { getBoundingClientRect: () => ({ top: -2600, bottom: -1900 }) };
+      feed.querySelector = () => ({ closest: () => fakeTurn });
+      const scrollCalls = [];
+      feed.scrollTo = o => { scrollCalls.push(o); };
+      sandbox.fetch = async () => jsonResponse({ choices: [{ message: { content: FULL } }] });
+      await vm.runInContext("doTurn('四处张望')", sandbox);
+      await clock.flush();
+      ok(snapOf(sandbox).turn === 1, "v77 长回合：回合正常落账（turn 1）");
+      ok(scrollCalls.length === 1 && scrollCalls[0].behavior === "smooth", `v77 长回合：落账后恰一次平滑滚动定位（实际 ${scrollCalls.length} 次）`);
+      ok(scrollCalls.length === 1 && scrollCalls[0].top === 1388, `v77 长回合：定位点 = 正文顶部 1400 − 间隙 12 = 1388，不是选项、不是坠底（实际 ${scrollCalls[0] && scrollCalls[0].top}）`);
+    }
+
+    /* 短回合落账：开头与底部同屏 → 不发平滑滚动、直落底部 */
+    {
+      const { sandbox, clock, document } = boot();
+      await arrange(sandbox, { stream: false });
+      const feed = document.querySelector("#story-feed");
+      feed.scrollHeight = 1200; feed.clientHeight = 500;   /* 最大滚动量 700 */
+      feed.getBoundingClientRect = () => ({ top: 0, bottom: 500, left: 0, right: 390, width: 390, height: 500 });
+      const fakeTurn = { getBoundingClientRect: () => ({ top: 300, bottom: 460 }) };
+      feed.querySelector = () => ({ closest: () => fakeTurn });
+      const scrollCalls = [];
+      feed.scrollTo = o => { scrollCalls.push(o); };
+      sandbox.fetch = async () => jsonResponse({ choices: [{ message: { content: FULL } }] });
+      await vm.runInContext("doTurn('四处张望')", sandbox);
+      await clock.flush();
+      ok(snapOf(sandbox).turn === 1, "v77 短回合：回合正常落账（turn 1）");
+      ok(scrollCalls.length === 0, "v77 短回合：开头与底部同屏——不发平滑滚动、不做无谓跳动");
+      ok(feed.scrollTop === 700, `v77 短回合：视口直落底部最大滚动量 700（实际 ${feed.scrollTop}）`);
+    }
+
+    /* 流式：贴底时跟随；玩家中途上翻后不再被拽回；落账仍定位正文头 */
+    {
+      const { sandbox, clock, document } = boot();
+      await arrange(sandbox, { stream: true });
+      const feed = document.querySelector("#story-feed");
+      feed.scrollHeight = 2000; feed.clientHeight = 500;   /* 最大滚动量 1500 */
+      feed.getBoundingClientRect = () => ({ top: 0, bottom: 500, left: 0, right: 390, width: 390, height: 500 });
+      const fakeTurn = { getBoundingClientRect: () => ({ top: 500, bottom: 900 }) };
+      feed.querySelector = () => ({ closest: () => fakeTurn });
+      const scrollCalls = [];
+      feed.scrollTo = o => { scrollCalls.push(o); feed.scrollTop = o.top; };
+      /* 记录每一次 scrollTop 落值，验跟随/不跟随的时序 */
+      const sets = [];
+      let cur = 0;
+      Object.defineProperty(feed, "scrollTop", {
+        configurable: true,
+        get: () => cur,
+        set: v => { sets.push(v); cur = v; },
+      });
+      /* 流式预览卡一挂上（paint 已发生过），下一次 read 前玩家把视口翻到 100 回看上文 */
+      let painted = false, playerScrolled = false;
+      const origAppend = feed.appendChild.bind(feed);
+      feed.appendChild = c => { if (String(c.className || "").includes("stream-turn")) painted = true; return origAppend(c); };
+      const bytes = enc.encode(sseTextOf(FULL, 5));
+      const chunks = [];
+      for (let i = 0; i < bytes.length; i += 11) chunks.push(bytes.slice(i, i + 11));
+      let ci = 0;
+      sandbox.fetch = async () => ({
+        ok: true, status: 200,
+        headers: { get: k => (/content-type/i.test(k) ? "text/event-stream; charset=utf-8" : null) },
+        body: { getReader: () => ({
+          read: async () => {
+            if (ci >= chunks.length) return { done: true, value: undefined };
+            if (painted && !playerScrolled) { playerScrolled = true; feed.scrollTop = 100; }
+            return { done: false, value: chunks[ci++] };
+          },
+          cancel: async () => {},
+        }) },
+        text: async () => { throw new Error("SSE 响应不该走 text()"); },
+        json: async () => { throw new Error("SSE 响应不该走 json()"); },
+      });
+      await vm.runInContext("doTurn('四处张望')", sandbox);
+      await clock.flush();
+      ok(snapOf(sandbox).turn === 1, "v77 流式：回合正常落账（turn 1）");
+      const upAt = sets.indexOf(100);
+      ok(upAt > 0 && sets.slice(0, upAt).filter(v => v === 2000).length >= 3,
+        `v77 流式：玩家上翻前贴底跟随成立（落底赋值 ≥3 次：发送渲染/等待卡/流式跟随；实际序列 ${JSON.stringify(sets.slice(0, upAt + 1))}）`);
+      ok(upAt > 0 && !sets.slice(upAt + 1).includes(2000), "v77 流式：玩家上翻后不再被拽回底部（100 之后再无落底赋值）");
+      ok(scrollCalls.length === 1 && scrollCalls[0].top === 588 && scrollCalls[0].behavior === "smooth",
+        `v77 流式：落账后仍定位到正文开头（平滑滚动到 588 = 顶部 600 − 间隙 12；实际 ${JSON.stringify(scrollCalls)}）`);
+    }
+
+    /* 失败回合：不定位正文头；失败注记留在视口（底部） */
+    {
+      const { sandbox, clock, document } = boot();
+      await arrange(sandbox, { stream: false });
+      const feed = document.querySelector("#story-feed");
+      feed.scrollHeight = 4000; feed.clientHeight = 500;
+      feed.getBoundingClientRect = () => ({ top: 0, bottom: 500, left: 0, right: 390, width: 390, height: 500 });
+      const fakeTurn = { getBoundingClientRect: () => ({ top: -2600, bottom: -1900 }) };
+      feed.querySelector = () => ({ closest: () => fakeTurn });
+      const fakeNote = { getBoundingClientRect: () => ({ top: 470, bottom: 560 }) };
+      feed.querySelectorAll = sel => (sel === ".note-turn" ? [fakeNote] : []);
+      const scrollCalls = [];
+      feed.scrollTo = o => { scrollCalls.push(o); };
+      /* 桩不自带浏览器钳制：给 scrollTop 装上同款钳制，免得发送路径的落底赋值留个假的 4000 */
+      let curF = 0;
+      Object.defineProperty(feed, "scrollTop", {
+        configurable: true,
+        get: () => curF,
+        set: v => { curF = Math.max(0, Math.min(v, feed.scrollHeight - feed.clientHeight)); },
+      });
+      sandbox.fetch = async () => jsonResponse({ error: { message: "Invalid API key" } }, 401);
+      await vm.runInContext("doTurn('四处张望')", sandbox);
+      await clock.flush();
+      const snap = snapOf(sandbox);
+      ok(snap.turn === 0 && snap.story.some(t => t.role === "note" && t.text.includes("没能写出来")), "v77 失败：回合回滚、失败注记入流（turn 仍 0）");
+      ok(scrollCalls.length === 0, "v77 失败：不做正文头定位（无平滑滚动调用——若定位误入失败路径，这里会记到假目标 1388）");
+      ok(feed.scrollTop === 3500, `v77 失败：视口停在底部、失败注记在视口内（scrollTop = 最大滚动量 3500；实际 ${feed.scrollTop}）`);
+    }
+
+    /* ensureFeedNoteVisible 单元：最小滚动的算术（多一寸都不滚） */
+    {
+      const { sandbox, document } = boot();
+      const feed = document.querySelector("#story-feed");
+      feed.scrollHeight = 4000; feed.clientHeight = 500;
+      feed.getBoundingClientRect = () => ({ top: 0, bottom: 500, left: 0, right: 390, width: 390, height: 500 });
+      let noteRect = { top: 470, bottom: 560 };
+      feed.querySelectorAll = sel => (sel === ".note-turn" ? [{ getBoundingClientRect: () => noteRect }] : []);
+      feed.scrollTop = 3000;
+      vm.runInContext("ensureFeedNoteVisible()", sandbox);
+      ok(feed.scrollTop === 3068, `v77 注记：下沿溢出视口 68 → 只下滚 68（3000→3068），不多滚（实际 ${feed.scrollTop}）`);
+      noteRect = { top: 100, bottom: 220 };   /* 已完整在视口内 */
+      feed.scrollTop = 3000;
+      vm.runInContext("ensureFeedNoteVisible()", sandbox);
+      ok(feed.scrollTop === 3000, "v77 注记：已在视口内 → 一寸不动");
+    }
+
+    /* 源码断言：定位链与默认落底口径都在位 */
+    {
+      const ui = fs.readFileSync(__dirname + "/../js/ui.js", "utf8");
+      ok(ui.includes("function positionFeedAtTurn(") && ui.includes("renderStory({ keepScroll: true })") && ui.includes("positionFeedAtTurn(newStoryEntry)"),
+        "v77 源码：落账定位链在位（keepScroll 渲染 + 按新条目定位）");
+      ok(ui.includes("feedNearBottom(feedEl2)") && ui.includes("if(followTail) feedEl2.scrollTop = feedEl2.scrollHeight"),
+        "v77 源码：流式跟随改贴底判定（paintStream 先量后跟）");
+      ok(ui.includes("if(!(opts && opts.keepScroll)) feed.scrollTop = feed.scrollHeight"),
+        "v77 源码：renderStory 默认仍落底（初始打开老存档的定位维持现状）");
+    }
+  }
+
+  /* ── 23) 游离异步异常清点 ── */
+  console.log("23) 游离异步异常");
   await new Promise(r => setTimeout(r, 30));
   ok(!strayErrors.some(e => e.includes("is not defined")), `无游离 ReferenceError（收集到 ${strayErrors.length} 条游离异常，均非未定义引用）`);
 
