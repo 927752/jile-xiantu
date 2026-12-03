@@ -197,6 +197,79 @@ function ok(cond, msg) { if (cond) { pass++; console.log("  ✓ " + msg); } else
     ok(ui.includes("function turnErrText"), "turnErrText 归一化函数在位");
   }
 
+  /* ── 5) v64：主 API usage 落账（缓存命中）与显示口径 ── */
+  console.log("5) v64 缓存命中落账与显示");
+  {
+    const sseRes = text => {
+      const bytes = new TextEncoder().encode(text);
+      let sent = false;
+      return {
+        ok: true, status: 200,
+        headers: { get: k => (/content-type/i.test(k) ? "text/event-stream; charset=utf-8" : null) },
+        body: { getReader: () => ({
+          read: async () => { if (sent) return { done: true, value: undefined }; sent = true; return { done: false, value: bytes }; },
+          cancel: async () => {},
+        }) },
+        text: async () => { throw new Error("SSE 不走 text()"); },
+        json: async () => ({}),
+      };
+    };
+    /* 5a) 没调用过 + DeepSeek 口径四数落账与算率 */
+    const { sandbox } = boot(DS_SETTINGS());
+    ok(sandbox.lastUsageText() === "暂无调用记录", "从没调用过：显示「暂无调用记录」");
+    sandbox.fetch = async () => jsonRes(200, { choices: [{ message: { content: "正文。" } }], usage: { prompt_tokens: 1000, completion_tokens: 300, prompt_cache_hit_tokens: 800, prompt_cache_miss_tokens: 200 } });
+    await sandbox.callLLM(sandbox.settings, [{ role: "user", content: "走" }]);
+    const u = sandbox.loadLastUsage();
+    ok(u && u.prompt === 1000 && u.completion === 300 && u.hit === 800 && u.miss === 200 && u.model === "deepseek-flash", "非流式：DeepSeek 口径四数落账（含模型名）");
+    ok(sandbox.lastUsageText() === "上回合调用：输入 1000（缓存命中 800 · 命中率 80%）· 输出 300", "显示行：命中率 = 命中/输入 = 80%");
+    ok(!!sandbox.localStorage.getItem("jlt_last_usage_v1") && !("lastUsage" in sandbox.settings), "记录存独立小键、不进 settings/存档");
+    /* 5b) OpenAI 口径回落 cached_tokens，miss 由输入-命中推得 */
+    sandbox.fetch = async () => jsonRes(200, { choices: [{ message: { content: "正文。" } }], usage: { prompt_tokens: 500, completion_tokens: 100, prompt_tokens_details: { cached_tokens: 250 } } });
+    await sandbox.callLLM(sandbox.settings, [{ role: "user", content: "走" }]);
+    const u2 = sandbox.loadLastUsage();
+    ok(u2 && u2.hit === 250 && u2.miss === 250, "回落 prompt_tokens_details.cached_tokens，miss 推得 250");
+    ok(sandbox.lastUsageText() === "上回合调用：输入 500（缓存命中 250 · 命中率 50%）· 输出 100", "显示行：回落口径命中率 50%");
+    /* 5c) 副 API 杂活不冲主回合的账 */
+    sandbox.fetch = async () => jsonRes(200, { choices: [{ message: { content: "杂活。" } }], usage: { prompt_tokens: 10, completion_tokens: 5, prompt_cache_hit_tokens: 0, prompt_cache_miss_tokens: 10 } });
+    await sandbox.callLLM(sandbox.settings, [{ role: "user", content: "杂活" }], "sub");
+    const u3 = sandbox.loadLastUsage();
+    ok(u3 && u3.hit === 250 && u3.prompt === 500, "role sub 调用不落账（主回合记录原样）");
+    /* 5d) 接口不报命中数：有 usage 无缓存字段 / 干脆没 usage */
+    sandbox.fetch = async () => jsonRes(200, { choices: [{ message: { content: "正文。" } }], usage: { prompt_tokens: 500, completion_tokens: 100 } });
+    await sandbox.callLLM(sandbox.settings, [{ role: "user", content: "走" }]);
+    ok(sandbox.lastUsageText() === "上回合调用：输入 500 · 输出 100（该接口未返回缓存数据）", "有总数没缓存字段：带数显示「未返回缓存数据」");
+    sandbox.fetch = async () => jsonRes(200, GOOD);
+    await sandbox.callLLM(sandbox.settings, [{ role: "user", content: "走" }]);
+    const u4 = sandbox.loadLastUsage();
+    ok(u4 && u4.hit === null && u4.prompt === null && sandbox.lastUsageText() === "上回合调用：该接口未返回缓存数据", "完全没 usage：命中记 null、显示纯「未返回缓存数据」");
+    /* 5e) 流式：请求带 stream_options、末帧 usage 落账 */
+    const sse = 'data: {"choices":[{"delta":{"content":"正文。"}}]}\n\n'
+      + 'data: {"choices":[],"usage":{"prompt_tokens":2000,"completion_tokens":400,"prompt_cache_hit_tokens":1500,"prompt_cache_miss_tokens":500}}\n\n'
+      + 'data: [DONE]\n\n';
+    let sbody = null;
+    sandbox.fetch = async (url, opt) => { sbody = JSON.parse(opt.body); return sseRes(sse); };
+    const raw = await sandbox.callLLMStream(sandbox.settings, [{ role: "user", content: "走" }], () => {});
+    const u5 = sandbox.loadLastUsage();
+    ok(raw === "正文。" && sbody.stream_options && sbody.stream_options.include_usage === true, "流式请求带 stream_options.include_usage");
+    ok(u5 && u5.hit === 1500 && u5.miss === 500 && sandbox.lastUsageText() === "上回合调用：输入 2000（缓存命中 1500 · 命中率 75%）· 输出 400", "流式末帧 usage 落账、命中率 75%");
+    /* 5f) 流式被拒 stream_options（400）→ 去参重试成功、命中留空 */
+    const sseBare = 'data: {"choices":[{"delta":{"content":"正文。"}}]}\n\ndata: [DONE]\n\n';
+    let n = 0; const bodies = [];
+    sandbox.fetch = async (url, opt) => {
+      n++; bodies.push(JSON.parse(opt.body));
+      if (n === 1) return jsonRes(400, { error: { message: "Unknown parameter: 'stream_options'" } });
+      return sseRes(sseBare);
+    };
+    const raw2 = await sandbox.callLLMStream(sandbox.settings, [{ role: "user", content: "走" }], () => {});
+    const u6 = sandbox.loadLastUsage();
+    ok(raw2 === "正文。" && n === 2, "被拒后去参重试、回合照常完成");
+    ok(bodies[0].stream_options && bodies[1].stream_options === undefined, "第二次请求已去掉 stream_options");
+    ok(u6 && u6.hit === null && sandbox.lastUsageText() === "上回合调用：该接口未返回缓存数据", "回落路落账为空：显示「该接口未返回缓存数据」");
+    /* 5g) ui 源码断言：设置区有这行小字、文案走 lastUsageText */
+    const ui = fs.readFileSync(__dirname + "/../js/ui.js", "utf8");
+    ok(ui.includes('id="sys-last-usage"') && ui.includes("lastUsageText()"), "ui：API 设置区挂 #sys-last-usage 且文案走 lastUsageText()");
+  }
+
   console.log(`\n结果：${pass} 通过，${fail} 失败`);
   process.exit(fail ? 1 : 0);
 })().catch(e => { console.error("测试异常：", e); process.exit(1); });
