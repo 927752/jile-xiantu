@@ -1170,3 +1170,24 @@ button .ic{pointer-events:none}
 .quick-sq{width:46px;height:auto;aspect-ratio:420/409;border:none;border-radius:0;
   background:url("../assets/ui/btn_square.png") center/100% 100% no-repeat;
   box-shadow:0 5px 12px rgba(35,64,70,.35)}
+
+/* ═══════════ v36 抽奖真转盘（2026-12-03，圆圆自生转盘图）═══════════
+   wheel.png（1024 口径）：盘心 (49.98%, 49.93%)、盘面外径 92.87%、毂孔径
+   13.0%、毂环外径约 21.9%、扇区环带在半径 10.96%–38.64% 之间（原图 2048
+   口径实测，逐格角度见 BUILD_NOTES 的 v36 条目）。盘体按图满铺 .wheel-wrap，
+   指针钉在盘顶正上方（尖端探到外圈内缘），「抽」钮按毂孔几何居中叠放：
+   直径 15.5% > 孔径 13.0%，恰好盖住孔缘、金毂环仍露一圈。 */
+.wheel-wrap{position:relative;width:min(80vw,330px);aspect-ratio:1/1;margin:2px auto 8px}
+.wheel-disc{width:100%;height:100%;display:block;will-change:transform}
+.wheel-pointer{position:absolute;top:-6px;left:50%;width:34px;height:auto;margin-left:-17px;
+  z-index:3;pointer-events:none;transform-origin:50% 9%;
+  filter:drop-shadow(0 2px 3px rgba(35,64,70,.35))}
+.wheel-draw{position:absolute;left:49.98%;top:49.93%;width:15.5%;aspect-ratio:1/1;
+  transform:translate(-50%,-50%);border-radius:50%;z-index:4;
+  background:radial-gradient(circle at 35% 30%,#3d6a68,#315F5D 58%,#294C50);
+  border:2px solid var(--gold-l);color:#F7EFDB;
+  font-family:var(--brush);font-size:1.3rem;line-height:1;
+  box-shadow:0 4px 12px rgba(35,64,70,.4),inset 0 2px 5px rgba(255,255,255,.35),inset 0 -4px 8px rgba(20,40,44,.45);
+  text-shadow:0 1px 3px rgba(20,40,44,.55)}
+.wheel-draw:active{transform:translate(-50%,-50%) scale(.93)}
+.wheel-draw:disabled{opacity:.55}
