@@ -74,6 +74,20 @@ function initOrb(){
   if(!wrap || !orb) return;
   const app = $("#app");
   const POS_KEY = "jlt_orb_pos_v1";
+  /* 临时诊断：?debug=1 时在屏幕顶部显示小球的触摸事件日志 */
+  const DBG = new URLSearchParams(location.search).has("debug");
+  let dbgEl = null;
+  function dbgLog(s){
+    if(!DBG) return;
+    if(!dbgEl){
+      dbgEl = document.createElement("div");
+      dbgEl.style.cssText = "position:fixed;top:0;left:0;right:0;z-index:999;background:rgba(255,255,255,.93);font-size:11px;line-height:1.6;padding:6px 8px;color:#234;white-space:pre-wrap;word-break:break-all";
+      document.body.appendChild(dbgEl);
+    }
+    dbgEl.textContent = (dbgEl.textContent ? dbgEl.textContent + "\n" : "") + s;
+    dbgEl.textContent = dbgEl.textContent.split("\n").slice(-9).join("\n");
+  }
+  dbgLog("initOrb 已启动");
   /* 恢复上次拖到的位置 */
   try{
     const saved = JSON.parse(localStorage.getItem(POS_KEY) || "null");
@@ -83,10 +97,11 @@ function initOrb(){
   }catch(e){}
   /* 拖动：触摸事件为主（安卓 WebView 最稳），鼠标兜底 */
   let drag = null, lastTouchEnd = 0;
-  function dragStart(x, y){
+  function dragStart(x, y, tgt){
     const wr = wrap.getBoundingClientRect(), ar = app.getBoundingClientRect();
     drag = { sx:x, sy:y, lx: wr.left - ar.left, ly: wr.top - ar.top, ar, moved:false };
     wrap.classList.add("dragging");
+    dbgLog("touchstart " + Math.round(x) + "," + Math.round(y) + " 目标=" + (tgt || "?"));
   }
   function dragMove(x, y){
     if(!drag) return;
@@ -101,6 +116,7 @@ function initOrb(){
     if(!drag) return;
     const wasDrag = drag.moved;
     drag = null; wrap.classList.remove("dragging");
+    dbgLog("touchend moved=" + wasDrag + " 位置=" + (wrap.style.left || "auto") + "," + (wrap.style.top || "auto"));
     if(wasDrag){
       try{ localStorage.setItem(POS_KEY, JSON.stringify({ x: parseFloat(wrap.style.left) || 0, y: parseFloat(wrap.style.top) || 0 })); }catch(e){}
       return;
@@ -111,10 +127,10 @@ function initOrb(){
     $("#sys-bubble-txt").textContent = SYS000_LINES[Math.floor(Math.random() * SYS000_LINES.length)];
   }
   wrap.addEventListener("contextmenu", e => e.preventDefault());
-  wrap.addEventListener("touchstart", e => { dragStart(e.touches[0].clientX, e.touches[0].clientY); }, { passive:true });
+  wrap.addEventListener("touchstart", e => { dragStart(e.touches[0].clientX, e.touches[0].clientY, (e.target.id || e.target.className || e.target.tagName)); }, { passive:true });
   document.addEventListener("touchmove", e => { if(drag){ e.preventDefault(); dragMove(e.touches[0].clientX, e.touches[0].clientY); } }, { passive:false });
   document.addEventListener("touchend", () => { if(drag){ lastTouchEnd = Date.now(); dragEnd(); } });
-  document.addEventListener("touchcancel", () => { drag = null; wrap.classList.remove("dragging"); });
+  document.addEventListener("touchcancel", () => { dbgLog("touchcancel!"); drag = null; wrap.classList.remove("dragging"); });
   wrap.addEventListener("mousedown", e => { if(Date.now() - lastTouchEnd < 500) return; dragStart(e.clientX, e.clientY); });
   document.addEventListener("mousemove", e => { if(drag) dragMove(e.clientX, e.clientY); });
   document.addEventListener("mouseup", () => { if(drag && Date.now() - lastTouchEnd >= 500) dragEnd(); });
