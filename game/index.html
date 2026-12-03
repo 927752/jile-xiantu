@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/noto-serif-sc@5.2.5/index.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/lxgw-wenkai@5.2.5/index.css">
-<link rel="stylesheet" href="css/style.css?v=24">
+<link rel="stylesheet" href="css/style.css?v=25">
 </head>
 <body>
 <div id="app">
@@ -22,6 +22,7 @@
   <!-- ══════════ 主界面 ══════════ -->
   <section id="view-home" class="view">
     <div class="home-bg"></div>
+    <div class="top-wash">
     <header class="topbar">
       <div class="tb-user">
         <div class="tb-ava-wrap">
@@ -34,11 +35,12 @@
         </div>
       </div>
       <div class="tb-res">
-        <span class="res-chip"><i class="res-ico ico-stone"></i>灵石 <b id="tb-stone">0</b></span>
-        <span class="res-chip"><i class="res-ico ico-joy"></i>欢愉 <b id="tb-joy">0</b></span>
+        <span class="res-chip"><img class="res-ico-img" src="../assets/icons/cells/sheet_cailiao-01.webp" alt=""><span class="res-lab">灵石</span><b id="tb-stone">0</b></span>
+        <span class="res-chip"><img class="res-ico-img" src="assets/ui/icon_lotus.png" alt=""><span class="res-lab">欢愉</span><b id="tb-joy">0</b></span>
       </div>
     </header>
     <div class="home-date" id="home-date">仙历元年正月初一</div>
+    </div>
 
     <nav class="rail">
       <button class="rail-btn" data-panel="bag"><img class="rail-ico-img" src="assets/ui/icon_bag.png" alt=""><span class="rail-label">背包</span></button>
@@ -49,7 +51,6 @@
     </nav>
 
     <div class="quest-tracker" id="quest-tracker">
-      <img class="qt-hangtag" src="assets/ui/tag_hanging_a.png" alt="" aria-hidden="true">
       <div class="qt-tag">主线</div>
       <div class="qt-body">
         <div class="qt-title" id="qt-title">踏入仙途</div>
@@ -63,10 +64,6 @@
     </div>
 
     <button id="btn-enter-story" class="btn-enter"><span class="btn-enter-txt">进入剧情</span></button>
-    <div class="home-foot">
-      <button class="mini-btn" id="btn-new-game">新游戏</button>
-      <button class="mini-btn" id="btn-load-game">存档</button>
-    </div>
   </section>
 
   <!-- ══════════ 开局过场（仅新游戏播放，可跳过） ══════════ -->
@@ -187,7 +184,7 @@
 <script src="js/state.js?v=24"></script>
 <script src="js/engine.js?v=23"></script>
 <script src="js/fx.js?v=20"></script>
-<script src="js/ui24.js?v=24"></script>
-<script src="js/main.js?v=9"></script>
+<script src="js/ui25.js?v=25"></script>
+<script src="js/main.js?v=10"></script>
 </body>
 </html>
