@@ -1038,3 +1038,54 @@ body.fx-off .amb-mist{animation:none}
 .qt-tag{width:42px;height:42px;flex:none;padding:0;border:none;border-radius:0;box-shadow:none;
   background:url("../assets/ui/seal_frame.png") center/contain no-repeat;
   color:#A83C2A;font-size:.68rem;letter-spacing:.02em;line-height:1.15;text-shadow:none}
+
+/* ═══════════ v32 抽屉页与剧情页体检修复（2026-12-03，Gemini 体检清单）═══════════
+   ① 内联 SVG 图标基线：.ic 随 currentColor 描边，不依赖任何图标字体；
+   ② 低对比按钮皮退役：.mc-go/.guide-btn/.dir-btn/.si-buy/.btn-send 统一深玉底；
+   ③ 剧情快捷钮行收紧；④ 任务卷轴横幅换裁边图；⑤ 仙府横幅占位底色；
+   ⑥ 系统页开关行两段式；⑦ 仙府格/背包格单字字标。旧规则保留被覆盖。 */
+
+/* ① SVG 图标基线 */
+.ic{width:15px;height:15px;flex:none}
+.ic-inline{width:12px;height:12px;vertical-align:-1px}
+button .ic{pointer-events:none}
+.drawer-close{display:flex;align-items:center;justify-content:center;color:var(--dai-d)}
+.drawer-close .ic{width:14px;height:14px}
+.btn-send{display:flex;align-items:center;justify-content:center;background:#315F5D}
+.btn-send .ic{width:19px;height:19px;color:#E8D19A}
+.head-act .ic{width:13px;height:13px;margin-right:3px;vertical-align:-2px}
+.icon-btn{display:inline-flex;align-items:center;justify-content:center;color:var(--dai-d)}
+.icon-btn .ic{width:14px;height:14px}
+.attr-reroll .ic{width:12px;height:12px}
+.fav-btn .ic{width:16px;height:16px}
+.fav-btn.on .ic{fill:currentColor}
+.sec-title .ic{color:var(--gold);margin-right:5px}
+
+/* ② 按钮统一深玉底 #315F5D + 暖白字（原 border-image 按钮皮图左浅右深，白字压左半几乎看不清） */
+.mc-go,.guide-btn,.dir-btn,.si-buy{background:#315F5D;border:1px solid var(--gold-l);border-image:none;color:#F7EFDB;text-shadow:0 1px 2px rgba(10,30,34,.45);box-shadow:0 3px 8px rgba(35,64,70,.28)}
+.mc-go{border-radius:999px;padding:6px 18px}
+.guide-btn{border-radius:999px;padding:9px 22px}
+.si-buy{border-radius:999px;padding:6px 16px}
+.mc-go:active,.guide-btn:active,.dir-btn:active,.si-buy:active{filter:brightness(1.15)}
+
+/* ③ 剧情页快捷钮行：四钮均分收缩、字号与内边距收紧，两端留边 */
+.director-bar{gap:5px;padding:6px 8px calc(8px + env(safe-area-inset-bottom))}
+.dir-btn{flex:1 1 0;min-width:0;border-radius:999px;padding:6px 2px;font-size:.72rem;white-space:nowrap;text-align:center;letter-spacing:.02em}
+
+/* ④ 任务页卷轴横幅：换裁边图 banner_scroll_b（原图实体只占中段、上下大片透明） */
+.scroll-banner{height:74px;background:url("../assets/ui/banner_scroll_b.png") center/contain no-repeat;margin-bottom:6px}
+.sec-note{font-size:.72rem;color:var(--ink2);letter-spacing:.04em;margin-left:8px;white-space:nowrap;font-family:var(--serif)}
+
+/* ⑤ 仙府横幅：加载中先垫一层淡青底，不再是刺眼空框；图失败时由 onerror 自隐 */
+.cave-banner{background:linear-gradient(160deg,#dfe9d6,#c9dcc9)}
+
+/* ⑥ 系统页开关行两段式：上行标题+右对齐开关，下行全宽说明小字 */
+.set-row{margin-bottom:13px}
+.set-top{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.set-name{font-size:.92rem;font-weight:600;color:var(--dai-d)}
+.set-desc{font-size:.76rem;line-height:1.6;color:var(--ink2);margin-top:4px}
+
+/* ⑦ 单字字标：仙府九宫格（金圈 + 书法体）与背包/物品兜底字 */
+.cave-cell .ci{font-family:var(--brush);font-size:1.35rem;color:var(--dai-d);width:38px;height:38px;margin:0 auto 5px;border:1px solid var(--gold-l);border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(251,247,234,.6)}
+.bag-cell .bi{font-family:var(--brush);color:var(--dai-d)}
+.item-ico-big{font-family:var(--brush);color:var(--dai-d)}
