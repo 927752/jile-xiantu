@@ -162,6 +162,55 @@ function ensureState(st){
       if(typeof n.lastLetterDay !== "number") n.lastLetterDay = -999999;   // v23：老档 NPC 来信冷却迁移（极小值 = 从未写过信）
     }
   }
+  /* v33：快照字段兜底——v33 起存档不再序列化快照（见 saveToSlot），读回的档
+     snapshots 缺失时补空栈（本会话内新压的快照照常可用，回溯不受影响） */
+  if(!Array.isArray(st.snapshots)) st.snapshots = [];
+  /* v33：导入/读档类型校验（审查 P2-12）——旧版只补缺失、不验类型，坏档里
+     stone 被写成字符串时，后续 += 会变成字符串拼接污染账本。故关键字段一律
+     过 num() 强转：合法的数字字符串转回数值，坏值（如 "abc"）回落默认值；
+     结构与字符串字段同理兜底，保证结算管线拿到的永远是干净类型 */
+  const num = (v, d) => { const n = typeof v === "number" ? v : Number(v); return Number.isFinite(n) ? n : d; };
+  st.realmIdx = clamp(Math.round(num(st.realmIdx, 0)), 0, REALMS.length - 1);
+  st.stageIdx = clamp(Math.round(num(st.stageIdx, 0)), 0, REALM_STAGES.length - 1);
+  st.exp = Math.max(0, num(st.exp, 0));
+  st.stone = num(st.stone, 0);
+  st.joy = num(st.joy, 0);
+  st.joyTotal = num(st.joyTotal, 0);
+  st.turn = Math.max(0, Math.round(num(st.turn, 0)));
+  st.questStep = Math.max(0, Math.round(num(st.questStep, 0)));
+  st.npcSeq = Math.max(0, Math.round(num(st.npcSeq, 0)));
+  if(!st.time || typeof st.time !== "object") st.time = { year:1, month:1, day:1 };
+  st.time.year = Math.max(1, Math.round(num(st.time.year, 1)));
+  st.time.month = clamp(Math.round(num(st.time.month, 1)), 1, 12);
+  st.time.day = clamp(Math.round(num(st.time.day, 1)), 1, 30);
+  if(typeof st.location !== "string" || !st.location) st.location = "落霞坊市";
+  if(!Array.isArray(st.story)) st.story = [];
+  if(!Array.isArray(st.choices)) st.choices = [];
+  if(!Array.isArray(st.statuses)) st.statuses = [];
+  if(!Array.isArray(st.inventory)) st.inventory = [];
+  if(!st.npcs || typeof st.npcs !== "object" || Array.isArray(st.npcs)) st.npcs = {};
+  if(st.card){
+    if(typeof st.card.name !== "string" || !st.card.name) st.card.name = "无名";
+    if(!st.card.attrs || typeof st.card.attrs !== "object") st.card.attrs = {};
+    for(const n of ATTR_NAMES) st.card.attrs[n] = num(st.card.attrs[n], 50);
+  }
+  for(const it of st.inventory){ if(it && typeof it === "object") it.count = Math.max(1, Math.round(num(it.count, 1))); }
+  for(const n of Object.values(st.npcs)){ if(n && typeof n === "object") n.affection = clamp(num(n.affection, 50), 0, 100); }
+  if(st.quests){
+    st.quests.done = Math.max(0, Math.round(num(st.quests.done, 0)));
+    st.quests.dailyDay = Math.round(num(st.quests.dailyDay, -1));
+    st.quests.weeklyWeek = Math.round(num(st.quests.weeklyWeek, -1));
+    if(!Array.isArray(st.quests.active)) st.quests.active = [];
+    if(!Array.isArray(st.quests.mainClaimed)) st.quests.mainClaimed = [];
+  }
+  if(st.stats){
+    st.stats.breakthroughs = Math.max(0, Math.round(num(st.stats.breakthroughs, 0)));
+    st.stats.realmsDone = Math.max(0, Math.round(num(st.stats.realmsDone, 0)));
+  }
+  if(st.memory) st.memory.summarizedUpTo = (typeof st.memory.summarizedUpTo === "number" && Number.isFinite(st.memory.summarizedUpTo))
+    ? Math.max(0, Math.floor(st.memory.summarizedUpTo)) : 0;
+  capLogs(st);    /* v33：导入的旧档两本流水一并封顶（审查 P2-11） */
+  capStory(st);   /* v33：导入的超长 story 一并执行硬上限（审查 P0-1） */
   return st;
 }
 
@@ -204,6 +253,7 @@ function advanceTime(state, days){
   if(typeof maybeNpcLetter === "function"){
     try{ maybeNpcLetter(state, days); }catch(e){}
   }
+  capLogs(state);   /* v33：eventLog 随手封顶（审查 P2-11） */
   return notes;
 }
 
@@ -212,13 +262,44 @@ function loadSaves(){
   try{ const raw = localStorage.getItem(LS_SAVES); if(raw) return JSON.parse(raw) || {}; }catch(e){}
   return {};
 }
-function persistSaves(map){ try{ localStorage.setItem(LS_SAVES, JSON.stringify(map)); }catch(e){ toast("存档写入失败：浏览器存储空间不足"); } }
+/* v33（审查 P1-6）：toast 定义在界面层、比本文件晚加载——启动早期写档失败时它可能
+   还不存在，裸调用会在 catch 里再抛 ReferenceError 把真错误吞掉。故先验 typeof。 */
+function persistSaves(map){ try{ localStorage.setItem(LS_SAVES, JSON.stringify(map)); }catch(e){ if(typeof toast === "function") toast("存档写入失败：浏览器存储空间不足"); else console.error("存档写入失败：浏览器存储空间不足", e); } }
 function saveToSlot(slotId, state, name){
+  capLogs(state);   /* v33：落盘前先把两本流水封顶（审查 P2-11），内存与存档同步收敛 */
+  capStory(state);  /* v33：落盘前执行 story 硬上限（审查 P0-1），只截已摘要的旧条目 */
   const map = loadSaves();
-  map[slotId] = { name: name || (state.card.name + " 的存档"), savedAt: Date.now(), state: deepClone(state) };
+  const snap = deepClone(state);
+  delete snap.snapshots;   /* v33：快照只活在内存，不随存档序列化（审查 P0-1）——
+                              30 份完整状态的深拷贝曾是每次存档的全量负担，也是
+                              localStorage 爆仓的主因；读回时 ensureState 补空栈，
+                              本会话内新压的快照照常可用，刷新后回溯栈清空（可接受） */
+  map[slotId] = { name: name || (state.card.name + " 的存档"), savedAt: Date.now(), state: snap };
   persistSaves(map);
 }
 function deepClone(o){ return JSON.parse(JSON.stringify(o)); }
+
+/* ── v33：体积兜底（审查 P0-1 / P2-11）──
+   settleLog / eventLog 各只留最近 100 条：两本流水只供梗概生成与调试，留尾巴足够，
+   不必陪着存档无限长。story 硬上限 2000 条：超出时只从「已摘要」的最旧条目起截
+   （水位线之前的部分已浓缩进核心记忆的前情提要，原文截掉不丢信息；回溯阅读靠
+   名场面收藏的抄本与提要兜底）；未摘要的条目绝不截——宁可暂时超限，也不能把
+   还没摘要的剧情原文弄丢。截断后同步下移水位线下标，两边口径保持一致。 */
+const LOG_MAX = 100;
+function capLogs(st){
+  if(!st) return;
+  if(Array.isArray(st.settleLog) && st.settleLog.length > LOG_MAX) st.settleLog = st.settleLog.slice(-LOG_MAX);
+  if(Array.isArray(st.eventLog) && st.eventLog.length > LOG_MAX) st.eventLog = st.eventLog.slice(-LOG_MAX);
+}
+const STORY_MAX = 2000;
+function capStory(st){
+  if(!st || !Array.isArray(st.story) || st.story.length <= STORY_MAX) return;
+  const wm = (st.memory && typeof st.memory.summarizedUpTo === "number" && Number.isFinite(st.memory.summarizedUpTo)) ? st.memory.summarizedUpTo : 0;
+  const cut = Math.min(st.story.length - STORY_MAX, Math.max(0, wm));
+  if(cut <= 0) return;
+  st.story.splice(0, cut);
+  if(st.memory) st.memory.summarizedUpTo = wm - cut;
+}
 
 /* 回合快照：每回合发送前压栈，支持「回溯一回合」 */
 function pushSnapshot(state){
@@ -242,10 +323,13 @@ function popSnapshot(state){
 const CORE_SUMMARY_MAX = 400;
 const CORE_TOTAL_MAX = 1800;
 function isSummaryLine(l){
-  return typeof l === "string" && (l.startsWith("前情提要（第") || l.startsWith("前情总述（第") || l.startsWith("前情总述："));
+  /* v33（审查 P1-7）：新标签用 story 下标口径「剧情第 A–B 条」；旧标签「第 A–B 回合」
+     是正文条数口径，老档里已存的行继续认（只读不改写，合并时按其原数字沿用） */
+  return typeof l === "string" && (l.startsWith("前情提要（剧情第") || l.startsWith("前情总述（剧情第")
+    || l.startsWith("前情提要（第") || l.startsWith("前情总述（第") || l.startsWith("前情总述："));
 }
 function summaryRangeOf(l){
-  const m = typeof l === "string" && l.match(/^前情(?:提要|总述)（第(\d+)[-–—](\d+)回合）/);
+  const m = typeof l === "string" && l.match(/^前情(?:提要|总述)（(?:剧情)?第(\d+)[-–—](\d+)(?:条|回合)）/);
   return m ? [parseInt(m[1], 10), parseInt(m[2], 10)] : null;
 }
 function summaryBodyOf(l){
@@ -265,7 +349,7 @@ function capCoreMemory(lines){
   const total = () => rules.join("").length + ss.join("").length;
   while(total() > CORE_TOTAL_MAX && ss.length > 1){
     const ra = summaryRangeOf(ss[0]), rb = summaryRangeOf(ss[1]);
-    const head = (ra && rb) ? `前情总述（第${ra[0]}–${rb[1]}回合）：` : "前情总述：";
+    const head = (ra && rb) ? `前情总述（剧情第${ra[0]}–${rb[1]}条）：` : "前情总述：";
     const body = (summaryBodyOf(ss[0]) + " " + summaryBodyOf(ss[1])).slice(0, 300);
     ss = [head + body, ...ss.slice(2)];
   }
