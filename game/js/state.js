@@ -463,24 +463,36 @@ function requestPersistentStorage(){
 }
 /* 启动时调用一次（main.js 在 DOMContentLoaded 里 await）：建库 → 读档 → 迁移老档 */
 async function initStorage(){
+  let all = null;                  // IndexedDB 里读到的档（合并前后都存这里）
   try{
     const db = await openSaveDB();
-    let all = await idbReadAll(db);
-    if(!Object.keys(all).length){
-      const legacy = lsLoadSaves();
-      if(Object.keys(legacy).length){
-        all = legacy;
-        await idbWriteAll(db, all);
-        console.info("[存档] 已把 localStorage 中的", Object.keys(all).length, "个槽位迁入 IndexedDB");
-      }
+    all = await idbReadAll(db);
+    /* 合并 localStorage 老档：库里没有的槽位并入；同槽位取 savedAt 较新的一份。
+       回退期间（IDB 打不开 / 写失败）玩的新进度只在 localStorage，不能被库里旧档盖掉 */
+    const legacy = lsLoadSaves();
+    let merged = 0;
+    for(const k of Object.keys(legacy)){
+      const l = legacy[k], cur = all[k];
+      if(!cur || ((l && l.savedAt) || 0) > ((cur && cur.savedAt) || 0)){ all[k] = l; merged++; }
+    }
+    if(merged){
+      await idbWriteAll(db, all);   // 失败会抛错进 catch：此时旧键保留，下次启动可再并
+      console.info("[存档] 已把 localStorage 中的", merged, "个槽位合并进 IndexedDB");
     }
     __idb = db;
     __saves = all;
-    try{ localStorage.removeItem(LS_SAVES); }catch(e){}
+    try{ localStorage.removeItem(LS_SAVES); }catch(e){}   // 只有合并成功（或无需合并）才清旧键
     requestPersistentStorage();
   }catch(err){
     __saveMode = "ls";
-    __saves = lsLoadSaves();
+    /* 回退：库里读到的档与 localStorage 的档合并后留在内存，较新者优先，不丢任何一边 */
+    const legacy = lsLoadSaves();
+    const base = all || {};
+    for(const k of Object.keys(legacy)){
+      const l = legacy[k], cur = base[k];
+      if(!cur || ((l && l.savedAt) || 0) > ((cur && cur.savedAt) || 0)) base[k] = l;
+    }
+    __saves = base;
     console.warn("[存档] IndexedDB 不可用，回退 localStorage：", err && err.message ? err.message : err);
   }
   return __saveMode;
