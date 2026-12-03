@@ -672,3 +672,21 @@ body.fx-off .amb-mist{animation:none}
    --skin-btn 换 btn_skin_a.png（奶油底连通域抠透，border-image 角片不再露白）。
    tab_gold 无损未换；bar_resource 的旧规则（第 381 行）已被 v18 覆盖、图无实际
    引用，未处理。详见 BUILD_NOTES 第 74 条。 */
+
+/* ═══════════ v23 NPC 来信 · 信匣（2026-12-03）═══════════
+   ① 信匣条目：照 .rumor-item 的纸卡式样（左金边、圆角收尾），整条可点开读信；
+      寄信人名字加粗、首行摘要随后，已回信带一枚深玉小签；未读红点复用 .rumor-dot。
+   ② 读信弹窗：信纸正文走纸卡底 + 舒展行距（段落换行由 JS 转 <br>）；回信框照
+      .wb-item textarea 的纸面输入式样，宽度占满弹窗。 */
+.letter-item{background:var(--card);border-left:3px solid var(--gold);border-radius:0 10px 10px 0;
+  padding:8px 11px;margin-bottom:8px;cursor:pointer}
+.letter-item .rumor-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#bf3b2c;margin-right:6px;vertical-align:2px}
+.letter-item .letter-from{font-weight:700;font-size:.9rem;margin-right:7px}
+.letter-item .letter-sum{font-size:.86rem;color:var(--ink2)}
+.letter-item .letter-done{float:right;font-size:.68rem;color:#E8D19A;background:#315F5D;border-radius:20px;padding:1px 8px;margin-top:1px}
+.letter-body{background:var(--card);border:1px solid var(--line);border-radius:10px;
+  padding:12px 13px;font-size:.92rem;line-height:1.85;margin-bottom:6px}
+.letter-body.reply{background:#fffdf6}
+#letter-reply-text{width:100%;border:1px solid var(--line);border-radius:8px;background:#fffdf6;
+  padding:8px 10px;font-size:.88rem;line-height:1.6;outline:none;resize:vertical}
+#letter-reply-text:focus{border-color:var(--gold)}
