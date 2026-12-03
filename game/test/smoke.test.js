@@ -355,6 +355,13 @@ function assertTurnSucceeded(snap, label) {
     const q5 = para("寻常一段叙述，没有引号也没有括号。");
     ok(!q5.includes("pc-q") && !q5.includes("pc-sys"), "分色：无引号无括号的段落不拆 span（纯正文色）");
 
+    /* v63 首字放大：普通段段首汉字包 .pc-drop；【段与引号段跳过、不误伤 */
+    const q6 = para("清晨的雾还没有散，山门在雾里若隐若现。");
+    ok(q6.includes('<span class="pc-drop">清</span>'), "v63 首字放大：普通正文段段首汉字包 .pc-drop");
+    ok(!q4.includes("pc-drop"), "v63 首字放大：【开头系统段跳过、不包 .pc-drop");
+    const q7 = para("「去吧，莫回头。」她点了点头。");
+    ok(!q7.includes("pc-drop") && q7.includes('class="pc-q"'), "v63 首字放大：引号开头段跳过（台词照常分色、不放大标点）");
+
     /* 底图切换：settings.storyBg 决定 paper1/paper2 类 */
     vm.runInContext("settings.storyBg = 2; renderStory();", sandbox);
     ok(wrap.classList.contains("paper") && wrap.classList.contains("paper2") && !wrap.classList.contains("paper1"), "底图：storyBg=2 → wrap 挂 paper2（纸面二）");
@@ -372,13 +379,17 @@ function assertTurnSucceeded(snap, label) {
     const defBg = vm.runInContext("settings.storyBg", sandbox);
     ok(defBg === 1, `底图：老设置缺 storyBg 字段 → loadSettings 默认纸面一（实际 ${defBg}）`);
 
-    /* 选项字标：重新装配后走一回合真落账，choice-bar 每项带 .ch-no */
+    /* 选项字标：重新装配后走一回合真落账，选项每项带 .ch-no（v63 起选项渲染在剧情流内） */
     await arrange(sandbox, { stream: false });
     sandbox.fetch = async () => jsonResponse({ choices: [{ message: { content: FULL } }] });
     await vm.runInContext("doTurn('四处张望')", sandbox);
     await clock.flush();
-    const barHTML = document._registry.get("#choice-bar").innerHTML;
-    ok(barHTML.includes('class="ch-no"') && barHTML.includes("壹") && barHTML.includes("贰"), "选项：每项前置朱砂字标（.ch-no 壹/贰）");
+    const feedHTML = document._registry.get("#story-feed").innerHTML;
+    ok(feedHTML.includes('class="ch-no"') && feedHTML.includes("壹") && feedHTML.includes("贰"), "选项：每项前置朱砂字标（.ch-no 壹/贰）");
+    /* v63：选项区块是剧情流内容的一部分，且排在最后一个回合元素之后（紧贴最新正文下方） */
+    const barAt = feedHTML.indexOf('class="choice-bar in-feed"');
+    const lastTurnAt = feedHTML.lastIndexOf('class="turn');
+    ok(barAt > -1 && lastTurnAt > -1 && barAt > lastTurnAt, "v63：选项位于剧情流容器内、排在最新回合之后");
     ok(snapOf(sandbox).turn === 1, "v62 改造后 doTurn 成功路径不回退（turn=1）");
 
     /* 源码断言：无框口径、纸面图引用、分色色值、设置控件、心魔例外分支 */
@@ -391,8 +402,36 @@ function assertTurnSucceeded(snap, label) {
     ok(ui.includes("xinmoOn") && ui.includes("XINMO_IMG"), "ui：心魔劫例外分支在位（xinmoOn → XINMO_IMG）");
   }
 
-  /* ── 7) 游离异步异常清点 ── */
-  console.log("7) 游离异步异常");
+  /* ── 7) v63 选项并入剧情流 + 纸面阅读对齐参照图 ── */
+  console.log("7) v63 选项入流 / 格线 / 分色题头 / 花带（源码断言）");
+  {
+    const css = fs.readFileSync(__dirname + "/../css/style.css", "utf8");
+    const ui = fs.readFileSync(__dirname + "/../js/ui.js", "utf8");
+    const html = fs.readFileSync(__dirname + "/../index.html", "utf8");
+    ok(!html.includes('<div id="choice-bar"'), "v63：index.html 已无流外 #choice-bar 独立区块（选项改住剧情流内）");
+    ok(ui.includes('class="choice-bar in-feed"') && !ui.includes('$("#choice-bar")'), "v63：ui.js 把选项拼进剧情流末尾、不再写流外容器");
+    ok(ui.includes('$$("#story-feed .choice-btn")'), "v63：选项点击绑定走流内后代选择器（v62 复合选择器匹配不到按钮的 bug 已修）");
+    const solidAt = css.indexOf(".story-feed .turn:not(.guide-card):not(:last-child){border-bottom:1px solid");
+    const noneAt = css.indexOf(".story-feed .turn:not(.guide-card):not(:last-child){border-bottom:none}");
+    ok(solidAt > -1 && noneAt > solidAt, "v63：回合间分隔线全撤（none 后置覆盖 v62 实线，段间只靠留白）");
+    ok(css.includes("#view-story .story-feed .choice-bar{") && css.includes("margin:0;border-top:none}"), "v63：流内选项区块覆盖规则在位（摘掉 v62 上边实线、与正文同幅）");
+    /* 逐行格线：SVG 虚线片存在，且平铺周期与正文行高一致（1.95em） */
+    ok(css.includes("data:image/svg+xml") && css.includes("background-size:10px 1.95em"), "v63：逐行淡虚线格线在位（虚线片周期 = 行高 1.95em、逐行对齐）");
+    ok(css.includes(".story-feed .pc-drop{font-size:1.35em"), "v63：首字放大字号 1.35em 在位");
+    /* 台词调浅蓝灰：#57707A 的 pc-q 规则须位于 v62 #33555A 之后 */
+    const qOld = css.indexOf(".story-feed .pc-q{color:#33555A}");
+    const qNew = css.indexOf(".story-feed .pc-q{color:#57707A}");
+    ok(qOld > -1 && qNew > qOld, "v63：台词色调浅调灰（#57707A 后置覆盖 #33555A）");
+    /* 花带结构：feed 视口顶部偏移与两图实测花区下沿挂钩（纸面一 23vh / 纸面二 32vh） */
+    ok(css.includes("#view-story.paper-on .story-feed{margin-top:23vh") && css.includes(".story-feed.pf2{margin-top:32vh"), "v63：剧情流视口自花带下沿起（纸面一 23vh / 纸面二 32vh）");
+    ok(css.includes("--band:23vh") && css.includes("--band:32vh"), "v63：底图侧晕染 --band 与视口偏移同值对齐（交界减淡、无硬边）");
+    ok(css.includes("mask-image:linear-gradient(180deg,transparent 0,#000 3.5vh,#000 calc(100% - 3.5vh),transparent 100%)"), "v63：feed 上下沿渐隐在位（mask 3.5vh、不出现一刀切的边）");
+    ok(ui.includes('classList.toggle("paper-on"') && ui.includes('classList.toggle("pf2"'), "v63：renderStory 给 view/feed 打 paper-on/pf2 标（心魔劫中不打）");
+    ok(html.includes("?v=63") && !html.includes("?v=62"), "v63：index.html 引用统一 ?v=63");
+  }
+
+  /* ── 8) 游离异步异常清点 ── */
+  console.log("8) 游离异步异常");
   await new Promise(r => setTimeout(r, 30));
   ok(!strayErrors.some(e => e.includes("is not defined")), `无游离 ReferenceError（收集到 ${strayErrors.length} 条游离异常，均非未定义引用）`);
 
