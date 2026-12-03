@@ -2,6 +2,7 @@
    v49（2026-12-03）约定写死：本文件自本轮起定名 ui.js，后续轮次直接改此
    文件、不再逐轮复制改名；缓存版本号靠 index.html 的统一 ?v= 每轮 +1。
    下方历轮版本头注释保留为变更沿革，不得删。 */
+/* ui67（2026-12-04）：v67 两件——① 收藏星/重演钮回合末行内化：两钮自 v24/v38 起是回合右上角的绝对定位浮钮，v62 无框后靠 has-reroll 顶部让位仍「小小挡字」（圆圆真机反馈），本轮 renderStory 把两钮改排到回合末尾的行内小行（.turn-acts，最后一段之后、右对齐），占自己的一行、与正文零重叠；星摘金圈底只留描边星形、重演钮同行小字（样式在 style.css v67 段），收藏/重演行为与 data-act/data-sid 绑定不变，has-reroll 让位类退役。② 正文字重：圆圆说正文字体看着累——霞鹜文楷 fontsource 包只有 300/500/700 三档（600.css 实测 404，无真 600），按定版走 700 + 字色回退一档（index.html 补引 700.css；字重/字色规则在 style.css v67 段，只挂剧情正文段）。其余逻辑与 ui66 一致 */
 /* ui66（2026-12-04）：v66 剧情页减法（圆圆原话「不要这个渐变效果了」「直接就全显示吧」「都别做边框了」）——本文件 JS 逻辑零改动：渐变/淡出/罩层/边框的撤除全在 style.css v66 段与 index.html（删 .story-fade 罩条元素）。renderStory 的打标保留原样——paper-on 仅余 style.css v65 墨色作用域的用途；pf2 / pf2w 对应的花带 margin、feed mask、罩条样式已全撤，两标成惰性标记（留着无害，日后若清理须连 smoke 的打标断言一并改）。其余逻辑与 ui65 一致 */
 /* ui65（2026-12-03）：v65 真机热修（圆圆 vivo + 百度壳真机截图实证，云端桌面验收没复现）——本文件只动 renderStory 一处：给 #story-feed-wrap 同步打 pf2w 标（与 feed 的 pf2 同条件：纸面模式且 storyBg=2），style.css v65 段据此把花带避让 margin（32vh）落在包裹层上；纸面/心魔的底图类逻辑未动——toggle("blurred") 全文只剩心魔分支一处、纸面分支先 remove("blurred") 再 add("paper") 的顺序保持原样，CSS 侧以 :not(.paper) 作用域 + ID 级 !important 把纸面底图变换归零（见 style.css v65 段）。feed 本人的 mask 与 margin 已在 CSS 侧摘除/移交包裹层，上下渐隐改由 index.html 的 .story-fade 罩条承担。其余逻辑与 ui64 一致 */
 /* ui64（2026-12-03）：v64 缓存命中上屏（圆圆问「我的命中缓存高不高」后拍板）——engine 侧主 API 调用（流式/非流式）把响应 usage 落进 localStorage 独立小键（recordMainUsage，见 engine v64 段：DeepSeek 口径命中数、回落 cached_tokens、不报记 null）；本文件只动 renderApiSection：在配置区下方加一行安静小字（#sys-last-usage，lastUsageText() 出文——上回合输入/缓存命中/命中率/输出，没调用过是「暂无调用记录」，接口不报是「该接口未返回缓存数据」）。renderApiSection 每次打开系统面板都会重跑（PANEL_BIND.system），这一行随之刷新，不必另加刷新逻辑。其余逻辑与 ui63 一致 */
@@ -698,16 +699,17 @@ return `<div class="turn guide-card"><div class="guide-banner"><span class="guid
 if(t.role === "note") return `<div class="turn note-turn"><p class="sys-line">${esc(t.text)}</p></div>`;
 if(t.role === "contract") return `<div class="turn contract-turn"><img class="contract-img" src="${ASSET_LOC}contract.webp" alt=""><p class="contract-line">${esc(t.text)}</p></div>`;   /* v48：结契法阵场景卡——全宽整幅法阵图 + 一行结契文案（圆圆定版呈现） */
 if(t.role === "gift") return `<div class="turn"><p class="gift-line">${esc(t.text)}</p></div>`;
-/* v24：剧情正文回合右上角挂一颗小星收藏钮（名场面）——已收藏实心金星、未收藏空心，
-   位置压在牌面右内边距区，不挤正文；长回合按钮钉在回合块右上角，不随文漂移 */
+/* v24：剧情正文回合挂一颗小星收藏钮（名场面）——已收藏实心金星、未收藏空心 */
+/* v38：最新正文回合挂「重试」小钮——不喜欢刚生成的这一回合时一键回滚重演；
+   显隐走 showReroll（无快照/开局回合不挂），生成中由 syncRerollDisabled 置 disabled */
+/* v67：两钮改住回合末尾的行内小行（.turn-acts，排在最后一段之后、右对齐）——
+   浮钮时代靠 has-reroll 顶部让位仍小小挡字（圆圆真机反馈），行内行占自己的一
+   行、与正文字符零重叠；星摘金圈底只留描边星形（样式在 style.css v67 段）。
+   收藏/重演行为与 data-act / data-sid 绑定一律不变，has-reroll 让位类随之退役 */
 const fav = isSceneFav(t.sid);
-/* v38：最新正文回合挂「重试」小钮（与收藏星同排、在其左侧）——不喜欢刚生成的
-   这一回合时一键回滚重演；显隐走 showReroll（无快照/开局回合不挂），生成中由
-   syncRerollDisabled 置 disabled。挂钮的回合加 has-reroll 类、顶部内边距加大，
-   让钮排不压第一行正文 */
 const canReroll = showReroll(idx);
 const rerollBtn = canReroll ? `<button class="reroll-btn" data-act="reroll" title="不喜欢这一回合？回滚并按原来的输入重新生成">${ICO_REROLL}<span>重试</span></button>` : "";
-return `<div class="turn${canReroll ? " has-reroll" : ""}"><button class="fav-btn${fav ? " on" : ""}" data-act="fav" data-sid="${t.sid}" title="${fav ? "已收藏 · 再点取消" : "收藏这一幕"}">${ICO_STAR}</button>${rerollBtn}${t.text.split(/\n+/).filter(Boolean).map(renderStoryPara).join("")}</div>`;
+return `<div class="turn">${t.text.split(/\n+/).filter(Boolean).map(renderStoryPara).join("")}<div class="turn-acts">${rerollBtn}<button class="fav-btn${fav ? " on" : ""}" data-act="fav" data-sid="${t.sid}" title="${fav ? "已收藏 · 再点取消" : "收藏这一幕"}">${ICO_STAR}</button></div></div>`;
 }).join("") + choicesHTML;
 feed.scrollTop = feed.scrollHeight;
 /* v63：选项钮的点击绑定随选项一起搬进流内（点中即以该选项文本走 doTurn，
