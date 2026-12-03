@@ -21,6 +21,11 @@ v43：粒子贴图化（圆圆 2026-12-03 亲生成五元素素材：莲瓣/光�
   整体 alpha 上限 SPRITE_ALPHA_MAX = 0.55；速度沿 v20 慢速基线。
   雪境门控：现行 ui 地点映射里寒渊雪岭（cat 山）与寒月宫本宗山门都落 gate 档，
   fx 层按地点名补门控（atSnowPlace）把这两处升级为 snow 氛围；读不到状态时按 ui 给的 mood 走。
+鹤帧动画（2026-12-03 追加，圆圆自生四帧图）：鹤彩蛋改帧动画——四帧（上扬/平展/下压/半收）
+  按往返序列 CRANE_SEQ 循环（8 步一周期、两端各停一拍），每步 CRANE_FRAME_MS=160ms 按
+  绝对时间推进（与刷新率无关）；四帧任一未就绪 → 回落 v43 单图 fx_crane，单图也没有 →
+  原代码剪影（兜底链不变）。四帧统一画布 569×537、以红冠为锚点对齐（抠图阶段落定，
+  扇翅时躯干不跳），绘制宽仍 112px（新画布宽高比 1.06 与旧单图 1.05 几乎一致，尺寸观感不变）。
 约束：全部受 settings.fx 开关与 prefers-reduced-motion 管辖（开关即 setEnabled）；
 粒子总量设上限；帧率持续偏低时自动降密度（densityScale 四档）。 */
 "use strict";
@@ -76,7 +81,7 @@ v43：粒子贴图化（圆圆 2026-12-03 亲生成五元素素材：莲瓣/光�
       const cs = document.currentScript;
       if(cs && cs.src){ const m = String(cs.src).match(/^(.*\/)js\/[^\/]+$/); if(m) base = m[1] + "assets/fx/"; }
     }catch(e){}
-    for(const k of ["petal", "mote", "leaf", "snow", "crane"]){
+    for(const k of ["petal", "mote", "leaf", "snow", "crane", "crane_f1", "crane_f2", "crane_f3", "crane_f4"]){
       const img = new Image();
       const rec = { img, ok: false, fail: false };
       img.onload = () => { rec.ok = true; };
@@ -86,6 +91,17 @@ v43：粒子贴图化（圆圆 2026-12-03 亲生成五元素素材：莲瓣/光�
     }
   })();
   function spriteOk(k){ const s = SPRITES[k]; return !!(s && s.ok && !s.fail && s.img.naturalWidth > 0); }
+  /* ── 鹤帧动画：四帧往返序列（上扬→平展→下压→半收→半收→下压→平展→上扬，8 步一周期、两端各停一拍）── */
+  const CRANE_FRAME_MS = 160;                       // 每步时长（绝对时间推进，与刷新率无关）
+  const CRANE_SEQ = [0, 1, 2, 3, 3, 2, 1, 0];       // 帧序号往返表（下标 = 步数 % 8）
+  function craneFrameAt(elapsedMs){ return CRANE_SEQ[Math.floor(Math.max(0, elapsedMs) / CRANE_FRAME_MS) % CRANE_SEQ.length]; }
+  function craneFramesOk(){ return spriteOk("crane_f1") && spriteOk("crane_f2") && spriteOk("crane_f3") && spriteOk("crane_f4"); }
+  /* 鹤帧绘制：四帧全就绪才走帧动画，任一缺失返回 false 交回落链（单图 → 剪影） */
+  function drawCraneFrame(c, t, y){
+    if(!craneFramesOk()) return false;
+    const idx = craneFrameAt(t - (c.t0 || t));
+    return drawSprite("crane_f" + (idx + 1), c.x, y, 112, 0, 0.92, c.dir < 0);
+  }
   /* 贴图绘制：居中、宽 w（高按原图比例）、旋转 rot、水平翻转 flip、纵向收放 yScale；成功返回 true */
   function drawSprite(k, x, y, w, rot, alpha, flip, yScale){
     if(!spriteOk(k)) return false;
@@ -318,14 +334,14 @@ v43：粒子贴图化（圆圆 2026-12-03 亲生成五元素素材：莲瓣/光�
       /* ④ 仙鹤掠影（主页彩蛋，40~85 秒一只） */
       if(!crane && t > nextCraneAt){
         const dir = Math.random() < 0.5 ? 1 : -1;
-        crane = { x: dir > 0 ? -46 : W + 46, y: H * (0.10 + Math.random() * 0.13), dir, vx: (W + 120) / 1050, ph: Math.random() * 6 };
+        crane = { x: dir > 0 ? -46 : W + 46, y: H * (0.10 + Math.random() * 0.13), dir, vx: (W + 120) / 1050, ph: Math.random() * 6, t0: t };
       }
       if(crane){
         crane.x += crane.vx * crane.dir * S;
-        /* v43：贴图鹤（fx_crane）优先，加极轻微上下浮动模拟滑翔；贴图未就绪时回落原剪影路径 */
+        /* 鹤帧动画优先（四帧扇翅），未就绪回落 v43 单图贴图，再回落原剪影路径；上下浮动模拟滑翔不变 */
         crane.bobPh = (crane.bobPh || 0) + 0.016 * S;
         const bobY = Math.sin(crane.bobPh) * 3.2;
-        if(!drawSprite("crane", crane.x, crane.y + bobY, 112, 0, 0.92, crane.dir < 0)) drawCrane(crane, t);
+        if(!drawCraneFrame(crane, t, crane.y + bobY) && !drawSprite("crane", crane.x, crane.y + bobY, 112, 0, 0.92, crane.dir < 0)) drawCrane(crane, t);
         if(crane.x < -70 || crane.x > W + 70){ crane = null; nextCraneAt = t + 40000 + Math.random() * 45000; }
       }
       /* ⑤ 水面涟漪（主页下方莲池） */
@@ -531,6 +547,8 @@ v43：粒子贴图化（圆圆 2026-12-03 亲生成五元素素材：莲瓣/光�
     burstAt(cxRatio, cyRatio){ if(canvas) burst(W * (cxRatio || 0.5), H * (cyRatio || 0.42)); },
     resize,
     _debug(){ return { scene, mood, effMood: curMood(), densityScale, parts: parts.length, petals: petals.length, leaves: leaves.length, snows: snows.length, drops: drops.length, ripples: ripples.length, ribbons: ribbons.length, fogs: fogs.length, crane: !!crane,
-      sprites: { petal: spriteOk("petal"), mote: spriteOk("mote"), leaf: spriteOk("leaf"), snow: spriteOk("snow"), crane: spriteOk("crane") } }; }
+      sprites: { petal: spriteOk("petal"), mote: spriteOk("mote"), leaf: spriteOk("leaf"), snow: spriteOk("snow"), crane: spriteOk("crane"),
+        craneF: ["crane_f1", "crane_f2", "crane_f3", "crane_f4"].filter(k => spriteOk(k)).length } }; },
+    _craneFrameAt(ms){ return craneFrameAt(ms); }
   };
 })();
