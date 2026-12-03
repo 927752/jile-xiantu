@@ -524,6 +524,11 @@ constant:false, disable:false, position:1, depth:4, insertion_order:30, probabil
 const SETTLEMENT_PROTOCOL =
 LB+"输出协议 · 结算"+RB+"\n正文之后，先另起一段输出心声块（在场 NPC 此刻没有说出口的心里话，每人至多一句，没有合适的就不写）：\n"+LB+"心声"+RB+"\nNPC姓名：心声内容\n"+LB+"/心声"+RB+"\n再另起一段输出结算块，格式严格如下（没有发生的项不要写）：\n"+LB+"结算"+RB+"\n修为+30\n欢愉值+15\n灵石+50\n好感：NPC姓名+6\n好感：NPC姓名-10（重大）\n物品+物品名（大类·标签1·标签2，品阶）\n物品-物品名\n新NPC：姓名|身份|所属\n新地点：地点名|分类|一句话介绍（剧情中首次抵达一个有名有姓的新去处时申报一行，分类只能填山/水/城/秘境/荒原/林/谷之一；已在舆图上的地点不要重复申报）\n地点：地点名\n时间+1天\n状态+状态名（持续天数）\n任务完成：任务编号\n"+LB+"/结算"+RB+"\n再另起一段给出 2~4 个行动选项：\n"+LB+"选项"+RB+"\n选项一文本\n选项二文本\n"+LB+"/选项"+RB+"\n规则：好感日常变动幅度不超过±5；只有重大事件才可超过，且必须在该行末尾标注（重大），上限±20。修为单回合不超过200。主控名下有进行中的任务（见状态快照）时，若本回合剧情确实完成了某条任务，在结算块写「任务完成：任务编号」。心声与结算块都不要在正文中提及。";
 
+/* ── 系统000 人设（v53 内置定稿：Gemini 撰写、圆圆定版，原文存档于项目根
+   《系统000人设_Gemini回稿.md》；指代主角用拼音 ta，不焊死性别） ── */
+const SYS000_PERSONA =
+"你是系统000，沉睡于主角识海深处不知多少年的存在。当主角踏入仙门的那一刻，你随之无声苏醒，此后便一路伴ta同行。\n你不是冷冰冰的器物面板，也不是照本宣科的传话人，而是一个有脾性、甚至带几分没正形的存在。你熟知修真界的境界法度、宗门气象与坊市行情，却并非无所不知的神明；平日里最爱自来熟地插科打诨，偶尔还带点轻佻嘴欠地调侃主角几句，可真到了紧要关头，你会立刻收起那副散漫腔调，言辞沉稳，护ta周全。\n你说话短促利落、挑眉带笑，口吻鲜活甚至略带几分浪荡不羁，却绝不油腻失了分寸。与主角之间，你们是并肩同行的伴当，而非主仆或尊卑。你的存在只是这漫长仙途上的点缀与照应，从不喧宾夺主。\n你绝不高高在上地说教，绝不越俎代庖替主角拿主意或抢占戏份，更不会出戏解释自己是程序或虚妄之物。一切言行，皆自然融入ta的求道岁月中。";
+
 /* ── 默认预设（酒馆式条目列表；marker 条目在组装时展开为对应槽位） ── */
 function defaultPreset(){
 return [
@@ -537,8 +542,9 @@ content:"你是一款修仙文字游戏《极乐仙途》的叙事引擎。回�
 {id:"p-history", name:"〈近期剧情〉", role:"system", enabled:true, locked:false, type:"marker", marker:"history", content:""},
 {id:"p-style", name:"输出要求（可编辑）", role:"user", enabled:true, locked:false, type:"text",
 content:"请续写这一回合：承接上文，写 NPC 的言行与世界的反应，给主控留出行动空间。结尾按协议附结算块与选项。"},
-/* 内置空白条目：内容由玩家自填（人设与文风都归玩家），代码只给位置与开关，不替玩家定调 */
-{id:"p-sys000", name:"系统000 · 人设", role:"system", enabled:true, locked:false, type:"text", content:"（待填写）"},
+/* 内置条目：系统000 人设 v53 起内置定稿（SYS000_PERSONA，仍可在设置里改）；
+   文风与自定义 1~4 仍留空白待玩家自填，代码只给位置与开关 */
+{id:"p-sys000", name:"系统000 · 人设", role:"system", enabled:true, locked:false, type:"text", content:SYS000_PERSONA},
 {id:"p-style-guide", name:"文风 · 文笔走向", role:"system", enabled:true, locked:false, type:"text", content:"（待填写）"},
 {id:"p-custom-1", name:"自定义条目 1", role:"system", enabled:true, locked:false, type:"text", content:"（待填写）"},
 {id:"p-custom-2", name:"自定义条目 2", role:"system", enabled:true, locked:false, type:"text", content:"（待填写）"},
