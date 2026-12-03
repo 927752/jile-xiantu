@@ -330,6 +330,34 @@ state.npcs[npc.id] = npc;
 state.memory.long.push(`结识了${identity||""} ${name}。`);
 return npc;
 }
+/* v70：同批旧相识（Gemini 回稿三之 4 的钩子，只落这一条）——弟子线建角时
+   自动记下一名同批入门的旧相识：与玩家同宗、等阶低玩家一等（亲传 → 内门、
+   内门 → 外门、外门 → 外门），好感 55，persona 种子带一句同批渊源。
+   state.batchmateId 记其 id 防重：建过就不重建（此人若日后被删档也不复活，
+   钩子只抛一次）。老档迁移在 state.ensureState 里调本函数补建（只补一次）。
+   姓名走 NPC_SURNAMES × NPC_GIVEN 姓名池，与玩家及既有 NPC 不重名。 */
+function randomNpcName(state){
+const used = new Set(Object.values(state.npcs || {}).map(n => n.name));
+if(state.card) used.add(state.card.name);
+for(const s of NPC_SURNAMES) for(const g of NPC_GIVEN){ const nm = s + g; if(!used.has(nm)) return nm; }
+return "";
+}
+function ensureBatchmate(state){
+const c = state && state.card;
+if(!c || c.route !== "disciple") return null;
+if(state.batchmateId) return state.npcs[state.batchmateId] || null;   /* 已建过：防重（含已删档，不重建） */
+const myRank = discipleRank(state);
+if(!myRank) return null;
+const name = randomNpcName(state);
+if(!name) return null;
+const hisRank = myRank === "亲传" ? "内门" : "外门";
+const npc = createNPC(state, name, "同批入门的旧相识", c.sect);
+npc.affection = 55;
+npc.rank = hisRank;
+npc.persona = `与${c.name}同批入门的旧相识，同拜入${c.sect}门下，如今是${hisRank}弟子；当年一同在山门前候选、听执事宣规，彼此知根知底，说话不必绕弯子。`;
+state.batchmateId = npc.id;
+return npc;
+}
 /* v17：NPC 气质标签（与 data.js assignPortrait 同一张身份→标签表 NPC_TAG_HINTS）——
    人设小传生成时喂给副 API，让小传的笔触贴着此人的气质走 */
 function npcTraitTags(npc){
@@ -467,9 +495,27 @@ const sts = state.statuses.map(s => s.name).join("、") || "无";
 /* v45：师尊线玩家注入本宗师尊特色一句（她执掌此峰的气质底色，原文逐字） */
 const masterFlavor = c.route === "master" ? (SECT_MASTER_FLAVOR[c.sect] || "") : "";
 /* v69：弟子等阶注入——身份一行（宗门 · 等阶 + 待遇提示，亲传另注师承长老门下）；
-   待遇文案先用 RANK_TREAT_HINT 的功能性占位，Gemini 回稿后替换。师尊线/散修不注入 */
+   待遇文案 v70 已换成 Gemini 回稿骨架提炼句（RANK_TREAT_HINT）。师尊线/散修不注入 */
 const rank = discipleRank(state);
 const rankLine = rank ? `身份：${c.sect} · ${rank}弟子${rank === "亲传" ? "，师承长老门下" : ""}（${RANK_TREAT_HINT[rank]}）` : "";
+/* v70：当前穿戴一行（携带栏口径 wornDisplay）——行头与自选穿戴合报：
+   着 X、佩 X、悬 X、饰 X、携 X，空位略过；让主笔写出门场面时有据。
+   弟子线报行头、师尊/散修只报自选穿戴，无可报则整行不出现 */
+const wornLine = (() => { const verb = { "衣":"着", "佩":"佩", "印":"悬", "饰":"饰", "器":"携" };
+  const parts = wornDisplay(state).filter(d => d.text).map(d => `${verb[d.label] || ""}${d.text}`);
+  return parts.length ? `当前穿戴：${parts.join("、")}` : ""; })();
+/* v70：等阶世界观动态拼装（Gemini 回稿一、二逐字）——弟子线拼「宗门等阶」
+   小节 = 通用骨架全文 + 本宗异化词条一段（只拼玩家所在宗门，他宗不拼）；
+   师尊线不拼骨架（她是师尊），改拼镜像提示一句（回稿三之 2 的功能性转述）
+   + 本宗词条照拼（她治下的宗门空气仍要对）。散修旧档两样都不拼。 */
+let rankWorldBlock = "";
+if(c.route === "disciple" && rank){
+  const lore = SECT_RANK_LORE[c.sect] || "";
+  rankWorldBlock = `\n${LB}宗门等阶${RB}\n${RANK_WORLD_SKELETON}${lore ? `\n本宗（${c.sect}）：${lore}` : ""}`;
+} else if(c.route === "master"){
+  const lore = SECT_RANK_LORE[c.sect] || "";
+  rankWorldBlock = `\n${LB}宗门等阶${RB}\n${RANK_MASTER_MIRROR_HINT}${lore ? `\n本宗（${c.sect}）：${lore}` : ""}`;
+}
 /* v45：当前入门节拍注入——这一拍要演的事 + 按勘验达标与否分的演法提示 */
 const cb = currentBeat(state);
 const beatHint = cb ? beatHintText(state, cb.beat) : "";
@@ -477,7 +523,13 @@ const beatHint = cb ? beatHintText(state, cb.beat) : "";
    定等是代码的账，AI 只管当场宣布，不要另行改判 */
 const rankBeatHint = (cb && rank && (cb.idx === 1 || cb.idx === 2))
   ? `主角入门定等已落定为${rank}弟子（灵根${c.rootGrade}），这一拍宣布结果时照此演，不要另行改判` : "";
-const beatLine = cb ? `当前节拍（${cb.chain.label}进程第 ${cb.idx + 1}/${cb.total} 拍）：${cb.beat.title}——${cb.beat.desc}${beatHint ? `（${beatHint}）` : ""}${rankBeatHint ? `（${rankBeatHint}）` : ""}` : "";
+/* v70：节拍画风分流（回稿三之 1）——入门节拍链进行中，按落点等阶追加一句
+   画风提示：外门走「熬外门、抱团取暖」，内门/亲传走「灵光惊座、长老争抢、
+   直入高阶，随之而来的是老资格同门的审视与盛名之累」（回稿原句意） */
+const beatStyleHint = (cb && rank) ? (rank === "外门"
+  ? "本链画风：主角落点在外门，这一段照「熬外门、抱团取暖」的路子演——日子清苦、同批人彼此照应，不要写得顺风顺水"
+  : "本链画风：主角灵根惊人，这一段照「灵光惊座、长老争抢、跳过外门直入内门/亲传」的路子演，随之而来的是老资格同门的审视、站队债与盛名之累，不要只写风光") : "";
+const beatLine = cb ? `当前节拍（${cb.chain.label}进程第 ${cb.idx + 1}/${cb.total} 拍）：${cb.beat.title}——${cb.beat.desc}${beatHint ? `（${beatHint}）` : ""}${rankBeatHint ? `（${rankBeatHint}）` : ""}${beatStyleHint ? `（${beatStyleHint}）` : ""}` : "";
 /* v33 背包收窄（审查 P1-5）：只列前 20 件，其余以总数带过——全量清单在背包面板里，prompt 不必每回合全抄 */
 const bag = state.inventory.length
 ? state.inventory.slice(0, 20).map(i => `${i.name}×${i.count}`).join("、") + (state.inventory.length > 20 ? `（等共 ${state.inventory.length} 件）` : "")
@@ -506,12 +558,12 @@ return `${LB}主控与当前状态 · 代码快照${RB}
 外貌：${c.appearance || "未填"}｜触发偏好：${c.triggers || "未填"}
 境界：${REALMS[state.realmIdx]}${REALM_STAGES[state.stageIdx]}（修为 ${state.exp}/${expMaxFor(state.realmIdx, state.stageIdx)}）
 灵石：${state.stone}｜欢愉值：${state.joy}｜时间：${fmtTime(state.time)}｜地点：${locTxt}
-十维：${attrs}${repNature ? `\n声望性质：${repNature}` : ""}${loreDigest ? `\n宗门档案：${loreDigest}` : ""}${masterFlavor ? `\n本宗师尊风范（你执掌此峰待人接物的气质底色）：${masterFlavor}` : ""}${rankLine ? `\n${rankLine}` : ""}
+十维：${attrs}${repNature ? `\n声望性质：${repNature}` : ""}${loreDigest ? `\n宗门档案：${loreDigest}` : ""}${masterFlavor ? `\n本宗师尊风范（你执掌此峰待人接物的气质底色）：${masterFlavor}` : ""}${rankLine ? `\n${rankLine}` : ""}${wornLine ? `\n${wornLine}` : ""}
 在场/已结识：${npcs}${personaLines.length ? `\n人物小传（近来在场者，演绎时照此立人，不要写变样）：\n${personaLines.join("\n")}` : ""}${sectStyleLines.length ? `\n人物门风（下列人物的出身宗门与门风，演绎其言行时照此立骨）：\n${sectStyleLines.join("\n")}` : ""}${rumorPick.length ? `\n江湖近闻（茶楼酒肆间流传的风声，可在剧情里自然提及一二，不要生硬播报）：\n${rumorPick.map(r => "- " + r.text).join("\n")}` : ""}
 当前状态：${sts}
 进行中任务：${qs}${contractLine ? `\n${contractLine}` : ""}${beatLine ? `\n${beatLine}` : ""}
 秘境：${sr}
-背包：${bag}${xinmoBlock}`;
+背包：${bag}${xinmoBlock}${rankWorldBlock}`;
 }
 
 /* ═══════════ 提示词组装（固定槽位顺序，审计结论） ═══════════
@@ -1670,6 +1722,73 @@ function rankPatronOf(state){
 function realmAtLeast(state, realmIdx, stageIdx){
   return state.realmIdx > realmIdx || (state.realmIdx === realmIdx && state.stageIdx >= stageIdx);
 }
+/* v70：旧腰牌纪念记账——晋升换等时把旧等腰牌的名字记进 state.keepsakeBadges
+   （携带栏的「旧物」纪念位，只记名、不进背包、不重复记）。行头本身由
+   card.rank 派生（data.js RANK_OUTFIT），晋升即自动换新等行头，无需发放。 */
+function markRankKeepsake(state, oldRank){
+  const o = rankOutfitOf(oldRank);
+  if(!o || !o.badge) return;
+  if(!Array.isArray(state.keepsakeBadges)) state.keepsakeBadges = [];
+  if(!state.keepsakeBadges.includes(o.badge)) state.keepsakeBadges.push(o.badge);
+}
+
+/* ── v70 通用穿戴系统（携带栏） ──
+state.worn 四个穿戴位：clothes 衣 / pendant 佩 / accessory 饰 / weapon 器，
+一位一件，存的是物品实例本身（从背包挪出、背包里不再重复出现；卸下原样
+回包，流转记录两头都记一笔）。穿戴中的物品不在背包里——赠礼列表、结算
+消耗、使用、炼制材料全只认背包，天然不可赠/不可售/不可耗，要处置先卸下。
+等阶行头（RANK_OUTFIT）是派生名目、不占实例：衣位无自选衣裳时显行头衣、
+佩位旁行头腰牌恒随身并存展示（玩家自选佩件另挂佩位，不顶替腰牌）。 */
+const WORN_SLOTS = ["clothes","pendant","accessory","weapon"];
+const WORN_SLOT_LABEL = { clothes:"衣", pendant:"佩", accessory:"饰", weapon:"器" };
+/* 类别判定（用现有分类的类别/名字口径）：衣裳看名（衣衫袂袍裙裳）、法器入
+   器位、饰品按名分佩（佩/牌/印 → 佩位）与饰（簪铃坠珠之类 → 饰位） */
+function wearableSlotFor(it){
+  if(!it) return "";
+  const nm = it.name || "";
+  if(/衣|衫|袂|袍|裙|裳/.test(nm)) return "clothes";
+  if(it.cat === "法器") return "weapon";
+  if(it.cat === "饰品") return /佩|牌|印/.test(nm) ? "pendant" : "accessory";
+  return "";
+}
+function wearItem(state, iid){
+  const idx = state.inventory.findIndex(i => i.iid === iid);
+  if(idx < 0) return { ok:false, msg:"背包里没有这件东西" };
+  const it = state.inventory[idx];
+  const slot = wearableSlotFor(it);
+  if(!slot) return { ok:false, msg:"这件东西穿戴不上身" };
+  if(!state.worn || typeof state.worn !== "object") state.worn = { clothes:null, pendant:null, accessory:null, weapon:null };
+  state.inventory.splice(idx, 1);
+  const prev = state.worn[slot];
+  if(prev){ prev.history.push(`${fmtTime(state.time)} · 被换下，回入背包`); state.inventory.push(prev); }
+  it.history.push(`${fmtTime(state.time)} · 穿戴在身（${WORN_SLOT_LABEL[slot]}位）`);
+  state.worn[slot] = it;
+  return { ok:true, slot, msg:`已穿戴「${it.name}」` };
+}
+function unwearItem(state, slot){
+  if(!state.worn || !state.worn[slot]) return { ok:false, msg:"这个位置本就空着" };
+  const it = state.worn[slot];
+  state.worn[slot] = null;
+  it.history.push(`${fmtTime(state.time)} · 卸下，回入背包`);
+  state.inventory.push(it);
+  return { ok:true, msg:`已卸下「${it.name}」` };
+}
+/* 当前穿戴的展示名目（面板携带栏与快照共用此口径）：返回 [{label, text, slot?, outfit?}]
+   ——衣 = 自选衣裳 ?? 行头衣；佩 = 行头腰牌（恒随身、弟子线才有）与自选佩件
+   并存两条；印 = 行头私印；饰/器 = 自选。slot 在场表示该条是可卸下的自选件。 */
+function wornDisplay(state){
+  const out = [];
+  const w = (state && state.worn) || {};
+  const rank = discipleRank(state);
+  const outfit = rank ? rankOutfitOf(rank) : null;
+  out.push({ label:"衣", text: (w.clothes && w.clothes.name) || (outfit && outfit.clothes) || "", slot: w.clothes ? "clothes" : "" });
+  if(outfit && outfit.badge) out.push({ label:"佩", text: outfit.badge, outfit:true });
+  if(w.pendant) out.push({ label:"佩", text: w.pendant.name, slot:"pendant" });
+  if(outfit && outfit.seal) out.push({ label:"印", text: outfit.seal, outfit:true });
+  out.push({ label:"饰", text: (w.accessory && w.accessory.name) || "", slot: w.accessory ? "accessory" : "" });
+  out.push({ label:"器", text: (w.weapon && w.weapon.name) || "", slot: w.weapon ? "weapon" : "" });
+  return out;
+}
 function checkRankPromotions(state, applied, feedNotes){
   const rank = discipleRank(state);
   if(!rank || rank === "亲传") return;
@@ -1681,6 +1800,7 @@ function checkRankPromotions(state, applied, feedNotes){
     const byRealm = realmAtLeast(state, P.realmIdx, P.stageIdx);
     if(!byRep && !byRealm) return;
     c.rank = "内门";
+    markRankKeepsake(state, "外门");   /* v70：旧腰牌记进携带栏旧物纪念位（行头随新等自动换） */
     push.push(`晋升：考核已过，晋为${c.sect}内门弟子`);
     state.memory.long.push(`晋为${c.sect}内门弟子。`);
     state.eventLog.push(`${fmtTime(state.time)}：晋升内门弟子（${byRep ? "声望达标" : "境界达标"}）。`);
@@ -1693,6 +1813,7 @@ function checkRankPromotions(state, applied, feedNotes){
   const patron = rankPatronOf(state);
   if(!patron) return;
   c.rank = "亲传";
+  markRankKeepsake(state, "内门");   /* v70：旧腰牌记进携带栏旧物纪念位（行头随新等自动换） */
   const elder = isElderNpc(patron);
   push.push(elder ? `拜师：${patron.name}收你为亲传弟子` : `晋升：得${patron.name}青睐，晋为亲传弟子`);
   state.memory.long.push(elder ? `拜${patron.name}为师，晋为亲传弟子。` : `晋为${c.sect}亲传弟子。`);

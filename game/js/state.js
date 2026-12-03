@@ -126,7 +126,7 @@ function newGameState(card){
   /* v69：弟子线建角定等——按灵根品级查 RANK_BY_GRADE 落 card.rank（师尊线不设、留空） */
   if(card.route === "disciple") card.rank = rankForGrade(card.rootGrade);
   if(!card.portrait) card.portrait = nextPortrait("", card.sex, card.name);   // v14：主角肖像按性别从头像池定（存进卡，随存档走）
-  return {
+  const st = {
     version: 1,
     createdAt: Date.now(),
     card: card,                                   // 玩家建角原样（含 attrs 十维）
@@ -176,8 +176,19 @@ function newGameState(card){
     letters: [],                                  // 来信 {id, npcId, name, date, absDay, text, read, replied, replyText}，上限 30 封
     /* ── v24 名场面收藏 ── */
     scenes: [],                                   // 名场面 {id, sid, date, loc, text, speaker}，上限 50 条（满提示先删，不自动删）
-    storySeq: 0                                   // story 条目稳定 id（sid）分配计数：只增不减，收藏按 sid 判定
+    storySeq: 0,                                  // story 条目稳定 id（sid）分配计数：只增不减，收藏按 sid 判定
+    batchmateId: "",                              // v70：同批旧相识 NPC 的 id（engine.ensureBatchmate 建后记名防重，空 = 尚未建）
+    worn: { clothes:null, pendant:null, accessory:null, weapon:null },   // v70：携带栏四个穿戴位（衣/佩/饰/器，存物品实例或 null，engine 穿戴系统管）
+    keepsakeBadges: []                            // v70：旧腰牌纪念位（晋升换等时记旧牌名，只记名不进背包）
   };
+  /* v70 建角钩子（engine 函数；typeof 守卫——纯 state 环境如 storage 测试
+     未加载 engine 时跳过，游戏内全脚本在场时正常执行）：
+     弟子线建角即记下一名同批旧相识。等阶行头是派生名目（RANK_OUTFIT 按
+     card.rank 现算），无需发放动作、不占背包 */
+  if(st.card.route === "disciple"){
+    if(typeof ensureBatchmate === "function") ensureBatchmate(st);
+  }
+  return st;
 }
 
 /* 旧存档迁移：补齐后加的字段，防新系统读到 undefined */
@@ -343,6 +354,15 @@ function ensureState(st){
      以存档当前月落定（只防重发，不追补历史月份的月例） */
   if(st.card && st.card.route === "disciple" && !RANKS.includes(st.card.rank)) st.card.rank = rankForGrade(st.card.rootGrade);
   if(typeof st.lastStipend !== "number" || !Number.isFinite(st.lastStipend) || st.lastStipend < 0) st.lastStipend = absMonthOf(st.time);
+  /* v70 迁移（engine 函数，typeof 守卫同 newGameState）：batchmateId 字段补齐；
+     同批旧相识补建——无此人的老档补建一次（batchmateId 标记防重，建过不再建）；
+     携带栏字段补齐——worn 四位缺位补 null、坏值清掉，keepsakeBadges 缺失补空表。
+     等阶行头是派生名目不占背包，老档无需补发任何东西 */
+  if(typeof st.batchmateId !== "string") st.batchmateId = "";
+  if(!st.worn || typeof st.worn !== "object" || Array.isArray(st.worn)) st.worn = { clothes:null, pendant:null, accessory:null, weapon:null };
+  for(const k of ["clothes","pendant","accessory","weapon"]) if(!(k in st.worn)) st.worn[k] = null;
+  if(!Array.isArray(st.keepsakeBadges)) st.keepsakeBadges = [];
+  if(typeof ensureBatchmate === "function") ensureBatchmate(st);
   capLogs(st);    /* v33：导入的旧档两本流水一并封顶（审查 P2-11） */
   capStory(st);   /* v33：导入的超长 story 一并执行硬上限（审查 P0-1） */
   return st;
