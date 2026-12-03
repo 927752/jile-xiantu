@@ -24,7 +24,7 @@ const ATTR_NAMES = ["容貌","体态","灵力","资质","柔韧","敏感","承�
 资质←灵根品级 / 敏感←敏感度 / 体态·柔韧←体型 / 媚骨←羞耻感 / 其余纯随机 */
 function rollAttributes(card){
 const R = (a,b)=> Math.round(a + Math.random()*(b-a));
-const gradeBase = {"天灵根":78,"双灵根":66,"三灵根":55,"四灵根":45,"五灵根":36}[card.rootGrade]?? 50;
+const gradeBase = {"单灵根":70,"天灵根":78,"双灵根":66,"三灵根":55,"四灵根":45,"五灵根":36,"混沌灵根":90}[card.rootGrade]?? 50;
 const sensBase = {"低":30,"中":55,"高":80}[card.sensitivity]?? 55;
 const bodyMap = {"纤细":[72,50],"匀称":[60,62],"丰盈":[58,70],"健美":[48,80]}[card.bodyType]?? [60,60];
 const shameBase = {"低":72,"中":55,"高":34}[card.shame]?? 55;
