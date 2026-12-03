@@ -37,6 +37,10 @@ function loadSettings(){
   if(typeof s.worldTurn !== "boolean") s.worldTurn = true;
   /* v23 NPC 来信开关：默认开（关掉后不再生成新信，已收到的信保留可读可回） */
   if(typeof s.letters !== "boolean") s.letters = true;
+  /* v55 心魔劫基础胜率：默认 40（= v50 旧公式常数，老玩家手感不变），玩家可在
+     系统面板滑杆调整；非数坏值回落 40，数值越界钳回 [10, 90]（滑杆口径） */
+  if(typeof s.xinmoBase !== "number" || !Number.isFinite(s.xinmoBase)) s.xinmoBase = 40;
+  s.xinmoBase = Math.max(10, Math.min(90, Math.round(s.xinmoBase)));
   /* v16 主/副 API 分工：老设置迁移——当前启用配置自动视为主 API，副 API 留空；
      两个字段只存配置 id，配置本体仍在 apiProfiles 里 */
   if(typeof s.mainApiId !== "string") s.mainApiId = s.activeProfileId || (s.apiProfiles[0] ? s.apiProfiles[0].id : "");
