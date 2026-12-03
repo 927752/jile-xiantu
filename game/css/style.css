@@ -580,3 +580,45 @@ body.fx-off .amb-mist{animation:none}
 .sys-bubble-txt{opacity:0;visibility:hidden;transform:translateY(4px);transition:opacity .45s ease,transform .45s ease,visibility 0s linear .45s}
 .sys-bubble-txt.show{opacity:1;visibility:visible;transform:none;transition:opacity .3s ease,transform .3s ease}
 @media (prefers-reduced-motion: reduce){.sys-bubble-txt{transition:none}}
+
+/* ════════════════ v18（2026-12-03）════════════════
+   接入圆圆自生的 batch3 五图（加工与实测数据见 BUILD_NOTES 第 70 条）：
+   ① 「进入剧情」金圆钮 → P1 玉牌（btn_enter.png，紧裁 1118×1870，宽高比 0.598）：
+      去掉金圆 CSS 底，整图 contain 不变形；玉面实测占裁图 x 3.7%–57.2%、y 15.8%–94.9%，
+      「进入剧情」四字竖排叠在玉面中段（span 居中于 x≈30%），浅金字 + 深色描影，
+      在深玉面（≈#2F6B66）上对比充足；位置沿用 v15 定版 bottom:38px。
+   ② 资源胶囊 → P4 空心框（bar_frame.png，紧裁 1091×339，宽高比 3.218；框内膛实测
+      x 30.0%–92.8%、y 26.3%–73.5%，加工时内膛已染宣纸 #F5EEDC）：撤掉 v14 的
+      ::before CSS 纸内衬 hack，名称+数值直接写内膛（左内边距 34% 避开左侧金圆牌，
+      右 8%）；图标仍省略（圆牌本身就是装饰面）。宽 158px → 高 ≈49px。
+   ③ 角色面板名牌 → P5 名卡横幅（nameplate_wide2.png，紧裁 1964×1028，宽高比 1.910；
+      中央宣纸带实测 x 14.8%–85.1%、y 14.3%–48.1%）：容器改锁新宽高比，文字带改到
+      top:13.5%/height:35.5%，横内边距改 15.5%（带宽两端各让约 0.7%）；ui 的阶梯
+      缩字号逻辑（v15）不变。
+   ④ 面板背景 → P6 纸纹（panel_bg.webp，768×1365）：.page-scroll/.drawer/.page-head/
+      .attr-box/.npc-card/.bag-cell 原先的 --pat 祥云 SVG 暗纹全部换成纸纹图 cover，
+      并按原有罩层习惯叠暖白半透明罩保文字对比（纸纹本身为亮宣纸底，最深处仅四角
+      淡云影，罩后正文深字对比 ≥4.5:1）；主页底图（main_bg）与剧情页地点图不动。 */
+.btn-enter{bottom:38px;width:66px;height:110px;border:none;border-radius:0;padding:0;
+  background:url("../assets/ui/btn_enter.png") center/contain no-repeat;
+  box-shadow:none;filter:drop-shadow(0 10px 14px rgba(35,64,70,.35))}
+.btn-enter-txt{position:absolute;left:9%;top:19%;width:43%;height:68%;
+  writing-mode:vertical-rl;display:flex;align-items:center;justify-content:center;
+  font-size:.95rem;letter-spacing:.3em;color:#E8D19A;
+  text-shadow:0 1px 3px rgba(10,30,34,.65),0 0 2px rgba(10,30,34,.55)}
+.res-chip{background:url("../assets/ui/bar_frame.png") center/100% 100% no-repeat;
+  width:158px;min-width:0;height:49px;aspect-ratio:1091/339;
+  padding:2px 8% 2px 34%;justify-content:flex-start}
+.res-chip::before{content:none;display:none}
+.nameplate-banner{background:url("../assets/ui/nameplate_wide2.png") center/100% 100% no-repeat;aspect-ratio:1964/1028}
+.nameplate-banner span{top:13.5%;height:35.5%;padding:0 15.5%}
+.page-scroll{background-image:linear-gradient(rgba(250,247,239,.42),rgba(250,247,239,.42)),url("../assets/panel_bg.webp");
+  background-size:cover;background-position:center 30%;background-repeat:no-repeat}
+#view-create .page-scroll{background-image:linear-gradient(rgba(250,247,239,.42),rgba(250,247,239,.42)),url("../assets/panel_bg.webp");
+  background-size:cover;background-position:center 30%;background-repeat:no-repeat}
+.drawer{background-image:linear-gradient(rgba(246,239,221,.90),rgba(246,239,221,.94)),url("../assets/panel_bg.webp");
+  background-size:100% 100%,cover;background-position:0 0,center;background-repeat:no-repeat,no-repeat}
+.page-head{background-image:linear-gradient(rgba(251,247,234,.90),rgba(251,247,234,.93)),url("../assets/panel_bg.webp");
+  background-size:100% 100%,cover;background-position:0 0,center;background-repeat:no-repeat,no-repeat}
+.attr-box,.npc-card,.bag-cell{background-image:linear-gradient(rgba(250,247,239,.55),rgba(250,247,239,.55)),url("../assets/panel_bg.webp");
+  background-size:cover;background-position:center;background-repeat:no-repeat}
