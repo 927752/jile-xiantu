@@ -349,6 +349,12 @@ const allRumors = Array.isArray(state.rumors) ? state.rumors : [];
 const unreadRumors = allRumors.filter(r => !r.read);
 const rumorPick = (unreadRumors.length ? unreadRumors : allRumors).slice(-2);
 const sts = state.statuses.map(s => s.name).join("、") || "无";
+/* v45：师尊线玩家注入本宗师尊特色一句（她执掌此峰的气质底色，原文逐字） */
+const masterFlavor = c.route === "master" ? (SECT_MASTER_FLAVOR[c.sect] || "") : "";
+/* v45：当前入门节拍注入——这一拍要演的事 + 按勘验达标与否分的演法提示 */
+const cb = currentBeat(state);
+const beatHint = cb ? beatHintText(state, cb.beat) : "";
+const beatLine = cb ? `当前节拍（${cb.chain.label}进程第 ${cb.idx + 1}/${cb.total} 拍）：${cb.beat.title}——${cb.beat.desc}${beatHint ? `（${beatHint}）` : ""}` : "";
 /* v33 背包收窄（审查 P1-5）：只列前 20 件，其余以总数带过——全量清单在背包面板里，prompt 不必每回合全抄 */
 const bag = state.inventory.length
 ? state.inventory.slice(0, 20).map(i => `${i.name}×${i.count}`).join("、") + (state.inventory.length > 20 ? `（等共 ${state.inventory.length} 件）` : "")
@@ -361,10 +367,10 @@ return `${LB}主控与当前状态 · 代码快照${RB}
 外貌：${c.appearance || "未填"}｜触发偏好：${c.triggers || "未填"}
 境界：${REALMS[state.realmIdx]}${REALM_STAGES[state.stageIdx]}（修为 ${state.exp}/${expMaxFor(state.realmIdx, state.stageIdx)}）
 灵石：${state.stone}｜欢愉值：${state.joy}｜时间：${fmtTime(state.time)}｜地点：${locTxt}
-十维：${attrs}${repNature ? `\n声望性质：${repNature}` : ""}${loreDigest ? `\n宗门档案：${loreDigest}` : ""}
+十维：${attrs}${repNature ? `\n声望性质：${repNature}` : ""}${loreDigest ? `\n宗门档案：${loreDigest}` : ""}${masterFlavor ? `\n本宗师尊风范（你执掌此峰待人接物的气质底色）：${masterFlavor}` : ""}
 在场/已结识：${npcs}${personaLines.length ? `\n人物小传（近来在场者，演绎时照此立人，不要写变样）：\n${personaLines.join("\n")}` : ""}${sectStyleLines.length ? `\n人物门风（下列人物的出身宗门与门风，演绎其言行时照此立骨）：\n${sectStyleLines.join("\n")}` : ""}${rumorPick.length ? `\n江湖近闻（茶楼酒肆间流传的风声，可在剧情里自然提及一二，不要生硬播报）：\n${rumorPick.map(r => "- " + r.text).join("\n")}` : ""}
 当前状态：${sts}
-进行中任务：${qs}
+进行中任务：${qs}${beatLine ? `\n${beatLine}` : ""}
 秘境：${sr}
 背包：${bag}`;
 }
@@ -533,6 +539,7 @@ try{ applySettleLine(state, line, result);}
 catch(e){ result.errors.push(`结算行解析失败：「${line}」`);}
 }
 checkMainTriggers(state, result.applied);
+advanceEntryBeats(state, true);   /* v45：每回合结算后验一次入门节拍（呈现计数 + 条件复验） */
 state.settleLog.push({ turn: state.turn + 1, ok: result.errors.length === 0,
 msg: result.applied.join("；") || result.errors.join("；") || "无变动"});
 if(typeof capLogs === "function") capLogs(state);   /* v33：settleLog 随手封顶（审查 P2-11） */
@@ -648,6 +655,113 @@ state.stage = stage;
 state.questStep = Math.min(idx, MAIN_QUEST_STEPS.length - 1);
 }
 
+/* ═══════════ v45 入门节拍机 ═══════════
+宏观四步（MAIN_QUEST_STEPS）之下再嵌一层节拍链：弟子线走本宗
+SECT_ENTRY_BEATS（内嵌「入门 · 测灵根」阶段），师尊线走 MASTER_ENTRY_BEATS
+（内嵌「拜师 / 立峰」阶段）。state.entryBeat 记进度。推进口径（定版）：
+- 每拍至少要「呈现」一回合（在剧情里演过）才谈得上验过——防条件预达标时整链瞬间跳完；
+- 属性勘验（资质/体态/灵力/道心/敏感/容貌/声望）与灵石花销是「叙事勘验」，
+  不卡人：演过即过，达标与否（属性 ≥50 为过线）只决定快照里给 AI 的演法提示
+  （顺利过关 / 勉强过关、长老另眼相看），绝不写成卡关失败；
+- 「时间流逝」（入链后至少过去 1 天）与「好感达标」（任一 NPC 好感 ≥60）是真条件，
+  未达标时节拍停在当前拍，快照持续提示往那个方向演；
+- 「拜师完成」：链的正式阶段印记在整链走完时才由 setStage 落（弟子线
+  enter→master），故链内此验读作「拜师这一拍已在剧情里演过」（呈现满一回合即过）；
+  若 AI 结算先行申报「推进：master/daily」使阶段越过链所在阶段，未走完的拍
+  视为随阶段完成，整链收官，不回头补演。
+全拍走完：弟子线自动 setStage("master")，师尊线自动 setStage("daily")。 */
+const BEAT_STAGE_ORDER = ["bind","enter","master","daily"];
+function entryChainFor(state){
+const c = state && state.card;
+if(!c || c.route === "rogue") return null;
+if(c.route === "master") return { key:"master", beats: MASTER_ENTRY_BEATS, stage:"master", label:"立峰" };
+const beats = SECT_ENTRY_BEATS[c.sect];
+if(!beats) return null;
+return { key:"sect:" + c.sect, beats, stage:"enter", label:"入门" };
+}
+function entryBeatOf(state){
+if(!state.entryBeat || typeof state.entryBeat !== "object")
+state.entryBeat = { chain:"", idx:0, startDay: absDay(state.time), turnsOnBeat:0, done:false };
+return state.entryBeat;
+}
+/* 当前拍（链已启动、未走完、且正处在链所在阶段时才有）；返回 {chain, beat, idx, total}。
+   刚踏进链所在阶段、节拍机还没跑过时在此惰性入链（只记账不推进），
+   保证进阶段的第一回合快照与主页主线卡就有当前拍 */
+function currentBeat(state){
+const ch = entryChainFor(state);
+if(!ch) return null;
+const eb = entryBeatOf(state);
+if(eb.done) return null;
+if(eb.chain !== ch.key){
+if(state.stage !== ch.stage) return null;
+eb.chain = ch.key; eb.idx = 0; eb.startDay = absDay(state.time); eb.turnsOnBeat = 0;
+}
+if(state.stage !== ch.stage) return null;
+const beat = ch.beats[eb.idx];
+if(!beat) return null;
+return { chain: ch, beat, idx: eb.idx, total: ch.beats.length };
+}
+function beatCheckMet(state, beat){
+const eb = entryBeatOf(state);
+if(!beat.check) return true;
+if(ATTR_NAMES.includes(beat.check)) return true;   /* 属性勘验：叙事验，不卡人（过线与否只分演法） */
+if(beat.check === "灵石") return true;             /* 叙事花销：宽裕与否只分演法 */
+if(beat.check === "时间流逝") return absDay(state.time) - (eb.startDay || absDay(state.time)) >= 1;
+if(beat.check === "好感达标") return Object.values(state.npcs || {}).some(n => (n.affection || 0) >= 60);
+if(beat.check === "拜师完成") return BEAT_STAGE_ORDER.indexOf(state.stage) > BEAT_STAGE_ORDER.indexOf("enter") || eb.turnsOnBeat >= 1;
+return true;
+}
+/* 给 AI 的演法提示（随快照注入）：勘验类按达标与否分两种演法，事件类按达成与否分说法 */
+function beatHintText(state, beat){
+if(!beat.check) return "";
+const c = state.card;
+if(ATTR_NAMES.includes(beat.check)){
+const v = (c.attrs && c.attrs[beat.check]) || 0;
+return v >= 50
+? `主角${beat.check} ${v}，根基够看，这一拍的勘验可顺利过关，演得从容些`
+: `主角${beat.check}只有 ${v}，这一拍请演成勉强过关——被长老另眼相看、得了额外指点或凭别项长处补上，不要写成卡关失败，更不要让主角出丑受辱`;
+}
+if(beat.check === "灵石")
+return state.stone >= 100 ? "主角手头灵石宽裕，这一拍的花销可从容些" : "主角囊中灵石不多，这一拍的花销请演得精打细算些";
+if(beat.check === "时间流逝")
+return beatCheckMet(state, beat) ? "入链至今时日已够，这一课可从容演足" : "这一拍需要时日沉淀：请在本回合安排静修、过夜、赶路等让时间流逝的情节，日子到了这一拍才算数";
+if(beat.check === "好感达标")
+return beatCheckMet(state, beat) ? "已有同道与主角交情够深（好感 ≥60），这一拍可自然演成同门相护、彼此照应" : "这一拍要等主角与任一同道的好感达 60 才算数：请往结交同门、彼此照应的方向演，先把交情攒起来";
+if(beat.check === "拜师完成") return "这一拍就是拜师入籍本身，请把仪式与师长的分量演足";
+return "";
+}
+/* 节拍推进：fromTurn=true 时（每回合结算后）先给当前拍记一次「呈现」再验；
+   fromTurn=false 时（时间推进后复验）只验事件条件。每回合至多推进一拍。 */
+function advanceEntryBeats(state, fromTurn){
+const ch = entryChainFor(state);
+if(!ch) return;
+const eb = entryBeatOf(state);
+if(eb.done) return;
+if(eb.chain !== ch.key){
+if(state.stage !== ch.stage) return;             /* 还没走到这一阶段：等入链 */
+eb.chain = ch.key; eb.idx = 0; eb.startDay = absDay(state.time); eb.turnsOnBeat = 0;
+}
+if(state.stage !== ch.stage){
+/* 阶段已越过链所在阶段（AI 先行申报推进）：整链随阶段收官 */
+if(BEAT_STAGE_ORDER.indexOf(state.stage) > BEAT_STAGE_ORDER.indexOf(ch.stage)) eb.done = true;
+return;
+}
+if(fromTurn) eb.turnsOnBeat = (eb.turnsOnBeat || 0) + 1;
+if(eb.turnsOnBeat < 1) return;                     /* 这一拍还没在剧情里演过 */
+const beat = ch.beats[eb.idx];
+if(!beat){ eb.done = true; return; }
+if(!beatCheckMet(state, beat)) return;
+eb.idx++; eb.turnsOnBeat = 0;
+state.eventLog.push(`入门节拍推进：《${beat.title}》已成，下一拍 ${eb.idx < ch.beats.length ? "《" + ch.beats[eb.idx].title + "》" : "无（节拍链走完）"}。`);
+if(eb.idx >= ch.beats.length){
+eb.done = true;
+if(ch.key === "master") setStage(state, "daily");
+else setStage(state, "master");
+state.memory.long.push(ch.key === "master" ? "立峰诸事已毕，一脉气象初成。" : `走完${c_sectName(state)}入门节拍，正式入得门墙。`);
+}
+}
+function c_sectName(state){ return (state.card && state.card.sect) || "本宗"; }
+
 /* ═══════════ 输入侧代码拦截：特定格式的输入先经代码处理，不直达 AI ═══════════
 支持：登记物品（→分类+确认卡）、时间推进。其余内容原样作为行动发送。
 注：此机制只存在于代码层，游戏内一切可见文案均不提及、不教学。 */
@@ -755,12 +869,12 @@ function acceptProfileLine(state){
   const rows = QUEST_FLAVORS.map(f => ({ label:f.label, p: ap[f.id] || { done:0, opened:0, expired:0 } }));
   const totalDone = rows.reduce((s, r) => s + r.p.done, 0);
   const totalExpired = rows.reduce((s, r) => s + r.p.expired, 0);
-  if(!totalDone && !totalExpired) return "委托口味：还在摸索中，先以事务与情感向的委托为主。";
+  if(!totalDone && !totalExpired) return "派活门道：尚在摸你的脾性，眼下暂以事务与情谊之事居多。";
   const top = rows.slice().sort((a, b) => b.p.done - a.p.done)[0];
   const shunned = rows.filter(r => r.p.expired >= 2 && r.p.expired > r.p.done).map(r => r.label);
-  let s = "委托口味：";
-  s += totalDone ? `近来多办「${top.label}」一类` : "还没有办成的委托";
-  if(shunned.length) s += `；「${shunned.join("」「")}」常被晾着过期，派活时已少安排`;
+  let s = "派活门道：";
+  s += totalDone ? `近来多接「${top.label}」一类` : "还没有办成的委托";
+  if(shunned.length) s += `；「${shunned.join("」「")}」常被搁至过期，便少替你揽了`;
   return s + "。";
 }
 /* 近期出过的任务标题（防重复清单的料，上限 12 条）：生成提示词会带着它，

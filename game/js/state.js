@@ -91,6 +91,7 @@ function newGameState(card){
     turn: 0,
     questStep: 0,                                 // 主线骨架进度（MAIN_QUEST_STEPS 下标）
     stage: "bind",                                // 开局流程锚点：bind→enter→master→daily（主线追踪条与主线触发用）
+    entryBeat: { chain:"", idx:0, startDay:1, turnsOnBeat:0, done:false }, // v45 入门节拍进度（engine 节拍机管：chain 链键/第几拍/入链日/当前拍已呈现回合数/是否走完）
     memory: { core: [], long: [], summarizedUpTo: 0 },  // 核心记忆（梗概行）/ 长期记忆（大事记行）/ v16 AI 摘要水位线（已摘要到的 story 下标）
     eventLog: [],                                 // 结算事件流水（供梗概生成与调试）
     snapshots: [],                                // 每回合快照（回溯用），上限 30
@@ -166,6 +167,22 @@ function ensureState(st){
       if(!SECTS.includes(n.sect)) n.sect = pickNpcSect(st.card && st.card.route !== "rogue" ? st.card.sect : "");
     }
   }
+  /* v45：入门节拍进度迁移——老档没有 entryBeat 时按其当前阶段推定：
+     已越过本路线节拍链所在阶段的（弟子线已到 master/daily、师尊线已到 daily）
+     直接置完成；正处在链阶段的从第一拍起步（起始日 = 今天）；尚在链阶段
+     之前的（bind 等）留待入链时由节拍机初始化。字段类型逐个兜底 */
+  if(!st.entryBeat || typeof st.entryBeat !== "object"){
+    const order45 = ["bind","enter","master","daily"];
+    const chainStage = st.card && st.card.route === "master" ? "master" : "enter";
+    const past = order45.indexOf(st.stage) > order45.indexOf(chainStage);
+    st.entryBeat = { chain:"", idx:0, startDay: absDay(st.time || {year:1,month:1,day:1}), turnsOnBeat:0, done: past };
+  }
+  if(typeof st.entryBeat.chain !== "string") st.entryBeat.chain = "";
+  const ebNum = (v, d) => { const n = Number(v); return Number.isFinite(n) ? n : d; };   /* 本块在 v33 的 num() 定义之前，单独备一个 */
+  st.entryBeat.idx = Math.max(0, Math.round(ebNum(st.entryBeat.idx, 0)));
+  st.entryBeat.startDay = Math.max(1, Math.round(ebNum(st.entryBeat.startDay, 1)));
+  st.entryBeat.turnsOnBeat = Math.max(0, Math.round(ebNum(st.entryBeat.turnsOnBeat, 0)));
+  st.entryBeat.done = !!st.entryBeat.done;
   /* v33：快照字段兜底——v33 起存档不再序列化快照（见 saveToSlot），读回的档
      snapshots 缺失时补空栈（本会话内新压的快照照常可用，回溯不受影响） */
   if(!Array.isArray(st.snapshots)) st.snapshots = [];
@@ -276,6 +293,11 @@ function advanceTime(state, days){
      立下 quests.pendingGen），请 ui 侧异步请副 API 拟稿；同样的守卫口径 */
   if(typeof maybeGenerateDailyQuests === "function"){
     try{ maybeGenerateDailyQuests(state); }catch(e){}
+  }
+  /* v45：入门节拍重验——时间一动，「时间流逝」类节拍的条件可能就此达成，
+     请 engine 节拍机复验一次（不计呈现回合，只验事件条件）；同样的守卫口径 */
+  if(typeof advanceEntryBeats === "function"){
+    try{ advanceEntryBeats(state, false); }catch(e){}
   }
   capLogs(state);   /* v33：eventLog 随手封顶（审查 P2-11） */
   return notes;
