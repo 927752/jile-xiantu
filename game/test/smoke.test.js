@@ -427,7 +427,7 @@ function assertTurnSucceeded(snap, label) {
     ok(!css.includes("--band:23vh") && !css.includes("--band:32vh"), "v66：veil 的 --band 晕染层已删（纸面渐变全撤）");
     ok(!css.includes("mask-image:linear-gradient(180deg,transparent 0,#000 3.5vh"), "v66：feed 上下渐隐 mask 已连源头一并删除（不再靠后置覆盖摘除）");
     ok(ui.includes('classList.toggle("paper-on"') && ui.includes('classList.toggle("pf2"'), "v63：renderStory 给 view/feed 打 paper-on/pf2 标（心魔劫中不打）");
-    ok(html.includes("?v=70") && !html.includes("?v=69"), "v70：index.html 引用统一 ?v=70");
+    ok(html.includes("?v=71") && !html.includes("?v=70"), "v71：index.html 引用统一 ?v=71");
   }
 
   /* ── 8) v65 真机热修：纸面不糊 / 拖得动 / 墨色接管 ── */
@@ -825,8 +825,59 @@ function assertTurnSucceeded(snap, label) {
     }
   }
 
-  /* ── 14) 游离异步异常清点 ── */
-  console.log("14) 游离异步异常");
+  /* ── 14) v71 主控人设格：建角保存 / 面板编辑 / 快照拼与不拼 / 3000 上限 / 老档兼容 ── */
+  console.log("14) v71 主控人设（建角保存 / 面板编辑回写 / 快照非空拼·空不拼 / 3000 字原文不裁 / 老档按空）");
+  {
+    const { sandbox } = boot();
+    await arrange(sandbox, { stream: false });
+    const ev = s => vm.runInContext(s, sandbox);
+    const ATTRS = `{ "容貌":50,"体态":50,"灵力":0,"资质":50,"柔韧":50,"敏感":50,"承欢":50,"媚骨":50,"道心":50,"声望":0 }`;
+    const P = "性子清冷，话少，出身没落剑修世家；笑起来左边有个梨涡，恼了便垂眼不语。";
+    const mkCardP = p => `{ name:"人设主角", route:"disciple", sect:"青云宗", sex:"女", rootGrade:"双灵根", rootAttr:["金"], physique:"凡体", attrs:${ATTRS}, persona:${JSON.stringify(p)} }`;
+
+    /* 建角保存：persona 原样落 card（随存档走） */
+    ok(ev(`newGameState(${mkCardP(P)}).card.persona`) === P, "v71 建角：主控人设原样存进 card.persona");
+
+    /* 快照：非空拼一节、原文照拼；空则整节不出现 */
+    {
+      const snap = ev(`buildStateSnapshot(newGameState(${mkCardP(P)}))`);
+      ok(snap.includes(LB + "主控人设" + RB) && snap.includes(P), "v71 快照：非空时主角档案处拼【主控人设】一节、原文照拼");
+      const snapEmpty = ev(`buildStateSnapshot(newGameState(${mkCardP("")}))`);
+      ok(!snapEmpty.includes("主控人设"), "v71 快照：人设为空时整节不拼、不占位");
+    }
+
+    /* 原文不裁剪：恰好 3000 字的人设整段进快照 */
+    {
+      const full = ev(`(() => { const p = "仙".repeat(3000); const st = newGameState({ name:"长人设", route:"disciple", sect:"青云宗", sex:"女", rootGrade:"双灵根", rootAttr:["金"], physique:"凡体", attrs:${ATTRS}, persona:p }); return buildStateSnapshot(st).includes(p); })()`);
+      ok(full === true, "v71 快照：3000 字人设整段在位（注入端不裁剪，上限只在录入端把住）");
+    }
+
+    /* 3000 上限拦截：常量 + 建角页格子（大格子、maxlength、计数小字）+ 两处写回钳制 */
+    ok(ev(`PERSONA_MAX`) === 3000, "v71 上限：PERSONA_MAX = 3000（data.js）");
+    {
+      const html = fs.readFileSync(__dirname + "/../index.html", "utf8");
+      const ui = fs.readFileSync(__dirname + "/../js/ui.js", "utf8");
+      ok(html.includes('name="persona"') && html.includes('id="create-persona"') && html.includes('maxlength="3000"') && html.includes('rows="8"'), "v71 建角页：主控人设长文本域在位（rows=8 大格子、maxlength=3000）");
+      ok(html.includes('id="create-persona-count"') && html.includes("已写 0 / 3000"), "v71 建角页：计数小字在位（已写 N / 3000）");
+      ok(ui.includes("persona: f.persona.value.slice(0, PERSONA_MAX)"), "v71 建角：readCardDraft 读 persona 并钳制到上限");
+      ok(ui.includes('persona: ""'), "v71 快速开局：persona 留空、不拦");
+      /* 面板编辑：同款长文本域 + 保存钮，分发器写回 card.persona（钳制后即存） */
+      ok(ui.includes('class="sec-title">主控人设') && ui.includes('id="panel-persona"') && ui.includes('data-act="save-persona"'), "v71 面板：主控人设一节在位（长文本域 + 保存钮）");
+      ok(ui.includes("state.card.persona = ta.value.slice(0, PERSONA_MAX)"), "v71 面板：保存写回 card.persona 并钳制到上限");
+      ok(ui.includes('"create-persona"') && ui.includes('"panel-persona"') && ui.includes("已写 ${e.target.value.length} / ${PERSONA_MAX}"), "v71 计数：两处文本域共用委托 input 监听更新计数小字");
+      /* 与外貌/触发偏好并存不合并：两小框照旧、persona 是新增的第三格 */
+      ok(html.includes('name="appearance"') && html.includes('name="triggers"'), "v71 并存：外貌/触发偏好两小框照旧，未被合并");
+    }
+
+    /* 老档兼容：无 persona 字段 → ensureState 按空补齐，快照不拼、面板读空不炸 */
+    {
+      const compat = ev(`(() => { const st = newGameState(${mkCardP("有")}); delete st.card.persona; ensureState(st); const snap = buildStateSnapshot(st); return st.card.persona === "" && !snap.includes("主控人设"); })()`);
+      ok(compat === true, "v71 老档：缺 persona 字段按空处理（ensureState 补空串、快照不拼）");
+    }
+  }
+
+  /* ── 15) 游离异步异常清点 ── */
+  console.log("15) 游离异步异常");
   await new Promise(r => setTimeout(r, 30));
   ok(!strayErrors.some(e => e.includes("is not defined")), `无游离 ReferenceError（收集到 ${strayErrors.length} 条游离异常，均非未定义引用）`);
 
