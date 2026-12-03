@@ -2792,6 +2792,15 @@ assets/ui/audit/quest_scroll_v34_audit.png。
   6MB 超限大档写入成功、槽位删除同步、无 IndexedDB 回退、打开失败回退、快照仍不落盘。
   `./verify.sh` 通过。
 
+### v53 · 存档合并取新（修 v52 的边角风险）
+
+- **风险**：若某次 IndexedDB 写入失败、本会话退回 localStorage 写了新进度，下次启动 v52 只认
+  库里旧档，且无条件删掉 localStorage 键——那段新进度就丢了。触发面窄，但确实会丢档。
+- **修法**：启动时把 localStorage 与库逐槽比 `savedAt`，取较新的一份并入；只有确认库里已不旧于
+  localStorage、且合并回写成功后，才清掉 localStorage 旧键；回写失败则原样保留，下次启动再并一次。
+- **自测**：`game/test/storage.test.js` 增 2 组用例（较新档优先、仅存在本地的槽位并入、
+  回写失败保留备份），合计 20 项断言全过。
+
 ## 顺手加的小功能
 
 - 地图面板可实际「前往」切换地点（只切舞台，不生成剧情，抵达后在剧情里续写）。

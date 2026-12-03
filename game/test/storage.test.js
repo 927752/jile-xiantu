@@ -20,6 +20,7 @@ function makeLS(init = {}) {
 function makeIDB() {
   const data = new Map();
   let failOpen = false;
+  let failWrite = false;
   const db = {
     objectStoreNames: { contains: () => true },
     createObjectStore() {},
@@ -27,7 +28,7 @@ function makeIDB() {
       const tx = {};
       const ops = [];
       const backend = {
-        put(v, k) { data.set(String(k), v); },      // 假实现：写入立即生效，完成回调延后
+        put(v, k) { if(failWrite) throw new Error("write failed"); data.set(String(k), v); },      // 假实现：写入立即生效，完成回调延后
         delete(k) { data.delete(String(k)); },
         getAllKeys() {
           const r = {};
@@ -56,6 +57,7 @@ function makeIDB() {
   return {
     data,
     setFailOpen(v) { failOpen = v; },
+    setFailWrite(v) { failWrite = v; },
     open() {
       const req = {};
       setTimeout(() => {
@@ -151,6 +153,32 @@ function ok(cond, msg) { if (cond) { pass++; console.log("  ✓ " + msg); } else
   const C = boot({ idb: idb2 });
   ok((await C.sandbox.initStorage()) === "ls", "打开失败 → 回退 localStorage");
   ok(Object.keys(C.sandbox.loadSaves()).length === 0, "空库不报错，返回空表");
+
+  /* 7. 回退期间写入的新进度不能被库里旧档覆盖 */
+  console.log("7) 合并：localStorage 中较新的档优先");
+  const idb3 = makeIDB();
+  idb3.data.set("s1", { name: "库里旧档", savedAt: 1, state: sampleState("旧") });
+  const D = boot({ idb: idb3, lsInit: { jlt_saves_v1: JSON.stringify({
+    s1: { name: "本地新档", savedAt: 100, state: sampleState("新") },
+    s2: { name: "只在本地", savedAt: 90, state: sampleState("仅本地") },
+  }) } });
+  await D.sandbox.initStorage();
+  ok(D.sandbox.loadSaves().s1.name === "本地新档", "同槽位取 savedAt 较新的一份");
+  ok(!!D.sandbox.loadSaves().s2, "仅存在于 localStorage 的槽位被并入");
+  ok(D.idb.data.get("s1").name === "本地新档", "较新的档已回写 IndexedDB");
+  ok(D.ls.getItem("jlt_saves_v1") === null, "合并成功后旧键才清理");
+
+  /* 8. 合并回写失败时不许删备份 */
+  console.log("8) 合并回写失败 → 保留 localStorage 备份");
+  const idb4 = makeIDB();
+  idb4.data.set("s1", { name: "库里旧档", savedAt: 1, state: sampleState("旧") });
+  idb4.setFailWrite(true);
+  const E = boot({ idb: idb4, lsInit: { jlt_saves_v1: JSON.stringify({
+    s1: { name: "本地新档", savedAt: 100, state: sampleState("新") },
+  }) } });
+  await E.sandbox.initStorage();
+  ok(E.sandbox.loadSaves().s1.name === "本地新档", "内存里仍是较新的那份");
+  ok(E.ls.getItem("jlt_saves_v1") !== null, "回写失败时旧键未被删除，下次启动可再并");
 
   console.log(`\n结果：${pass} 通过，${fail} 失败`);
   process.exit(fail ? 1 : 0);

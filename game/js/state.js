@@ -452,17 +452,35 @@ async function initStorage(){
   try{
     const db = await openSaveDB();
     let all = await idbReadAll(db);
-    if(!Object.keys(all).length){
-      const legacy = lsLoadSaves();
-      if(Object.keys(legacy).length){
-        all = legacy;
-        await idbWriteAll(db, all);
-        console.info("[存档] 已把 localStorage 中的", Object.keys(all).length, "个槽位迁入 IndexedDB");
+    const legacy = lsLoadSaves();
+    const legacyKeys = Object.keys(legacy);
+    if(legacyKeys.length){
+      /* v53：逐槽比 savedAt 取较新的一份。若某次 IndexedDB 写入失败、本会话退回
+         localStorage 写了新进度，下次启动不能只认库里的旧档——更不能先把 localStorage
+         删掉，否则那段新进度就没了。只有确认库里不旧于 localStorage、且回写成功后
+         才清旧键；回写失败则原样保留，下次启动再并一次。 */
+      let changed = 0;
+      for(const k of legacyKeys){
+        const a = all[k], b = legacy[k];
+        const at = (a && typeof a.savedAt === "number") ? a.savedAt : 0;
+        const bt = (b && typeof b.savedAt === "number") ? b.savedAt : 0;
+        if(!a || bt > at){ all[k] = b; changed++; }
+      }
+      let mergedOk = true;
+      if(changed){
+        try{ await idbWriteAll(db, all); }
+        catch(err){
+          mergedOk = false;
+          console.warn("[存档] 合并回写 IndexedDB 失败，保留 localStorage 备份：", err && err.message ? err.message : err);
+        }
+        if(mergedOk) console.info("[存档] 已从 localStorage 合并", changed, "个较新的槽位进 IndexedDB");
+      }
+      if(mergedOk){
+        try{ localStorage.removeItem(LS_SAVES); }catch(e){}
       }
     }
     __idb = db;
     __saves = all;
-    try{ localStorage.removeItem(LS_SAVES); }catch(e){}
     requestPersistentStorage();
   }catch(err){
     __saveMode = "ls";
