@@ -2,6 +2,7 @@
    v49（2026-12-03）约定写死：本文件自本轮起定名 ui.js，后续轮次直接改此
    文件、不再逐轮复制改名；缓存版本号靠 index.html 的统一 ?v= 每轮 +1。
    下方历轮版本头注释保留为变更沿革，不得删。 */
+/* ui55（2026-12-03）：v55 心魔劫基础胜率开放玩家可调（圆圆点选「设置里加可调项」）——系统面板「界面与动效」组末尾（NPC 来信之后）加滑杆行「心魔劫基础胜率」（10–90、步进 5、右侧实时数值，input 即写 settings.xinmoBase 并落盘、change 时 toast 确认），小注写明实际胜率还随道心浮动、钳制 5%~98%。胜率出数全局收拢 engine.xinmoWinRate（读 settings.xinmoBase，默认 40 = v50 旧公式常数，老玩家手感不变）：本文件角色面板「心魔劫胜算」行改读 xinmoWinRate；判定/入劫注记/快照注入在 engine 侧同函数。心魔未退标记的 -10（breakthroughChance 内）与本项无关，未动。其余逻辑与 ui50 一致 */
 /* ui50（2026-12-03）：v50 三期收官——心魔劫完整版的界面侧：① 剧情页背景在心魔劫进行中强制换心魔图（renderStory 读 state.xinmo.active，压过地点图与节日图，劫毕自动恢复地点图）；② flushXinmoNotes：engine 攒在 xinmo.pendingNotes 的入劫/判定提示，在 doTurn 落账后（主路径与导演推进时间路径各一处）冲刷为剧情 note 条目，判定结果另给 toast；③ 角色面板属性影响表：原「心魔抗性」定性行改为「心魔劫胜算（道心）约 N%」明示（engine.xinmoChance），劫中加「心魔劫进行中（第 X/3 回合 · 目标）」行、心魔未退期内加「心魔未退（余 N 天）突破率 -10%」行（大境界突破成功率行读的 breakthroughChance 已含 -10）。劫的触发/冻结/计数/判定全在 engine，本文件不掷点。口径与验证见 BUILD_NOTES 的 v50 条目。 */
 /* ui48（2026-12-03）：v48 三期第二+三系统合并轮——成就 + 契约 + 三图接线（圆圆定版）——素材：炼器炉抠图 forge_banner.png 接进炼器面板 banner 位（.forge-banner 居中完整呈现，不再 cover 裁切）；成就徽记六枚 ach_{sword,furnace,bamboo,lotus,seal,star}.png；契约法阵 contract.webp（16:9 全幅）存地点图双份口径。成就：data.ACHIEVEMENTS 18 条四类，engine.checkAchievements 在结算落账后（applySettlement 尾，doTurn 经 parsed.achievements 播报）与各面板动作落账后（本文件 runAchChecks：购买/炼丹/炼器/抽奖/旅行/赠礼/结契）统一验，计数补记点在各系统落账处（幂等、老档自迁移日起记不追溯）；仙府「成」格启用 achieve 面板（分组列表、已解锁彩色徽记+日期、未解锁灰度+条件、顶部进度 N/18）。契约：engine 契约机（门槛/唯一性/下限锁定/赠礼 ×1.15/解契回落），NPC 卡「结契」钮（有任一契式达标才亮）→ 选契弹窗 → 确认卡 → 落账 + 剧情页法阵场景卡（role=contract 全宽图）+ 名场面存一份（scene 带 cover 字段直指法阵图）；契约面板 contract（顶部法阵横幅整幅、已契名单、解契钮）；来信冷却对已结契者减半且优先提笔（applyLetter 补记收信计数）；仙府占位句换新（见 BUILD_NOTES）。灵兽契约符补登记进物品池 + 商城货架。其余逻辑与 ui46 一致 */
 /* ui46（2026-12-03）：v46 三期第一个系统——炼器（圆圆定版：三期四样排队，炼器居首）——与炼丹同构：data.js 新增 FORGE_RECIPES 器谱 8 件（法器/武器/饰品/防具向）+ 炼器材料补登记 4 样（紫檀灵木/暖玉髓/蛟筋/星陨铁，进物品目录即入秘境掉落池）+ 商城材料货架 5 条（玄铁与 4 样新料，gameCat=材料）；engine.js 新增 forgeRate/craftForge（成功率 = 器谱基础率 + 灵力驭火 + 体态手稳 + 熟练加成，clamp 35–95，代码掷点；失败不炸炉，材料损耗一半向上取整且每种至少留 1 件；熟练度成功 +2 / 失败 +1、每 10 点成功率 +1 封顶 +10，state.forge 托管，老档 ensureState 补字段）；本文件新增：仙府「器」格去灰启用（forge 面板：顶部 banner 位预留 assets/ui/forge_banner.png，图未到时 onerror 静默隐藏；器谱列表逐项标材料有/缺与现有数、逐件明示成功率、开炼钮），角色面板属性影响表加「炼器熟练加成」一行。成品走现行 addItem 入池（desc 标注「亲手所炼」、来源记「亲手所炼」），可赠礼/使用；背包无出售功能，成品不可售（不新造）。快照不加炼器注入（保持上下文瘦身）。口径与验证见 BUILD_NOTES 的 v46 条目。 */
@@ -1611,7 +1612,7 @@ const judgeHtml = `
 <div class="kv"><span>炼器熟练加成（熟练 ${state.forge ? state.forge.exp : 0} 点）</span><b>+${forgeBonus(state)}%</b></div>
 <div class="kv"><span>静修积累（灵力）</span><b>每日 +${Math.floor((c.attrs["灵力"] || 0) / 12)} 修为</b></div>
 <div class="kv"><span>坊市价格（声望 ${c.attrs["声望"]}）</span><b>×${shopPrice(state, { price:100 }).factor}</b></div>
-<div class="kv"><span>心魔劫胜算（道心 ${c.attrs["道心"]}）</span><b>约 ${Math.round(xinmoChance(state))}%</b></div>
+<div class="kv"><span>心魔劫胜算（道心 ${c.attrs["道心"]}）</span><b>约 ${Math.round(xinmoWinRate(state))}%</b></div>
 ${state.xinmo && state.xinmo.active ? `<div class="kv"><span>心魔劫</span><b>进行中（第 ${Math.min((state.xinmo.turns || 0) + 1, 3)}/3 回合 · 目标 ${esc(state.xinmo.targetRealm)}）</b></div>` : ""}
 ${xinmoMarkActive(state) ? `<div class="kv"><span>心魔未退（余 ${state.xinmoMark - absDay(state.time)} 天）</span><b>大境界突破率 -10%（已计入上方）</b></div>` : ""}
 <div class="kv"><span>探索发现（敏感 ${c.attrs["敏感"]}）</span><b>${c.attrs["敏感"] >= 70 ? "敏锐" : c.attrs["敏感"] >= 45 ? "寻常" : "迟钝"}</b></div>
@@ -1863,6 +1864,10 @@ return `
 <div class="set-row"><div class="set-top"><span class="set-name">NPC 来信</span>
 <label class="switch"><input type="checkbox" id="sys-letters" ${settings.letters !== false ? "checked" : ""}><i></i></label></div>
 <p class="set-desc">开 = 情分深厚之人（好感 70 以上）在岁月流逝间，偶会提笔投书至你仙府的「信匣」，你若亲手回笺，他定会记挂在心（交由副 API 执笔，只耗些许额度）；关 = 此后不再有新笺寄来，旧信仍存，随时可展读作答</p></div>
+<div class="set-row"><div class="set-top"><span class="set-name">心魔劫基础胜率</span>
+<b class="set-val" id="sys-xinmo-base-val">${Number.isFinite(settings.xinmoBase) ? settings.xinmoBase : 40}%</b></div>
+<input type="range" class="set-range" id="sys-xinmo-base" min="10" max="90" step="5" value="${Number.isFinite(settings.xinmoBase) ? settings.xinmoBase : 40}">
+<p class="set-desc">冲击大境界时先过的那场心魔劫，以此为胜算底数（道心恰为 50 时即是此数）；实际胜率还随道心浮动——道心愈坚胜算愈高，最终钳制在 5%~98% 之间</p></div>
 <div class="sec-title">API 设置（OpenAI 兼容）</div>
 <div id="sys-api"></div>
 <div class="sec-title">预设（酒馆式条目）</div>
@@ -1920,6 +1925,14 @@ const ltT = $("#sys-letters");
 if(ltT) ltT.addEventListener("change", () => {
 settings.letters = ltT.checked; saveSettings(settings);
 toast(settings.letters ? "NPC 来信已开启：亲近的人会偶尔写信来" : "NPC 来信已关闭：不再有新信，旧信保留可读可回");
+});
+const xmR = $("#sys-xinmo-base"), xmV = $("#sys-xinmo-base-val");
+if(xmR) xmR.addEventListener("input", () => {
+settings.xinmoBase = Number(xmR.value); saveSettings(settings);
+if(xmV) xmV.textContent = xmR.value + "%";
+});
+if(xmR) xmR.addEventListener("change", () => {
+toast(`心魔劫基础胜率已设为 ${xmR.value}%（实际胜率还随道心浮动）`);
 });
 }
 };
