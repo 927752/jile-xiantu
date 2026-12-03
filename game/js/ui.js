@@ -2,6 +2,7 @@
    v49（2026-12-03）约定写死：本文件自本轮起定名 ui.js，后续轮次直接改此
    文件、不再逐轮复制改名；缓存版本号靠 index.html 的统一 ?v= 每轮 +1。
    下方历轮版本头注释保留为变更沿革，不得删。 */
+/* ui63（2026-12-03）：v63 选项「长进正文里」+ 纸面阅读对齐参照图（圆圆真机反馈 v62：选项就该贴在文字下面、不要单独拎起；其后逐项拆参照图三联图右屏补齐）——① renderStory 把选项 HTML 直接拼在剧情流末尾（.choice-bar.in-feed，紧贴最新一回合下方、随正文滚动），index.html 里流外的独立 #choice-bar 区块删除；选项样式沿用 v62 字标行（朱砂字标/深玉字/整行可点，覆盖规则在 style.css v63 段），出现/消失仍只由 state.choices 决定。附带修 v62 选项点击绑定选择器写错（复合选择器匹配不到按钮、真机点击是死的）——改后代选择器。② renderProseHTML 加首字放大：段首汉字包 .pc-drop（1.35em），【段/引号段/标点开头跳过。③ renderStory 给 #view-story 打 paper-on 标、给 feed 打 pf2 标（纸面二）：花带结构性避让、顶栏浮字与上下渐隐在 style.css v63 段按此生效，心魔劫中不打标。分隔/格线/台词色/题头的细则全在 style.css v63 段。其余逻辑与 ui62 一致 */
 /* ui62（2026-12-03）：v62 剧情页改「纸面无框」阅读式（圆圆拍板，参照她给的酒馆美化三联图右屏）——① 底图换专用纸面图（assets/story_bg.webp / story_bg2.webp，系统面板「界面与动效」加「剧情底图」二选一，settings.storyBg 持久化、默认纸面一）：renderStory 不再按地点/节日换图、不再模糊+纸雾，纸面类名 paper/paper1/paper2 挂 bgWrap、图在 style.css 里给；唯心魔劫进行中仍强制心魔图 + 原虚化偷看口径。② 正文/注记/玩家行/选项在剧情页全面无框（细则在 style.css v62 段）；选项改阅读流式：renderStory 给每项前置朱砂字标（壹/贰/叁…，.ch-no），整行可点。③ 酒馆式分色：renderProseHTML 在段落渲染时把 【…】（系统000 插话）拆 .pc-sys 赭金、引号内台词拆 .pc-q 黛色——引号按对切分（「」/“”/『』/""），落单引号配不上对就整段正文色，绝不弄崩渲染；分色 CSS 只挂 .story-feed，信件弹窗等别处共用 renderStoryPara 时只多空 span、不染色。其余逻辑与 ui59 一致 */
 /* ui59（2026-12-03）：v59 API 设置加「拉取模型」（圆圆原话：地址和密钥填进去了，能不能做一个拉取模型）——每套配置的「模型」字段旁加「拉取模型」钮：点击经 engine.fetchModelList 以该配置的地址+密钥 GET {base}/models（与 callLLM 同一拼 URL 口径、30 秒超时）；成功把模型 id 列表渲染在该配置卡内（当前已填的那个标「（当前）」+ 金边），点中即填入模型字段并 saveSettings 落盘；列表上方带一个按名字过滤的小输入框（只切显隐、不动数据）；失败原因内嵌显示在卡内（复用 v58 apiHttpError 人话口径，真实拉取失败时补一句「也可以手动填写模型名」），不许静默；拉取中按钮忙碌态（置灰 + 「拉取中…」）且防重复点，任何收尾都放开。列表按配置 id 缓存在模块级 apiModelCache（含拉取时的地址/密钥快照），渲染与点选时都核对快照——地址或密钥改过，旧列表自动作废，免得拿着旧地址的名单填错家。② 引导卡改「配好即消失」（圆圆明确口径）：renderStory 渲染 guide 条目时 hasApi 为真则整条跳过不渲染，删掉 v58 的「仙途已启」版面分支；只动显示层，存档里的旧条目不删不改。其余逻辑与 ui58 一致 */
 /* ui58（2026-12-03）：v58 热修「回合别静默卡死」（真机录屏实证：API 已配好、回合发出后无字无报错、界面像卡死）——① 等待指示改剧情流内等待卡（.wait-turn「系统000 正在落笔」+ 呼吸点，发送瞬间即挂、流式首段正文到或回合收尾即撤），退役全屏 #loading 遮罩在 doTurn 的使用：那层幕盖住整个应用（连 v57 停止钮都压在下面），长等时玩家什么都按不了；② doTurn 结构加固：sending 置位后的全部步骤（含压快照/渲染）收进 try，任何出口都走 finally 释放守卫；导演指令段亦加守卫，异常给 toast 不再静默吞掉；③ 失败必可见：回合失败在剧情流留一条 note 说明原因（回滚后写入并存档，不随重试消失）+ 现行重试 toast 保留；错误文本统一经 turnErrText 翻成人话，engine 侧同步把 HTTP 状态/接口原话/回了网页/地址格式错都翻成可读原因（见 engine v58 注）；④ 未接入模型发送时弹引导卡（openApiMissingPrompt：一键跳系统面板 API 设置），不再只闪一条 3.2 秒 toast；rerollTurn 在 pop 快照前先查 hasApi，没配 API 不许先把回合毁了；⑤ 引导卡防陈旧：剧情流里的 guide 条目若渲染时 API 已接通，改出「已接通」版文案，不再假装尚未接入。其余逻辑与 ui57 一致 */
@@ -601,10 +602,20 @@ return out;
 }
 function renderProseHTML(p){
 try{
+const s = String(p);
 const re = new RegExp("(" + LB + "[^" + LB + RB + "]*" + RB + ")", "g");
-return String(p).split(re).map(part =>
+let html = s.split(re).map(part =>
 (part.startsWith(LB) && part.endsWith(RB)) ? `<span class="pc-sys">${esc(part)}</span>` : colorizeQuotes(part)
 ).join("");
+/* v63 首字放大（参照图口径）：段首第一个汉字包 .pc-drop 放大——仅当段首
+   本身就是汉字时才包；以【开头的系统段、引号/标点/数字开头的段一律跳过
+   （不放大标点）。合格时成品 HTML 必以该字原文开头（非系统段、非引号起头
+   ⇒ 首段是纯文本、esc 不改汉字），直接在头部包一层 span，伤不到结构 */
+const cp0 = s.codePointAt(0);
+if(cp0 >= 0x4E00 && cp0 <= 0x9FFF && html.startsWith(s.charAt(0))){
+html = `<span class="pc-drop">${s.charAt(0)}</span>` + html.slice(1);
+}
+return html;
 }catch(e){ return esc(p); }
 }
 /* v14：剧情页地点背景的「偷看原图」状态（点流内空白处/点背景层切换；换地点自动复位）
@@ -648,9 +659,23 @@ if(feedEl) feedEl.addEventListener("click", e => { if(e.target === feedEl) toggl
 }
 fxSyncMood();   /* v14：地点可能因结算旅行变化，氛围跟着换 */
 const feed = $("#story-feed");
+/* v63：纸面模式给 view/feed 打标——花带结构性避让（feed 视口自花带下沿起）、
+   顶栏浮字、上下渐隐全靠 paper-on / pf2 类在 style.css v63 段里生效；心魔劫
+   中不打标，剧情页回到 v62 以前的老口径（心魔图 + 在流顶栏） */
+const viewEl = $("#view-story");
+const paperOn = !(state.xinmo && state.xinmo.active);
+if(viewEl) viewEl.classList.toggle("paper-on", paperOn);
+feed.classList.toggle("pf2", paperOn && settings.storyBg === 2);
 /* v60：lastStoryIndex / showReroll / syncRerollDisabled 三个纯函数已提升到
    renderStoryPara 之前的文件顶层（见彼处 v60 注）——此前它们误嵌在本函数体内，
    doTurn 里的调用够不着，v59 真机发送回合当场 ReferenceError。此处不再重复定义。 */
+/* v63：选项并入剧情流——选项 HTML 拼在回合流末尾（紧贴最新一回合下方、随
+   正文一起滚动），不再写流外的独立 #choice-bar 区块（圆圆真机反馈：选项就该
+   贴在文字下面，不要单独拎起） */
+const CH_NO = ["壹", "贰", "叁", "肆", "伍", "陆", "柒", "捌", "玖", "拾"];
+const choicesHTML = state.choices && state.choices.length
+? `<div class="choice-bar in-feed">${state.choices.map((c, i) => `<button class="choice-btn" data-choice="${i}"><span class="ch-no">${CH_NO[i] || i + 1}</span><span class="ch-txt">${esc(c)}</span></button>`).join("")}</div>`
+: "";
 feed.innerHTML = state.story.map((t, idx) => {
 /* v24：story 条目稳定 id（sid）惰性补齐——ensureState 已给老档批量分配，这里兜住
    本回合刚 push、还没经迁移的新条目；收藏钮按 sid 判定，渲染前人人有号 */
@@ -676,14 +701,15 @@ const fav = isSceneFav(t.sid);
 const canReroll = showReroll(idx);
 const rerollBtn = canReroll ? `<button class="reroll-btn" data-act="reroll" title="不喜欢这一回合？回滚并按原来的输入重新生成">${ICO_REROLL}<span>重试</span></button>` : "";
 return `<div class="turn${canReroll ? " has-reroll" : ""}"><button class="fav-btn${fav ? " on" : ""}" data-act="fav" data-sid="${t.sid}" title="${fav ? "已收藏 · 再点取消" : "收藏这一幕"}">${ICO_STAR}</button>${rerollBtn}${t.text.split(/\n+/).filter(Boolean).map(renderStoryPara).join("")}</div>`;
-}).join("");
+}).join("") + choicesHTML;
 feed.scrollTop = feed.scrollHeight;
-/* v62：选项改阅读流式——每项前置一枚朱砂字标（壹/贰/叁…），整行即选项本体，
-   不再套框图按钮；样式全在 style.css v62 段 */
-const CH_NO = ["壹", "贰", "叁", "肆", "伍", "陆", "柒", "捌", "玖", "拾"];
-$("#choice-bar").innerHTML = state.choices.map((c, i) =>
-`<button class="choice-btn" data-choice="${i}"><span class="ch-no">${CH_NO[i] || i + 1}</span><span class="ch-txt">${esc(c)}</span></button>`).join("");
-$$("#choice-bar.choice-btn").forEach(b => b.addEventListener("click", () => doTurn(state.choices[+b.dataset.choice])));
+/* v63：选项钮的点击绑定随选项一起搬进流内（点中即以该选项文本走 doTurn，
+   与旧独立条行为一致）；选项的出现/消失仍只由 state.choices 决定——发送时
+   doTurn 先清 choices 再 renderStory，流内自然不留残影，重演/失败重试同理。
+   附带修 v62 的一处真 bug：旧绑定写的 $$("#choice-bar.choice-btn") 是复合
+   选择器（同元素既要 id 又要 class），真机匹配不到任何按钮、点击本是死的；
+   本轮改成后代选择器，选项点击才真正生效 */
+$$("#story-feed .choice-btn").forEach(b => b.addEventListener("click", () => doTurn(state.choices[+b.dataset.choice])));
 $$("#story-feed [data-guide-api]").forEach(b => b.addEventListener("click", () => openPanel("system")));
 $("#btn-undo").style.opacity = state.snapshots.length? "1": ".4";
 }
