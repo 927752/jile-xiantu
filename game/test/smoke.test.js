@@ -305,8 +305,94 @@ function assertTurnSucceeded(snap, label) {
       `文字区四边恒在金线之内（上 ${textTop}>${topLine.toFixed(0)}、下 ${textBottomFromBottom}>${botLineFromBottom.toFixed(0)}、左 ${textLeft}>${leftLine.toFixed(0)}、右 ${textRightFromRight}>${rightLineFromRight.toFixed(0)}，单位 px）`);
   }
 
-  /* ── 5) 游离异步异常清点 ── */
-  console.log("5) 游离异步异常");
+  /* ── 5) CSS：v61 引导牌匾归位 + 选项文字比例内缩 ── */
+  console.log("5) CSS 引导牌匾与选项安全区（源码断言 + 比例算术）");
+  {
+    const css = fs.readFileSync(__dirname + "/../css/style.css", "utf8");
+    /* 引导卡：上内边距 24px 的 v61 规则须位于旧 14px 规则之后（覆盖顺序成立） */
+    const gOld = css.indexOf(".story-feed .turn.guide-card{background:linear-gradient");
+    const gNew = css.indexOf(".story-feed .turn.guide-card{padding:24px 18px 14px}");
+    ok(gOld > -1 && gNew > gOld, "v61 引导卡内边距（上 24px）位于旧规则之后（覆盖顺序成立）");
+    ok(css.includes(".guide-banner{margin:0 0 12px}"), "引导横幅下距 12px（流苏与正文留空气）");
+    /* 选项按钮：03 皮文字带实测——左饰伸至图宽 21.4%、右饰自 87.0% 起；
+       内缩左 23.5% / 右 15% 须在任意按钮宽下都留 ≥1.5% 呼吸，且文字中心 ≈ 纸面中心 */
+    ok(css.includes(".choice-bar{align-self:center;width:min(100%,468px)}"), "选项条封顶居中（468px = 按钮上限 440 + 条内边距 28，% 内边距得以对齐按钮自身宽）");
+    const cOld = css.indexOf("padding:12px 30px 12px 54px");
+    const cNew = css.indexOf(".choice-btn{padding:12px 15% 12px 23.5%}");
+    ok(cOld > -1 && cNew > cOld, "v61 选项比例内缩位于 v10 固定 px 内边距之后（覆盖顺序成立）");
+    for (const W of [332, 360, 440]) {
+      const padL = 0.235 * W, padR = 0.15 * W;
+      ok(padL >= 0.214 * W + 4 && padR >= 0.13 * W + 4,
+        `按钮宽 ${W}px：左内缩 ${padL.toFixed(0)}px ≥ 莲花区 ${(0.214 * W).toFixed(0)}px+4、右内缩 ${padR.toFixed(0)}px ≥ 金饰区 ${(0.13 * W).toFixed(0)}px+4`);
+    }
+    const textCenter = (0.235 + (1 - 0.15)) / 2, paperCenter = (0.214 + 0.87) / 2;
+    ok(Math.abs(textCenter - paperCenter) < 0.01, `文字中心 ${(textCenter * 100).toFixed(1)}% ≈ 纸面中心 ${(paperCenter * 100).toFixed(1)}%（居中不偏）`);
+    /* 长选项（34 字）与短选项（4 字）：332px 宽下长选项 ≤3 行且每行横向不进饰区（由上面内缩断言保证），短选项居中 */
+    const contentW = 332 * (1 - 0.235 - 0.15);
+    const lines = Math.ceil(34 / Math.floor(contentW / 16.6));
+    ok(lines <= 3, `332px 宽下 34 字长选项约 ${lines} 行（内容宽 ${contentW.toFixed(0)}px），行数可控、不溢出`);
+  }
+
+  /* ── 6) v62 纸面无框 + 酒馆分色 + 底图切换 ── */
+  console.log("6) v62 纸面无框阅读式（分色渲染 / 底图切换 / 源码断言）");
+  {
+    const { sandbox, clock, document } = boot();
+    await arrange(sandbox, { stream: false });
+    const wrap = document.querySelector("#story-bg-wrap");
+    const bgEl = document.querySelector("#story-bg");
+
+    /* 分色：renderStoryPara 直接验——引号对上色、落单引号不上色也不崩、括号段赭金 */
+    const para = s => vm.runInContext(`renderStoryPara(${JSON.stringify(s)})`, sandbox);
+    const q1 = para("师父说：「去吧，莫回头。」她点了点头。");
+    ok(q1.includes('class="pc-q"') && q1.includes("「去吧，莫回头。」"), "分色：「」内台词拆出 .pc-q span（含引号本身）");
+    ok(q1.indexOf("她点了点头") > q1.indexOf("</span>"), "分色：引号外叙述留在 span 之外（正文色）");
+    const q2 = para("他低声道：“走，趁夜色未深。”");
+    ok(q2.includes('class="pc-q"') && q2.includes("“走，趁夜色未深。”"), "分色：“”内台词同样拆出 .pc-q span");
+    const q3 = para("他张了张口：「未说完的话断在风里");
+    ok(!q3.includes("pc-q") && q3.includes("未说完的话断在风里"), "分色：落单引号配不上对——整段正文色、不上色、不崩");
+    const q4 = para(LB + "000：哟，醒神了？" + RB + "那声音在识海里响起。");
+    ok(q4.includes('class="pc-sys"') && q4.includes("000：哟，醒神了？"), "分色：系统000 的括号段拆出 .pc-sys span（赭金）");
+    const q5 = para("寻常一段叙述，没有引号也没有括号。");
+    ok(!q5.includes("pc-q") && !q5.includes("pc-sys"), "分色：无引号无括号的段落不拆 span（纯正文色）");
+
+    /* 底图切换：settings.storyBg 决定 paper1/paper2 类 */
+    vm.runInContext("settings.storyBg = 2; renderStory();", sandbox);
+    ok(wrap.classList.contains("paper") && wrap.classList.contains("paper2") && !wrap.classList.contains("paper1"), "底图：storyBg=2 → wrap 挂 paper2（纸面二）");
+    vm.runInContext("settings.storyBg = 1; renderStory();", sandbox);
+    ok(wrap.classList.contains("paper1") && !wrap.classList.contains("paper2"), "底图：storyBg=1 → wrap 挂 paper1（纸面一）");
+
+    /* 心魔劫例外：劫中不挂 paper 类、底图走心魔图；劫毕自动回到纸面 */
+    vm.runInContext("state.xinmo = { active: true, turns: 0, targetRealm: '筑基', pendingNotes: [] }; renderStory();", sandbox);
+    ok(!wrap.classList.contains("paper") && String(bgEl.style.backgroundImage).includes("xinmo"), "底图：心魔劫中不走纸面——心魔图 + 非 paper 类（v50 例外保住）");
+    vm.runInContext("state.xinmo.active = false; renderStory();", sandbox);
+    ok(wrap.classList.contains("paper"), "底图：劫毕自动回到纸面");
+
+    /* 老设置缺字段：loadSettings 回落纸面一 */
+    vm.runInContext("settings = loadSettings();", sandbox);
+    const defBg = vm.runInContext("settings.storyBg", sandbox);
+    ok(defBg === 1, `底图：老设置缺 storyBg 字段 → loadSettings 默认纸面一（实际 ${defBg}）`);
+
+    /* 选项字标：重新装配后走一回合真落账，choice-bar 每项带 .ch-no */
+    await arrange(sandbox, { stream: false });
+    sandbox.fetch = async () => jsonResponse({ choices: [{ message: { content: FULL } }] });
+    await vm.runInContext("doTurn('四处张望')", sandbox);
+    await clock.flush();
+    const barHTML = document._registry.get("#choice-bar").innerHTML;
+    ok(barHTML.includes('class="ch-no"') && barHTML.includes("壹") && barHTML.includes("贰"), "选项：每项前置朱砂字标（.ch-no 壹/贰）");
+    ok(snapOf(sandbox).turn === 1, "v62 改造后 doTurn 成功路径不回退（turn=1）");
+
+    /* 源码断言：无框口径、纸面图引用、分色色值、设置控件、心魔例外分支 */
+    const css = fs.readFileSync(__dirname + "/../css/style.css", "utf8");
+    const ui = fs.readFileSync(__dirname + "/../js/ui.js", "utf8");
+    ok(css.includes(".story-feed .turn:not(.guide-card){background:none"), "CSS：剧情回合无框规则在位（框图/底色退场）");
+    ok(css.includes('url("../assets/story_bg.webp")') && css.includes('url("../assets/story_bg2.webp")'), "CSS：两张纸面图引用在位");
+    ok(css.includes("#view-story .choice-btn{") && css.includes("#3B3A36") && css.includes("#33555A") && css.includes("#7A5A26") && css.includes("#22332F"), "CSS：选项无框规则 + 酒馆分色色值（正文/台词/000/题头）在位");
+    ok(ui.includes("sys-story-bg") && ui.includes("纸面一") && ui.includes("纸面二"), "设置：「剧情底图」二选一控件在位");
+    ok(ui.includes("xinmoOn") && ui.includes("XINMO_IMG"), "ui：心魔劫例外分支在位（xinmoOn → XINMO_IMG）");
+  }
+
+  /* ── 7) 游离异步异常清点 ── */
+  console.log("7) 游离异步异常");
   await new Promise(r => setTimeout(r, 30));
   ok(!strayErrors.some(e => e.includes("is not defined")), `无游离 ReferenceError（收集到 ${strayErrors.length} 条游离异常，均非未定义引用）`);
 
