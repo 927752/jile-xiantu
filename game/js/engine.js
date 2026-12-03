@@ -203,11 +203,19 @@ dislikeCat: pick(NPC_PREF_POOL.dislikeCat,1), tabooCat: pick(NPC_PREF_POOL.taboo
 prefsKnown:false, // 喜好档案：建卡时只有代码知道，玩家需在剧情中「发现」
 portrait: assignPortrait({ name, identity: identity || "新识" },
 new Set(Object.values(state.npcs).map(n => n.portrait).filter(Boolean))), // 头像：按性别+气质从头像池分配，不重复优先
-memories: [] // 该 NPC 的独立记忆（认知隔离：只记其亲历，清单修改点3）
+memories: [], // 该 NPC 的独立记忆（认知隔离：只记其亲历，清单修改点3）
+persona: "" // v17 人设小传：建卡后由副 API 异步润色生成（界面层 runNpcPersona），空 = 尚未生成
 };
 state.npcs[npc.id] = npc;
 state.memory.long.push(`结识了${identity||""} ${name}。`);
 return npc;
+}
+/* v17：NPC 气质标签（与 data.js assignPortrait 同一张身份→标签表 NPC_TAG_HINTS）——
+   人设小传生成时喂给副 API，让小传的笔触贴着此人的气质走 */
+function npcTraitTags(npc){
+const want = [];
+for(const h of NPC_TAG_HINTS) if(h.keys.some(k => (npc.identity || "").includes(k))) want.push(...h.tags);
+return [...new Set(want)];
 }
 function applyAffection(state, npc, delta){
 const before = npc.affection;
@@ -286,6 +294,12 @@ const repNature = camp === "魔道" ? "魔道中人，声望即凶名，越高�
 const curLoc = findLocation(state, state.location);
 const locTxt = state.location + (curLoc && curLoc.desc ? `（${curLoc.desc}）` : "");  // 快照只注入当前地点一处
 const npcs = Object.values(state.npcs).map(n => `${n.name}(${n.identity},好感${n.affection})`).join("、") || "暂无";
+/* v17 人设小传注入：只带「近来在场者」（名字出现在最近 8 条玩家言行/剧情正文里）的小传，
+   单条截断 220 字——不在场的人不注入，省额度也防串味 */
+const recentCtx = state.story.slice(-8).filter(t => t.role === "player" || t.role === "story").map(t => t.text).join("\n");
+const personaLines = Object.values(state.npcs)
+.filter(n => n.persona && recentCtx.includes(n.name))
+.map(n => `- ${n.name}：${n.persona.length > 220 ? n.persona.slice(0, 220) : n.persona}`);
 const sts = state.statuses.map(s => s.name).join("、") || "无";
 const bag = state.inventory.map(i => `${i.name}×${i.count}`).join("、") || "空";
 const qs = state.quests && state.quests.active.length
@@ -297,7 +311,7 @@ return `${LB}主控与当前状态 · 代码快照${RB}
 境界：${REALMS[state.realmIdx]}${REALM_STAGES[state.stageIdx]}（修为 ${state.exp}/${expMaxFor(state.realmIdx, state.stageIdx)}）
 灵石：${state.stone}｜欢愉值：${state.joy}｜时间：${fmtTime(state.time)}｜地点：${locTxt}
 十维：${attrs}${repNature ? `\n声望性质：${repNature}` : ""}
-在场/已结识：${npcs}
+在场/已结识：${npcs}${personaLines.length ? `\n人物小传（近来在场者，演绎时照此立人，不要写变样）：\n${personaLines.join("\n")}` : ""}
 当前状态：${sts}
 进行中任务：${qs}
 秘境：${sr}
@@ -348,8 +362,8 @@ return messages;
 
 /* ═══════════ LLM 调用（OpenAI 兼容） ═══════════
 v16：主/副 API 分工（定版「双模型分工」的落地）——剧情生成走主 API；
-摘要等杂活走副 API，副未设置时回退主 API。后续杂活（心声润色、NPC 建卡等）
-统一经 pickApi(settings, "sub") 取配置，不再各自找配置。 */
+摘要等杂活走副 API，副未设置时回退主 API。杂活统一经 pickApi(settings, "sub")
+取配置，不再各自找配置（已接：AI 摘要 v16、NPC 人设小传 v17）。 */
 function pickApi(settings, role){
 const list = settings.apiProfiles || [];
 const byId = id => list.find(p => p.id === id) || null;
@@ -367,14 +381,18 @@ function hasSubApi(settings){
 const p = pickApi(settings, "sub");
 return!!(p && p.base && p.key);
 }
-async function callLLM(settings, messages, role){
+async function callLLM(settings, messages, role, opts){
 const p = pickApi(settings, role || "main");
 if(!p) throw new Error("未配置 API");
 const url = p.base.replace(/\/+$/,"") + "/chat/completions";
+/* opts（v17）：杂活可传 { maxTokens } 压低单次输出上限省额度；{ temperature } 覆盖默认温度 */
+const body = { model: p.model || "gpt-4o-mini", messages,
+temperature: (opts && typeof opts.temperature === "number") ? opts.temperature : 0.85 };
+if(opts && opts.maxTokens) body.max_tokens = opts.maxTokens;
 const res = await fetch(url, {
 method:"POST",
 headers:{ "Content-Type":"application/json", "Authorization":"Bearer " + p.key},
-body: JSON.stringify({ model: p.model || "gpt-4o-mini", messages, temperature: 0.85})
+body: JSON.stringify(body)
 });
 if(!res.ok) throw new Error("API 请求失败：" + res.status);
 const data = await res.json();
