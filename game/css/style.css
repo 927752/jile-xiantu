@@ -649,3 +649,17 @@ body.fx-off .amb-mist{animation:none}
 .res-chip .res-lab{position:absolute;left:15%;top:50%;transform:translate(-50%,-50%);white-space:nowrap;
   font-size:.74rem;font-weight:700;letter-spacing:.08em;color:#43330a;text-shadow:0 1px 0 rgba(255,246,214,.5)}
 .res-chip b{font-size:.84rem}
+
+/* ═══════════ v21 世界自运转 · 江湖传闻（2026-12-03）═══════════
+   ① 主页仙府钮未读红点：.rail-btn 本无定位，在此补 position:relative（无偏移量，
+      不动布局），.has-dot::after 在钮右上角压一颗朱砂小点（宣纸色描边，与金钮
+      底色分得开）；显隐由 ui21 的 syncRumorDot 按 state.rumors 未读数切换 class。
+   ② 仙府「江湖传闻」条目：照 .heart-item 的纸卡式样（左金边、圆角收尾），
+      未读在文首带同色小点 .rumor-dot；日期/类型/关联走 .rumor-meta 小字。 */
+.rail-btn{position:relative}
+.rail-btn.has-dot::after{content:"";position:absolute;top:1px;right:4px;width:9px;height:9px;
+  border-radius:50%;background:#bf3b2c;box-shadow:0 0 0 2px rgba(251,247,234,.92),0 1px 3px rgba(60,30,10,.35)}
+.rumor-item{background:var(--card);border-left:3px solid var(--gold);border-radius:0 10px 10px 0;padding:8px 11px;margin-bottom:8px}
+.rumor-item .rumor-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#bf3b2c;margin-right:6px;vertical-align:2px}
+.rumor-item .rumor-txt{font-size:.88rem;line-height:1.6}
+.rumor-item .rumor-meta{font-size:.7rem;color:var(--ink2);margin-top:3px}
