@@ -294,8 +294,8 @@ textarea.code{font-family:ui-monospace,Menlo,monospace;font-size:.78rem;line-hei
 #view-intro{background:#1c2420;cursor:pointer;transition:opacity .84s ease,transform .84s ease}
 #view-intro.bye{opacity:0;transform:scale(1.03)}
 .intro-bg{position:absolute;inset:-5%;background-size:cover;background-position:center;pointer-events:none}
-.intro-bg-a{background-image:url("../../assets/media-generation-art-opening-gate-0-65c771dd-876d-442a-9633-02b247cd474e.webp");animation:kenburns 30s ease-in-out infinite alternate}
-.intro-bg-b{background-image:url("../../assets/media-generation-art-main-bg-0-9adea38a-7e99-4363-a166-8e3e66a86249.webp");opacity:0;transition:opacity 3s cubic-bezier(.45,.05,.25,1);animation:kenburns 30s ease-in-out infinite alternate-reverse}
+.intro-bg-a{background-image:url("../../assets/intro_gate.webp");animation:kenburns 30s ease-in-out infinite alternate}
+.intro-bg-b{background-image:url("../../assets/intro_mountain.webp");opacity:0;transition:opacity 3s cubic-bezier(.45,.05,.25,1);animation:kenburns 30s ease-in-out infinite alternate-reverse}
 .intro-bg-b.on{opacity:1}
 @keyframes kenburns{from{transform:scale(1) translateY(0)}to{transform:scale(1.12) translateY(-1.5%)}}
 .intro-shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(20,28,24,.16),transparent 34%,transparent 50%,rgba(20,28,24,.52) 82%,rgba(20,28,24,.74));pointer-events:none}
