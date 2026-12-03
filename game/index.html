@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/noto-serif-sc@5.2.5/index.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/lxgw-wenkai@5.2.5/index.css">
-<link rel="stylesheet" href="css/style.css?v=11">
+<link rel="stylesheet" href="css/style.css?v=12">
 </head>
 <body>
 <div id="app">
@@ -101,7 +101,7 @@
           <select name="race"><option>人族</option><option>妖族</option><option>灵族</option><option>魔族</option><option>半妖</option></select></div>
         <div class="f-row"><label>灵根品级</label>
           <select name="rootGrade" id="sel-root-grade">
-            <option>天灵根</option><option>双灵根</option><option>三灵根</option><option>四灵根</option><option>五灵根</option>
+            <option>单灵根</option><option selected>天灵根</option><option>双灵根</option><option>三灵根</option><option>四灵根</option><option>五灵根</option><option>混沌灵根</option>
           </select></div>
         <div class="f-row"><label>灵根属性</label>
           <div class="chips" id="chips-root-attr">
@@ -130,7 +130,7 @@
 
       <div class="attr-box">
         <div class="attr-head"><span>十维属性（代码按设定规则随机）</span>
-          <button type="button" class="mini-btn" id="btn-reroll">重新随机 <span id="reroll-left">剩 3 次</span></button></div>
+          <button type="button" class="mini-btn" id="btn-reroll">重新随机</button></div>
         <div class="attr-grid" id="attr-grid"></div>
       </div>
       <button class="btn-primary" id="btn-create-confirm">踏入仙途</button>
@@ -178,11 +178,11 @@
   <div id="loading" class="loading hidden"><div class="loading-ring"></div><div>系统000 正在编排剧情…</div></div>
 </div>
 
-<script src="js/data.js?v=9"></script>
+<script src="js/data.js?v=12"></script>
 <script src="js/state.js?v=9"></script>
 <script src="js/engine.js?v=9"></script>
 <script src="js/fx.js?v=11"></script>
-<script src="js/ui11.js?v=11"></script>
+<script src="js/ui12.js?v=12"></script>
 <script src="js/main.js?v=9"></script>
 </body>
 </html>
