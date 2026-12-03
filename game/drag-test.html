@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>拖动测试</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  html,body{height:100%;overflow:hidden;background:#f3ecd9;font-family:sans-serif}
+  #app{position:fixed;inset:0}
+  #log{position:absolute;top:0;left:0;right:0;padding:10px 12px;font-size:12px;line-height:1.7;color:#234;background:rgba(255,255,255,.85);border-bottom:1px solid #c9a227;white-space:pre-wrap;word-break:break-all;max-height:46vh;overflow:hidden}
+  .box{position:absolute;width:64px;height:64px;border-radius:50%;color:#fff;font-size:20px;font-weight:700;display:flex;align-items:center;justify-content:center;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;box-shadow:0 4px 12px rgba(0,0,0,.3);z-index:6}
+  #boxA{left:16px;bottom:150px;background:#3f7a68}
+  #boxB{left:110px;bottom:150px;background:#b03a2e}
+  #boxC{left:204px;bottom:150px;background:#a8862a}
+  .tip{position:absolute;left:12px;bottom:96px;font-size:13px;color:#445}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="log">等待触摸…请依次拖动 A、B、C 三个圆，拖完截图发我。</div>
+  <div class="box" id="boxA">A</div>
+  <div class="box" id="boxB">B</div>
+  <div class="box" id="boxC">C</div>
+  <div class="tip">A=触摸·文档监听（游戏现在用的）　B=指针·元素捕获　C=触摸·元素监听</div>
+</div>
+<script>
+"use strict";
+const logEl = document.getElementById("log");
+const lines = [];
+function log(s){
+  lines.push(s);
+  if(lines.length > 9) lines.shift();
+  logEl.textContent = lines.join("\n");
+}
+function movable(el){
+  let nx = el.offsetLeft, ny = el.offsetTop;
+  return {
+    set(x, y){
+      nx = Math.max(0, Math.min(x, innerWidth - 70));
+      ny = Math.max(0, Math.min(y, innerHeight - 70));
+      el.style.left = nx + "px"; el.style.top = ny + "px"; el.style.bottom = "auto";
+    },
+    get(){ return { x: nx, y: ny }; }
+  };
+}
+
+/* ── A：触摸事件 + document 监听（游戏当前实现） ── */
+(function(){
+  const el = document.getElementById("boxA"), mv = movable(el);
+  let drag = null;
+  function start(x, y){ const r = el.getBoundingClientRect(); drag = { sx:x, sy:y, lx:r.left, ly:r.top, moved:false }; log("A touchstart " + x + "," + y); }
+  function move(x, y){
+    if(!drag) return;
+    const dx = x - drag.sx, dy = y - drag.sy;
+    if(!drag.moved && Math.abs(dx) + Math.abs(dy) < 6) return;
+    drag.moved = true;
+    mv.set(drag.lx + dx, drag.ly + dy);
+    log("A move -> " + mv.get().x + "," + mv.get().y);
+  }
+  el.addEventListener("touchstart", e => { start(e.touches[0].clientX, e.touches[0].clientY); }, { passive:true });
+  document.addEventListener("touchmove", e => { if(drag){ e.preventDefault(); move(e.touches[0].clientX, e.touches[0].clientY); } }, { passive:false });
+  document.addEventListener("touchend", () => { if(drag){ log("A touchend moved=" + drag.moved); drag = null; } });
+  document.addEventListener("touchcancel", () => { if(drag){ log("A touchcancel!"); drag = null; } });
+  el.addEventListener("contextmenu", e => e.preventDefault());
+})();
+
+/* ── B：指针事件 + 元素捕获 ── */
+(function(){
+  const el = document.getElementById("boxB"), mv = movable(el);
+  let drag = null;
+  el.addEventListener("pointerdown", e => {
+    const r = el.getBoundingClientRect();
+    drag = { sx:e.clientX, sy:e.clientY, lx:r.left, ly:r.top, moved:false };
+    try{ el.setPointerCapture(e.pointerId); }catch(err){ log("B capture失败:" + err.message); }
+    log("B pointerdown " + e.clientX + "," + e.clientY);
+  });
+  el.addEventListener("pointermove", e => {
+    if(!drag) return;
+    const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
+    if(!drag.moved && Math.abs(dx) + Math.abs(dy) < 6) return;
+    drag.moved = true;
+    mv.set(drag.lx + dx, drag.ly + dy);
+    log("B move -> " + mv.get().x + "," + mv.get().y);
+  });
+  const end = () => { if(drag){ log("B up moved=" + drag.moved); drag = null; } };
+  el.addEventListener("pointerup", end);
+  el.addEventListener("pointercancel", () => { if(drag){ log("B pointercancel!"); drag = null; } });
+  el.addEventListener("contextmenu", e => e.preventDefault());
+})();
+
+/* ── C：触摸事件全绑在元素自身上 ── */
+(function(){
+  const el = document.getElementById("boxC"), mv = movable(el);
+  let drag = null;
+  el.addEventListener("touchstart", e => {
+    const r = el.getBoundingClientRect(), t = e.touches[0];
+    drag = { sx:t.clientX, sy:t.clientY, lx:r.left, ly:r.top, moved:false };
+    log("C touchstart " + t.clientX + "," + t.clientY);
+  }, { passive:true });
+  el.addEventListener("touchmove", e => {
+    if(!drag) return;
+    e.preventDefault();
+    const t = e.touches[0], dx = t.clientX - drag.sx, dy = t.clientY - drag.sy;
+    if(!drag.moved && Math.abs(dx) + Math.abs(dy) < 6) return;
+    drag.moved = true;
+    mv.set(drag.lx + dx, drag.ly + dy);
+    log("C move -> " + mv.get().x + "," + mv.get().y);
+  }, { passive:false });
+  el.addEventListener("touchend", () => { if(drag){ log("C touchend moved=" + drag.moved); drag = null; } });
+  el.addEventListener("touchcancel", () => { if(drag){ log("C touchcancel!"); drag = null; } });
+  el.addEventListener("contextmenu", e => e.preventDefault());
+})();
+</script>
+</body>
+</html>
