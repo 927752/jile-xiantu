@@ -37,6 +37,9 @@ function loadSettings(){
   if(typeof s.worldTurn !== "boolean") s.worldTurn = true;
   /* v23 NPC 来信开关：默认开（关掉后不再生成新信，已收到的信保留可读可回） */
   if(typeof s.letters !== "boolean") s.letters = true;
+  /* v57 主剧情流式输出开关：默认开（开 = 剧情一边生成一边落字；关 = 主回合
+     改回整段返回。只管主剧情，副 API 杂活始终非流式，与此开关无关） */
+  if(typeof s.streamStory !== "boolean") s.streamStory = true;
   /* v55 心魔劫基础胜率：默认 40（= v50 旧公式常数，老玩家手感不变），玩家可在
      系统面板滑杆调整；非数坏值回落 40，数值越界钳回 [10, 90]（滑杆口径） */
   if(typeof s.xinmoBase !== "number" || !Number.isFinite(s.xinmoBase)) s.xinmoBase = 40;
