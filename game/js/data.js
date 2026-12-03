@@ -57,9 +57,10 @@ v14：固定地点扩至 11 个；「本宗山门 / 师尊峰头」不在此表�
 img = assets/locations/ 下的文件名（不带扩展名）；无专属图的地点给 cat，
 取图走 LOC_CAT_IMG 分类兜底（v19：分类正图已补，圆圆自生 P7 五图 →
 assets/locations/cat_*.webp；林、谷两类暂借「山」图。v39：「谷」已补正图
-（圆圆自生樱花瀑布谷 → cat_gu），仅「林」仍借「山」图）。 */
+（圆圆自生樱花瀑布谷 → cat_gu），仅「林」仍借「山」图。v40：「林」已补正图
+（圆圆自生竹林石径 → cat_lin），自此七类兜底图齐全、无一借用）。 */
 const LOC_CATS = ["山","水","城","秘境","荒原","林","谷"];
-const LOC_CAT_IMG = {"山":"cat_shan","水":"cat_shui","城":"cat_cheng","秘境":"cat_mijing","荒原":"cat_huangye","林":"cat_shan","谷":"cat_gu"};
+const LOC_CAT_IMG = {"山":"cat_shan","水":"cat_shui","城":"cat_cheng","秘境":"cat_mijing","荒原":"cat_huangye","林":"cat_lin","谷":"cat_gu"};
 const LOCATIONS = [
 {id:"fangshi", name:"落霞坊市", desc:"散修与宗门弟子混杂的坊市，五店林立，消息最灵通的地方。", img:"loc_fangshi", cat:"城"},
 {id:"wanhua", name:"万花谷", desc:"四季花开不败，谷中多医修与花灵，香气有安神之效。", img:"loc_wanhua", cat:"谷"},
@@ -72,11 +73,16 @@ const LOCATIONS = [
 {id:"linyuan", name:"临渊城", desc:"依灵脉而建的修士大城，散修云集，拍卖行与任务堂都在此城。", cat:"城"},
 {id:"guzhanchang", name:"古战场遗迹", desc:"上古正魔大战的旧址，残兵断旗半埋土中，夜里偶有金铁之声。", cat:"荒原"}
 ];
-/* v39：宗门专属山门图（圆圆自生）——仅弟子线本宗山门查此表；师尊线峰头
+/* v39/v40：宗门专属山门图（圆圆自生；v40 补合欢宗晚霞花树山门 loc_hehuan、
+太虚门白玉山门 loc_taixu、幽冥殿暗紫魔门 loc_youmingdian——后者避开既有
+幽冥秘境地点图 loc_youming 的命名）——仅弟子线本宗山门查此表；师尊线峰头
 不查、维持 engine.homeLocation 给的 loc_yunmeng；未列宗门回落默认 loc_qingyun。
 home 地点由 engine.homeLocation 动态生成：弟子线名为「宗门 · 山门」、
 师尊线名为「宗门 · 峰名」，locImgFile 据此识别路线，只给弟子线换图。 */
-const SECT_HOME_IMG = {"碧波水府":"loc_bibo","寒月宫":"loc_hanyue"};
+const SECT_HOME_IMG = {"碧波水府":"loc_bibo","寒月宫":"loc_hanyue","合欢宗":"loc_hehuan","太虚门":"loc_taixu","幽冥殿":"loc_youmingdian"};
+/* v40：心魔劫场景图（圆圆自生：黑水古镜残莲）——素材已备、待心魔劫轮次
+接入；本轮只注册常量，不接任何显示出口（心魔劫玩法未建）。 */
+const XINMO_IMG = "xinmo";
 function sectHomeImgFile(loc){
   if(!loc || !loc.home || !loc.name) return "";
   const suffix = " · 山门";
