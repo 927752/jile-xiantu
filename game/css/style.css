@@ -726,3 +726,88 @@ body.fx-off .amb-mist{animation:none}
 .scene-card .scene-date{font-size:.68rem;color:var(--ink2);margin-top:3px}
 .scene-full-cover{width:100%;height:130px;object-fit:cover;border-radius:10px;margin-bottom:8px;display:block}
 .scene-body p{margin-bottom:.5em}
+
+/* ═══════════ v25 主页视觉重构（2026-12-03，圆圆转来的两份外部评审 + 她本人确认）═══════════
+   总纲：除左侧 5 个圆形功能钮外，主页其余底板一律「轻、薄、透」——半透明、水墨
+   晕染、细描边，零白框；本轮不新增生图，全用 CSS 与现有素材。旧件（bar_frame /
+   btn_enter / tag_hanging / tab_gold 等）文件留盘、主页不再引用。
+   ① 顶部晕染条：.top-wash 包住顶栏与日期行，渐变由 ::before 承载（深玉→黛青，
+      左实右淡、横向溶进背景），下沿用 mask 渐隐（mask 只作用于伪元素，不伤文字）；
+      名卡自身的纸底框/金框/内双线全撤，只剩头像、文字与徽记浮在晕染上。
+      头像 40px → 64px 作左上视觉锚点（v15 的双环金边保留）；姓名走 --brush、
+      浅宣纸色，境界行与日期行走 --body、浅金字——压在深玉晕染（左段近实色）
+      上对比 ≥4.5:1。日期行取消独立药丸（原 .home-date 的纸底/边框/阴影全清），
+      并入晕染条、左缩进与名下文字对齐。
+      宽度核算（360px 屏）：顶栏内宽 336 = 名卡 flex 余量 + 间隔 6 + 资源列 108；
+      名卡内 = 横内边距 14 + 头像 64 + 间隔 9 → 文本区约 135px（v15 时代仅 99px）：
+      姓名 5 字 ×1.18rem ≈ 94px、境界行最长「渡劫后期 · 御兽山庄」约 95px，
+      均单行有余，v15 的 nowrap 防挤规则原样保留。
+   ② 资源条：弃 bar_frame 大图与金圆牌大字，改两条细长扁平条（108×34，比 v20 的
+      128×40 再小约两成）：半透明深玉底 + 1px 古金细描边；左侧小图标（灵石 =
+      物品图标池 sheet_cailiao-01 青色灵石格、欢愉 = icon_lotus），标签小字随其右，
+      数值 margin-left:auto 右对齐、内边距充足，不再抢头像重心。
+   ③ 主线卡：去白底大框（v18 纸纹整幅 + 高不透明罩）、去 tab_gold 盾牌标与
+      tag_hanging 红结挂签（index 已摘图），改半透明宣纸小卷轴：panel_bg 纸纹
+      打底 + 暖白罩降到 .55/.62（纸纹本体即亮宣纸，深字对比仍 ≥4.5:1）、细金边、
+      不规则圆角近似撕边；位置 top:238px → bottom:182px（进入剧情钮上方、且在
+      系统000 光球带之上留出间隔），画面中段的云雾山水让出来。「主线」签改回
+      素面深玉小签（浅金字）。
+   ④ 底部清理：.home-foot 整块已从 index 删除（新游戏/存档移入系统面板，
+      main.js 两处绑定同步摘除），左下只剩系统000 球体（拖拽/双击逻辑未动）；
+      本段仅留说明，.home-foot/.mini-btn 旧规则成死规则、不再命中主页。
+   ⑤ 进入剧情：在 v20 横牌上精修——两端回纹 SVG 撤除（评审读成了 ┌ ┐）、
+      ::before 内细线撤除，改 --pat 祥云暗纹（竹青 5.5% 透明，本就极淡）压底 +
+      左上柔光 + 深玉渐变；边改 1px 古金细边；尺寸 150×54 → 160×56；
+      金字字距 .24em → .12em。
+   ⑥ 左侧栏标签：白底药丸（v10 .rail-label）撤除，文字直置图标下方，暖白字 +
+      深色描边阴影保可读，字距拉开；仙府未读红点（v21 .has-dot）定位不动。
+   ⑦ 字体审计（主页范围）：人名/主线标题/进入剧情 = --brush（第 278/286 行既有），
+      本段再把境界行/日期/资源条/栏标签/主线描述显式钉到 --body（霞鹜文楷），
+      标题类字距 .08–.12em；主页无一处 font-family 落回系统黑体（body/button
+      基线分别由第 333 行 --body 与第 25 行 --serif 兜住，均为衬线/文楷栈）。 */
+.top-wash{position:relative;z-index:5}
+.top-wash::before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
+  background:linear-gradient(100deg,rgba(35,64,68,.94) 0%,rgba(41,76,80,.90) 34%,rgba(49,95,93,.66) 62%,rgba(49,95,93,.30) 84%,rgba(49,95,93,0) 100%);
+  -webkit-mask-image:linear-gradient(180deg,#000 76%,transparent 100%);
+  mask-image:linear-gradient(180deg,#000 76%,transparent 100%)}
+.topbar{padding:12px 12px 0}
+.tb-user{flex:1 1 auto;min-width:0;padding:4px 10px 4px 4px;background:none;border:none;border-radius:0;box-shadow:none}
+.tb-avatar{width:64px;height:64px}
+.tb-badge{right:-6px;bottom:-3px}
+.tb-name{font-size:1.18rem;letter-spacing:.1em;color:#F7EFDB;text-shadow:0 1px 3px rgba(10,30,34,.55)}
+.tb-realm{font-family:var(--body);font-size:.68rem;letter-spacing:.04em;color:#E8D19A;text-shadow:0 1px 2px rgba(10,30,34,.5)}
+.home-date{position:relative;z-index:5;align-self:auto;margin:2px 14px 10px 89px;padding:0;
+  background:none;border:none;border-radius:0;box-shadow:none;
+  font-family:var(--body);font-size:.68rem;letter-spacing:.08em;color:#E8D19A;text-shadow:0 1px 2px rgba(10,30,34,.5)}
+.tb-res{gap:5px}
+.res-chip{width:108px;min-width:0;height:34px;aspect-ratio:auto;
+  background:linear-gradient(160deg,rgba(41,76,80,.86),rgba(49,95,93,.78));
+  border:1px solid rgba(212,175,55,.8);border-radius:999px;
+  padding:3px 10px 3px 4px;display:flex;align-items:center;gap:5px;justify-content:flex-start;
+  font-family:var(--body);font-size:.76rem;color:#F5EEDC;
+  text-shadow:0 1px 2px rgba(10,30,34,.5);
+  box-shadow:0 3px 8px rgba(20,40,44,.30),inset 0 1px 0 rgba(232,209,154,.25)}
+.res-chip .res-ico-img{width:19px;height:19px;border-radius:50%;object-fit:cover;flex:none;
+  box-shadow:0 0 0 1px rgba(212,175,55,.55)}
+.res-chip .res-lab{position:static;transform:none;font-size:.68rem;font-weight:400;
+  letter-spacing:.1em;color:#E8D19A;text-shadow:0 1px 2px rgba(10,30,34,.5)}
+.res-chip b{margin-left:auto;color:#FFF6D6;font-size:.84rem}
+.quest-tracker{top:auto;bottom:182px;gap:8px;padding:9px 12px;
+  background:linear-gradient(rgba(250,247,239,.55),rgba(250,247,239,.62)),url("../assets/panel_bg.webp") center/cover;
+  border:1px solid rgba(176,141,62,.65);border-radius:14px 4px 16px 5px;
+  box-shadow:0 6px 16px rgba(70,60,30,.16)}
+.qt-tag{background:linear-gradient(165deg,#315F5D,#294C50);width:auto;height:auto;flex:none;
+  display:flex;align-items:center;justify-content:center;padding:2px 7px;border-radius:6px;
+  color:#E8D19A;font-size:.7rem;letter-spacing:.14em;text-shadow:0 1px 2px rgba(10,30,34,.5);box-shadow:none}
+.qt-title{letter-spacing:.1em}
+.qt-desc{font-family:var(--body)}
+.btn-enter{width:160px;height:56px;border:1px solid #D4AF37;border-radius:12px;
+  background:var(--pat) 0 0/120px 120px repeat,
+    radial-gradient(120% 160% at 18% 0%,rgba(232,209,154,.16),transparent 55%),
+    linear-gradient(155deg,#35655F 0%,#315F5D 45%,#294C50 100%);
+  box-shadow:0 8px 18px rgba(35,64,70,.38),inset 0 1px 0 rgba(232,209,154,.30),inset 0 -8px 14px rgba(20,40,44,.35)}
+.btn-enter::before{content:none}
+.btn-enter-txt{font-size:1.06rem;letter-spacing:.12em;padding-left:.12em}
+.rail-label{background:none;border:none;border-radius:0;padding:0 2px;line-height:1.5;
+  font-family:var(--body);font-size:.68rem;letter-spacing:.16em;color:#FAF7EF;
+  text-shadow:0 1px 3px rgba(10,30,34,.9),0 0 7px rgba(10,30,34,.55)}
