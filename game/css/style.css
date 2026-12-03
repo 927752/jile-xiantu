@@ -1191,3 +1191,76 @@ button .ic{pointer-events:none}
   text-shadow:0 1px 3px rgba(20,40,44,.55)}
 .wheel-draw:active{transform:translate(-50%,-50%) scale(.93)}
 .wheel-draw:disabled{opacity:.55}
+
+/* ═══════════ v37 定点修复（2026-12-03，圆圆真机逐项指认）═══════════
+   ① 薄膜清洗（素材层）：已接线 PNG 全量排查——轮廓外（主体核心 alpha≥200
+      膨胀 3px 之外）低 alpha（1–110）残留占比逐图实测，28 图有残留并重做
+      alpha 硬化（a<110→0、110–200 线性拉升至 0–255、>200 不动；RGB 与
+      尺寸零改动，逐图 md5/尺寸断言通过），清洗后残留全部 ≤0.036%（验收线
+      0.1%）；逐图数据与三背景 QA（assets/ui/audit/*_v37_audit.png）见
+      BUILD_NOTES 的 v37 条目。诊断实测：res_frame / quest_scroll 的低
+      alpha 全部贴在轮廓 0–8px 内、四角 alpha=0——真机看到的「矩形薄膜」
+      主要来自下面 ② 的矩形盒阴影，素材层软边为次因，一并硬化处理。
+      system000-cutout-512_a 轮廓外低 alpha 5.11% 是 v28 刻意的底部真影、
+      且不在 game/assets/ui 范围，本轮不清洗（口径记录在案）。
+   ② 矩形阴影退役：.res-chip（v31 段 box-shadow:0 3px 8px）与
+      .quest-tracker（v31 段 box-shadow:0 8px 18px）都是画在矩形盒上的
+      阴影，贴图轮廓不规则时盒边即成「方框」——本段改 filter:drop-shadow，
+      阴影跟随贴图 alpha 轮廓走。核查：res_frame / quest_scroll 两图在
+      全站 CSS 中各自只此一处使用，无其它同类矩形阴影需处理。
+   ③ 时间长条缩小居中：#home-date 由满行（左右 12px 边距）收至
+      width:min(76vw,300px) + margin auto 水平居中，高度仍由 v35 的
+      aspect-ratio:1024/152 随宽自适应；字号由现行生效 .7rem（v27 段）
+      略收至 .68rem、字距 .14em→.08em（padding-left 同步 .08em 保居中
+      补偿），长串（时间+地点）在窄条内不溢出，文字仍落在条身带中央。
+   ④ 头像框左上微移：.tb-ava-wrap 加 transform:translate(-4px,-4px)
+      （纯视觉位移，不改布局，姓名牌与资源条相对关系不动）。间距复核
+      （实测口径）：avatar_frame 不透明右缘在图宽 987/1024 处，框右缘
+      ≈ .tb-user 左内边起 88.8px；名字文字起点 = 4+88+9−6 = 95px，
+      现间隙 ≈6.2px，左移 4px 后 ≈10.2px——已拉开明确空隙，按圆圆口径
+      名字文字不再右移（v34 的 margin-left:−6px 与牌宽测算维持原样）；
+      框左/上探出量复核：移后框不透明左缘距视口左 ≈15px、上 ≈13px，
+      不裁切。姓名牌本体（位置/大小/左探 −19px）本轮未动。
+   ⑤ 引导横幅标题对位：.guide-banner（05 图，984×425）图下半带流苏、
+      牌体光学中心偏上——实测内框空白区（中央带）y 65–255px、中心
+      160px = 图高 37.6%；标题原以盒中心（50%）居中故显下沉。本段把
+      .guide-title 改绝对定位 top:38%（实测中心取整）+ 双向 translate
+      居中，只动垂直对位，字号与横幅尺寸不动。
+   ⑥ 任务横幅叠字 + 旗面叠字：.scroll-banner（banner_scroll_b，
+      888×222）纸面实测——纸面内区中心 x 49.9% / y ≈48%（金内线之间）；
+      ::after 叠「任务」：--brush、黛青 #294C50、字号 1.75rem ≈ 横幅高
+      74px 的 38%，字距 .3em 并以 translateX(+.15em) 补偿字距尾空。
+      「令」字只给任务页「系统委托」一条：.sec-title 的 tab 小旗
+      （::before = tab_bamboo_a）是全站几十处板块标题共用的同一组件，
+      绝不改旗图与 ::before 本体——ui37.js 中仅该条标题加专属类
+      .sec-title-ling，其 ::after 在旗面（27×31 盒）上叠「令」：签面
+      实测中心 y≈48%（不透明质心 47.9%），与盒中心 50% 仅差 0.6px，
+      按盒中心对位；字号 .78rem ≈ 签高 31px 的 40%，浅金 #E8D19A、
+      --brush。其余所有标题旗保持空白原样；抽屉大标题的 tab_teal_a
+      旗同样不动。
+   ⑦ 资源条间距一项作废记录：曾拟加大 .tb-res 的 gap，经圆圆澄清
+      右上角两条间距正常——本段未动 .tb-res 的 gap（现行 5px，v25 段）。
+   ⑧ 角色面板肖像按钮成列：原标记里头像 img 与「换一张」「从手机选图」
+      （及有自定义图时的「恢复默认」）在 .kv 的 <b> 里行内流排，宽度
+      随行宽折行——一钮贴头像右上、一钮折到下方偏左且宽窄不一。本段
+      配合 ui37.js 标记改动（按钮组裹进 .char-ava-btns、<b> 加
+      .char-ava-cell）：cell 改 flex + align-items:center（整列与头像
+      互相垂直居中），按钮组改纵向列、列内 stretch 等宽（宽随最长的
+      「从手机选图」）、钮文居中；「肖像」标签与头像本行位置均未动。 */
+.res-chip{box-shadow:none;filter:drop-shadow(0 2px 3px rgba(20,40,44,.28))}
+.quest-tracker{box-shadow:none;filter:drop-shadow(0 8px 16px rgba(70,60,30,.20))}
+.home-date{width:min(76vw,300px);margin:9px auto 4px;font-size:.68rem;letter-spacing:.08em;padding-left:.08em}
+.tb-ava-wrap{transform:translate(-4px,-4px)}
+.guide-banner{position:relative}
+.guide-banner .guide-title{position:absolute;left:50%;top:38%;transform:translate(-50%,-50%)}
+.scroll-banner{position:relative}
+.scroll-banner::after{content:"任务";position:absolute;left:50%;top:48%;
+  transform:translate(calc(-50% + .15em),-50%);
+  font-family:var(--brush);font-size:1.75rem;line-height:1;letter-spacing:.3em;color:#294C50}
+.sec-title-ling::after{content:"令";position:absolute;left:0;top:50%;transform:translateY(-50%);
+  width:27px;text-align:center;pointer-events:none;
+  font-family:var(--brush);font-size:.78rem;line-height:1;color:#E8D19A;
+  text-shadow:0 1px 2px rgba(20,40,44,.45)}
+.char-ava-cell{display:flex;align-items:center;gap:10px}
+.char-ava-btns{display:flex;flex-direction:column;gap:6px}
+.char-ava-btns .mini-btn{width:100%;text-align:center;white-space:nowrap}
