@@ -622,3 +622,30 @@ body.fx-off .amb-mist{animation:none}
   background-size:100% 100%,cover;background-position:0 0,center;background-repeat:no-repeat,no-repeat}
 .attr-box,.npc-card,.bag-cell{background-image:linear-gradient(rgba(250,247,239,.55),rgba(250,247,239,.55)),url("../assets/panel_bg.webp");
   background-size:cover;background-position:center;background-repeat:no-repeat}
+
+/* ═══════════ v20 热修（2026-12-03，圆圆 14:15 截图反馈）═══════════
+   ① 「进入剧情」弃用 v18 的竖玉牌图（btn_enter.png 不再引用、文件留盘），改纯 CSS
+      横式玉牌：深玉→黛青渐变牌身、古金描边 + 内细线、两端回纹（内嵌 SVG、不引新图），
+      四字横排居中（浅金字、标题字体 var(--brush) 沿用第 286 行），bottom 沿用 38px；
+   ② 资源胶囊整体缩小约两成（158×49 → 128×40），字号等比微调；标签 .res-lab
+      （ui20 在 renderHome 里把裸文本包成 span）压到左侧金圆牌正中——bar_frame 实测
+      内膛起于图宽 30%，圆牌中心约在图宽 15% 处，百分比定位随尺寸自动适配；
+      数值仍留在框内空心区（左内边距 33% 起）。她后续会生左上角整体图替换这块拼装，
+      届时再换，本轮只压尺寸与定位。 */
+.btn-enter{bottom:38px;right:16px;width:150px;height:54px;border-radius:12px;padding:0;
+  display:flex;align-items:center;justify-content:center;
+  background:
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 18 18'><path d='M2.5 15.5v-10h10v6h-6' fill='none' stroke='%23D4AF37' stroke-width='1.5'/></svg>") 9px center/15px 15px no-repeat,
+    url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 18 18'><path d='M15.5 15.5v-10h-10v6h6' fill='none' stroke='%23D4AF37' stroke-width='1.5'/></svg>") right 9px center/15px 15px no-repeat,
+    linear-gradient(155deg,#35655F 0%,#315F5D 42%,#294C50 100%);
+  border:1.5px solid #D4AF37;filter:none;
+  box-shadow:0 8px 18px rgba(35,64,70,.38),inset 0 1px 0 rgba(232,209,154,.35),inset 0 -8px 14px rgba(20,40,44,.35)}
+.btn-enter::before{content:"";position:absolute;inset:3.5px;border:1px solid rgba(212,175,55,.5);border-radius:8.5px;pointer-events:none}
+.btn-enter:active{transform:scale(.96)}
+.btn-enter-txt{position:relative;left:auto;top:auto;width:auto;height:auto;writing-mode:horizontal-tb;
+  display:block;font-size:1.02rem;letter-spacing:.24em;padding-left:.24em;color:#E8D19A;
+  text-shadow:0 1px 3px rgba(10,30,34,.6)}
+.res-chip{width:128px;height:40px;font-size:.76rem;padding:2px 6% 2px 33%;gap:0}
+.res-chip .res-lab{position:absolute;left:15%;top:50%;transform:translate(-50%,-50%);white-space:nowrap;
+  font-size:.74rem;font-weight:700;letter-spacing:.08em;color:#43330a;text-shadow:0 1px 0 rgba(255,246,214,.5)}
+.res-chip b{font-size:.84rem}
