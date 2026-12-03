@@ -47,14 +47,12 @@ input,select,textarea{font-family:var(--serif);font-size:.95rem;color:var(--ink)
 .qt-title{font-weight:700;font-size:.95rem}
 .qt-desc{font-size:.78rem;color:var(--ink2);margin-top:2px;line-height:1.45}
 /* 系统000：小光球本体裸出，无描框；呼吸浮动 + 光晕；整体可拖拽 */
-.sys-orb-wrap{position:absolute;z-index:6;left:12px;bottom:118px;display:flex;gap:9px;align-items:flex-end;max-width:min(78%,340px);touch-action:none;cursor:grab}
+.sys-orb-wrap{position:absolute;z-index:6;left:12px;bottom:118px;display:flex;gap:9px;align-items:flex-end;max-width:min(78%,340px);touch-action:none;cursor:grab;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
 .sys-orb-wrap.dragging{cursor:grabbing}
-.sys-orb{position:relative;flex:none;width:58px;height:58px;animation:orbFloat 4.2s ease-in-out infinite}
+.sys-orb{position:relative;flex:none;width:58px;height:58px;background:url("../../assets/system000-cutout-512.png") center/contain no-repeat;animation:orbFloat 4.2s ease-in-out infinite}
 .sys-orb::before{content:"";position:absolute;inset:-13px;border-radius:50%;
   background:radial-gradient(circle,rgba(217,188,114,.5),rgba(94,125,100,.22) 55%,transparent 72%);
   animation:orbGlow 3.4s ease-in-out infinite}
-.sys-orb img{position:relative;width:58px;height:58px;border-radius:50%;object-fit:cover;display:block;
-  filter:drop-shadow(0 3px 10px rgba(120,95,25,.35));-webkit-user-drag:none;user-select:none}
 @keyframes orbFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
 @keyframes orbGlow{0%,100%{opacity:.55;transform:scale(1)}50%{opacity:1;transform:scale(1.13)}}
 .sys-orb.pop{animation:orbPop .45s cubic-bezier(.34,1.56,.64,1)}
