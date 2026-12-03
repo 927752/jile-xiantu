@@ -1103,6 +1103,55 @@ const user = "玩家本回合的行动：" + String(playerText || "") + "\n\n剧
 return [{ role: "system", content: sys }, { role: "user", content: user }];
 }
 
+/* ═══════════ v72：按人设生成数值——定数提示词与回值解析 ═══════════
+   玩家提：写完主控人设后，先调一次 API，让 AI 读人设给十维根骨定数，
+   替代纯随机。本节只管「递什么话、收什么数」：区间出自 data.attrBandsFor
+   （与 rollAttributes 掷骰同源同表），回值经 parseAiAttrs 逐项 clamp 回
+   区间才准落进建角页（ui.genAttrsFromPersona 接线）。一次性建角杂活，
+   走副 API（role "sub"、无副回落主），按 v64 口径不落主回合 usage 账；
+   只许玩家在建角页亲手点按钮触发，任何地方都不自动调用。 */
+/* 人设来源：主控人设优先；没写人设时以「外貌 + 触发偏好」两小框兜底；
+   三处皆空返回 null（ui 据此先提示玩家写一点，不发调用） */
+function personaSourceText(draft){
+const persona = String((draft && draft.persona) || "").trim();
+if(persona) return { text: persona, label: "主控人设" };
+const parts = [];
+if(draft && String(draft.appearance || "").trim()) parts.push("外貌：" + String(draft.appearance).trim());
+if(draft && String(draft.triggers || "").trim()) parts.push("触发偏好：" + String(draft.triggers).trim());
+if(parts.length) return { text: parts.join("\n"), label: "外貌与触发偏好" };
+return null;
+}
+/* 十维各自的一句释义——递给 AI 对照人设拿捏分寸 */
+const ATTR_GLOSS = {"容貌":"相貌出众程度","体态":"身形体魄","灵力":"灵力浑厚程度","资质":"修炼天赋","柔韧":"身段柔韧","敏感":"五感与体感敏锐","承欢":"亲近交欢时的承受与回应","媚骨":"天生媚态","道心":"向道之心坚定程度","声望":"江湖名声"};
+function buildAttrGenMessages(draft, src){
+const bands = attrBandsFor(draft);
+const lines = ATTR_NAMES.map(n => {
+const b = bands[n];
+const anchor = ATTR_ANCHORS[n] ? "（参考：" + ATTR_ANCHORS[n] + "）" : "（此项已被定性选择框住，就在此区间内定）";
+return n + "（" + ATTR_GLOSS[n] + "）：" + b[0] + "–" + b[1] + anchor;
+});
+const sys = "你是一个修仙文字游戏的根骨定数师。一位修士即将踏入仙途，玩家已为他写下人设，又选定了几项先天定性。请你通读人设，为他的十维根骨逐项定数。\n"
++ "要求：\n"
++ "一、只输出一个 JSON 对象：键是下面十个属性名，值是整数；除此之外不要输出任何文字——不要解释、不要复述人设、不要加代码块标记。\n"
++ "二、每项数值必须落在给定的区间内；人设里写明的特质要体现在相应的数值上（写得越分明，落点越要有别于常人），人设没提到的项就给该区间内中庸偏稳的数。\n"
++ "三、十项都要给全，不许缺项。\n"
++ "十维与区间：\n" + lines.join("\n");
+const user = "先天定性：性别 " + (draft.sex || "") + "；体型 " + (draft.bodyType || "") + "；灵根品级 " + (draft.rootGrade || "") + "；敏感度 " + (draft.sensitivity || "") + "；羞耻感 " + (draft.shame || "") + "；性取向 " + (draft.orientation || "") + "。\n\n"
++ "玩家为他写下的" + (src ? src.label : "人设") + "：\n" + (src ? src.text : "");
+return [{ role: "system", content: sys }, { role: "user", content: user }];
+}
+/* 解析定数回值：从文本里抠出第一个 JSON 对象（前后夹带文字也容忍），
+   逐项经 clampAttrsToBands 验进区间；抠不出对象、或一项合法值都没有 → null */
+function parseAiAttrs(text, draft){
+const raw = String(text || "");
+const a = raw.indexOf("{"), b = raw.lastIndexOf("}");
+if(a < 0 || b <= a) return null;
+let obj = null;
+try{ obj = JSON.parse(raw.slice(a, b + 1)); }catch(e){ return null; }
+const out = clampAttrsToBands(obj, draft);
+return Object.keys(out).length ? out : null;
+}
+
 function applySettleLine(state, line, result){
 let m;
 const push = s => result.applied.push(s);

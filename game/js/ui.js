@@ -2,6 +2,7 @@
    v49（2026-12-03）约定写死：本文件自本轮起定名 ui.js，后续轮次直接改此
    文件、不再逐轮复制改名；缓存版本号靠 index.html 的统一 ?v= 每轮 +1。
    下方历轮版本头注释保留为变更沿革，不得删。 */
+/* ui72（2026-12-04）：v72 按人设生成数值（圆圆提：能不能根据人设让 AI 给数值，先调用一次 API）——建角页十维区在「重新随机」旁加「按人设生成数值」钮（#btn-ai-attrs）：点击读建角草稿，人设来源 engine.personaSourceText（主控人设优先、外貌+触发偏好兜底、三处皆空先 toast 提示写一点、不发调用）；未配 API 走现行 openApiMissingPrompt 引导；经副 API（callLLM role "sub"、无副回落主、按 v64 口径不落主回合 usage 账）一次性请 engine.buildAttrGenMessages 组装的定数请求（人设全文 + 已选定性项 + data.attrBandsFor 区间——与 rollAttributes 掷骰同源同表），回值经 engine.parseAiAttrs 抠 JSON 并逐项 clamp 进区间，合并落进 pendingAttrs 再 renderAttrs——只是定个底子，之后逐项重随/全部重随照旧兼容。失败口径：调用失败或解析不出 → toast 说清、pendingAttrs 原样不动，绝不清空或锁死表单；生成期间按钮忙碌态（推演中…+ disabled + aiAttrsBusy 守卫）防连点，finally 必放开。只许建角页亲手点，不在任何别处自动触发。其余逻辑与 ui71 一致 */
 /* ui71（2026-12-04）：v71 主控人设格（圆圆点破：建角页「外貌」「触发偏好」两个 200 字小框是主控人设的雏形，但格子小、有字数限制，主角没有一段能自由写的人设）——补正式的「主控人设」：建角页在触发偏好后新增长文本域（rows=8、maxlength=PERSONA_MAX 3000、计数小字「已写 N / 3000」，与外貌/触发偏好并存不合并），readCardDraft 落 card.persona（slice 钳制兜底），快速开局留空不拦；角色面板在所在地行与十维属性之间加「主控人设」一节（同款长文本域 + 保存钮，data-act=save-persona 写回 card.persona 并即存自动档）；计数走一份 document 委托 input 监听（建角页/面板两处共用）。注入侧在 engine.buildStateSnapshot：主角档案处独拼一节【主控人设】，非空才拼、原文照拼不裁剪；state.ensureState 给老档 card.persona 缺失按空补齐。persona 随 card 走存档序列化，导出导入不丢。其余逻辑与 ui70 一致 */
 /* ui70（2026-12-04）：v70 等阶世界观接线 + 通用携带栏 + 性别明示（素材：Gemini《宗门等阶_Gemini回稿.md》一、二逐字落 data.js RANK_WORLD_SKELETON / SECT_RANK_LORE）——快照拼装在 engine.buildStateSnapshot：弟子线拼「宗门等阶」小节（骨架全文 + 本宗词条一段，只拼本宗）、师尊线拼镜像提示一句 + 本宗词条；RANK_TREAT_HINT 换成骨架提炼句；入门节拍追加画风分流（外门熬/抱团、高阶惊座/盛名之累）；engine.ensureBatchmate 建角/迁移自动记一名同批旧相识（同宗、低一等、好感 55、batchmateId 防重）。携带栏（玩家纠正概念后的定版：行头是穿戴、不是背包物品——先前「信物入背包」方案已整套作废）：等阶行头是 RANK_OUTFIT 派生名目，按等自动着装、晋升自动换、旧腰牌记 state.keepsakeBadges 在携带栏留旧物纪念位；通用穿戴在 engine（wearItem/unwearItem/wornDisplay，四位 衣/佩/饰/器，穿戴中的物品不在背包里、天然不可赠售耗）；本文件动五处：角色面板身份行下方加「性别」明示行（sexTextOf：card.sex 优先、缺失按头像池口径兜底）与「携带」栏（四位小标签、空位淡字「空」、行头缀「行头」、自选件旁「卸下」钮、旧物纪念位）、物品档案卡加「穿戴」入口（类别不对不显示，doWear）、分发器加 unwear 件、快照穿戴一行在 engine 侧。其余逻辑与 ui69 一致 */
 /* ui69（2026-12-04）：v69 弟子等阶系统（玩家拍板）——三等 外门 → 内门 → 亲传：弟子线建角按灵根品级定等（混沌/天 → 亲传、单/双 → 内门、三/四/五 → 外门，表在 data.js RANK_BY_GRADE，落 card.rank；师尊线不适用、rank 留空），老档 ensureState 按灵根补定；跨月按等发月例（外门 30 / 内门 100 / 亲传 300，state.advanceTime 落账、lastStipend 防同月重发，注记含「月例」）；晋升挂 engine.checkRankPromotions（结算后与主线触发同处验：外门凭声望 ≥30 或炼气后期晋内门，内门凭筑基初期 + 长老/师尊类 NPC 好感 ≥80 拜师晋亲传，只升不降）；快照注入身份行与待遇提示（RANK_TREAT_HINT 为功能性占位文案，带笔版等 Gemini 回稿替换），测验/入内两拍的节拍提示带上已落定等阶；本文件只动两处：doTurn 在正文入流后冲刷 parsed.rankNotes 为剧情 note（晋升注记，补票合并对象同步带 rankNotes）、角色面板新增「身份」一行（宗门 + 等阶，师尊线照旧显师尊）。其余逻辑与 ui68 一致 */
@@ -457,6 +458,8 @@ function initCreate(){
   rollAndRenderAttrs(readCardDraft());
   /* 全部重随：不限次数 */
   $("#btn-reroll").addEventListener("click", () => { rollAndRenderAttrs(readCardDraft()); });
+  /* v72：按人设生成数值（一次性杂活调用，细则见文件头 ui72 注与 genAttrsFromPersona） */
+  $("#btn-ai-attrs").addEventListener("click", genAttrsFromPersona);
   /* 单项重随：点属性行尾的小按钮，只重随这一项（不限次数） */
   $("#attr-grid").addEventListener("click", e => {
     const b = e.target.closest(".attr-reroll"); if(!b) return;
@@ -502,6 +505,38 @@ function rerollOneAttr(n){
   const fresh = rollAttributes(readCardDraft());
   if(!pendingAttrs) pendingAttrs = fresh; else pendingAttrs[n] = fresh[n];
   renderAttrs();
+}
+/* ─────────── v72：按人设生成数值 ───────────
+   玩家写完主控人设后亲手点一次：请副 API（无副回落主）读人设给十维定数，
+   替代纯随机掷骰——只是定个底子，落值后逐项重随/全部重随照旧。
+   区间与解析在 data.attrBandsFor / engine.buildAttrGenMessages /
+   engine.parseAiAttrs：回值逐项 clamp 进与掷骰同源的区间才准落控件。
+   失败绝不动 pendingAttrs：没写人设先提示、没配 API 走引导弹窗、
+   调用/解析失败 toast 说清；生成中忙碌态防连点，任何出口都放开。 */
+let aiAttrsBusy = false;
+async function genAttrsFromPersona(){
+  if(aiAttrsBusy) return;
+  const draft = readCardDraft();
+  const src = personaSourceText(draft);
+  if(!src){ toast("先写一点主控人设（或填上外貌、触发偏好），AI 才有据可依", 3000); return; }
+  if(!hasSubApi(settings)){ openApiMissingPrompt(); return; }
+  const btn = $("#btn-ai-attrs");
+  aiAttrsBusy = true;
+  if(btn){ btn.disabled = true; btn.textContent = "推演中…"; }
+  try{
+    const raw = await callLLM(settings, buildAttrGenMessages(draft, src), "sub", { maxTokens: 300, temperature: 0.4 });
+    const got = parseAiAttrs(raw, draft);
+    if(!got){ toast("这次数值没推演出来——接口回的内容认不全，原有数值没动，可以再点一次", 3600); return; }
+    if(!pendingAttrs) pendingAttrs = rollAttributes(draft);
+    Object.assign(pendingAttrs, got);
+    renderAttrs();
+    toast("已按人设定下根骨——哪项不合意，点它行尾的小钮还能逐项重随", 3000);
+  }catch(e){
+    toast("这次数值没推演出来：" + turnErrText(e) + "（原有数值没动）", 3600);
+  }finally{
+    aiAttrsBusy = false;
+    if(btn){ btn.disabled = false; btn.textContent = "按人设生成数值"; }
+  }
 }
 function startGame(card){
   card.attrs = pendingAttrs || rollAttributes(card);

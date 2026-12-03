@@ -55,6 +55,49 @@ return {
 };
 }
 
+/* ── v72：十维合法区间——与 rollAttributes 的 band 规则同源同表（定数基准只此一份，
+   不许另抄）：定性项决定的带宽原样复算（资质←品级基数 −12/+14、钳 10–99；
+   敏感←敏感度基数 ±13、钳 8–98；体态/柔韧←体型双基数 ±14、钳 15–98；
+   媚骨←羞耻感基数 ±13、钳 10–98）；无定性约束的五维（容貌/灵力/承欢/道心/声望）
+   给全域 8–98，另附 ATTR_ANCHORS 随机锚点供提示词参考（掷骰多落的范围）。
+   用途：v72「按人设生成数值」——提示词把区间递给 AI，AI 回值后逐项 clamp 回
+   区间（clampAttrsToBands），与随机掷就的数值同规同矩。 */
+const ATTR_ANCHORS = {"容貌":"随机掷就多在 35–96","灵力":"随机掷就多在 30–92","承欢":"随机掷就多在 25–92","道心":"随机掷就多在 30–95","声望":"随机掷就多在 0–25，初入仙途、声望宜低"};
+function attrBandsFor(card){
+const gradeBase = {"单灵根":70,"天灵根":78,"双灵根":66,"三灵根":55,"四灵根":45,"五灵根":36,"混沌灵根":90}[card.rootGrade]?? 50;
+const sensBase = {"低":30,"中":55,"高":80}[card.sensitivity]?? 55;
+const bodyMap = {"纤细":[72,50],"匀称":[60,62],"丰盈":[58,70],"健美":[48,80]}[card.bodyType]?? [60,60];
+const shameBase = {"低":72,"中":55,"高":34}[card.shame]?? 55;
+const band = (base, lo, hi, floor, ceil) => [Math.max(floor, base + lo), Math.min(ceil, base + hi)];
+return {
+"容貌": [8, 98],
+"体态": band(bodyMap[0], -14, 14, 15, 98),
+"灵力": [8, 98],
+"资质": band(gradeBase, -12, 14, 10, 99),
+"柔韧": band(bodyMap[1], -14, 14, 15, 98),
+"敏感": band(sensBase, -13, 13, 8, 98),
+"承欢": [8, 98],
+"媚骨": band(shameBase, -13, 13, 10, 98),
+"道心": [8, 98],
+"声望": [8, 98]
+};
+}
+/* AI/外部给的数值逐项验入区间：只收十维键、只认数字（数字字符串亦可），
+   四舍五入后 clamp 进 attrBandsFor 的区间；认不出的键与值一律丢弃，
+   返回只含合法项的对象（可能为空对象，调用方据此判成败） */
+function clampAttrsToBands(attrs, card){
+const bands = attrBandsFor(card || {});
+const out = {};
+if(!attrs || typeof attrs !== "object") return out;
+for(const n of ATTR_NAMES){
+let v = attrs[n];
+if(typeof v === "string" && v.trim() !== "" && isFinite(Number(v))) v = Number(v);
+if(typeof v !== "number" || !isFinite(v)) continue;
+out[n] = Math.min(bands[n][1], Math.max(bands[n][0], Math.round(v)));
+}
+return out;
+}
+
 /* ── v69 弟子等阶（玩家拍板）：三等 外门 → 内门 → 亲传，只升不降 ──
 建角按灵根品级当场定等（RANK_BY_GRADE），月例按等发放（RANK_STIPEND，
 灵石/月，state.advanceTime 跨月落账），晋升门槛在 RANK_PROMOTE（代码验，
