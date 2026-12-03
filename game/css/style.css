@@ -1482,3 +1482,99 @@ button .ic{pointer-events:none}
 .fav-btn{top:-28px;right:-31px}
 .reroll-btn{top:-28px;right:7px}
 .story-feed .turn p{overflow-wrap:anywhere}
+
+/* ═══ v61：引导牌匾归位 + 选项文字安全区改比例内缩（2026-12-03） ═══
+   ① 引导卡牌匾贴顶（圆圆录屏实证：牌匾被卡片上缘切掉一半、只剩半截
+      牌子和半行字）：guide_banner.png 的雕花是贴着图边长的——alpha 自
+      (2,2) 起、顶莲与中央菱纹的尖都顶到画布最上沿，图自身一分留白都
+      没有，全靠卡片给它留位置；而引导卡上内边距只有 14px，牌匾几乎是
+      顶着卡片的描边在摆，牌面稍有滚动/贴顶就先被上缘吃掉一截。修法：
+      引导卡上内边距 14px → 24px（左右 16 → 18、下 12 → 14），牌匾整只
+      落进卡内、四周有纸面呼吸；横幅下距 8px → 12px，流苏尖与首段正文
+      之间留出空气。标题定位（top:52%，v40 按图中玉面中心实测）不动。
+      同类排查：剧情流里「卡内挂牌匾横幅」只有引导卡这一家
+      （.guide-banner 是唯一一例）；契约卡是流内 <img> 整幅呈现（v48
+      定版，无绝对定位、无负偏移，卡缘切不到它）；系统弹窗的标题牌是
+      画进整幅底图里的（内容上内边距 56px 已按牌位核算），同险不成立。
+   ② 选项按钮首字被莲花压半边（v60 线上复测实证：4 个选项首字都被左侧
+      莲花饰压住一半、文字还顶到右缘）：病灶是 v10 的固定 px 内边距
+      （左 54 / 右 30）与底图比例脱钩——03 选项皮（991×228）左侧莲花
+      圆盘+金卷须在文字带（图高 32%–68%）内伸到图宽 21.4%，右侧金饰
+      自 87.0% 起（05b 残疾皮同构：21.3% / 88.4%，PIL 按「高饱和或
+      暗色 = 实体饰」逐列扫描实测；浅雾与漂浮花瓣是纸纹，不算）。按钮
+      宽 440px 时莲花区占 94px，54px 的左内边距只够约 250px 宽的按钮，
+      宽一点就压字。改法：文字内缩改按按钮自身宽度取比例——选项条先
+      封顶居中（宽 min(100%,468px) = 按钮上限 440 + 条自身左右内边距
+      28），按钮宽即条内容宽，% 内边距便与底图严丝合缝：左 23.5%
+      （饰 21.4% + 2.1% 呼吸）、右 15%（饰 13.0% + 2.0% 呼吸），上下
+      12px 不动。安全核算（任意按钮宽 W 恒成立）：文字区 23.5%–85%
+      落在纸面区 21.4%–87% 之内，文字中心 54.25% ≈ 纸面中心 54.2%，
+      居中不偏；W=332 时左内缩 78px ≥ 所需 71px、右 50px ≥ 43px，
+      34 字长选项约 3 行、每一行横向都不进饰区；短选项居中落在纸面
+      正中。04 选中皮与 03 同构同盒，三态共用此内缩。 */
+.choice-bar{align-self:center;width:min(100%,468px)}
+.choice-btn{padding:12px 15% 12px 23.5%}
+.story-feed .turn.guide-card{padding:24px 18px 14px}
+.guide-banner{margin:0 0 12px}
+
+/* ═══════════════ v62 · 剧情页「纸面无框」阅读式（圆圆拍板，参照酒馆美化三联图右屏） ═══════════════
+   定版口径：剧情页底图换专用纸面图（顶部花水、中段大片宣纸留白、底部远山），
+   固定全幅铺满、不再随地点换图、不再模糊+纸雾那套（地点图继续用于主页/地图）；
+   正文/注记/玩家行/选项全部去掉框图与底色，字直接落在纸面上，回合间以一条
+   细线分隔。心魔劫是唯一例外：renderStory 在劫中不给 wrap 挂 paper 类、仍走
+   心魔图 + .blurred 老口径，本段规则全挂 .paper / .story-feed 作用域，染不到劫境
+   与其他页面。引导卡不在无框范围（v61 的样子原样保留）。
+   纸面安全区（两张源图 PIL 实测，942×2047）：中段（约 27%~84%）整幅亮度
+   ≥226/255 近纯纸色、横向全幅均匀；顶部花水区约占前 26%，纸面二左上书法尾
+   扫到约 33%——故 feed 顶部留 27vh 让首行落进留白区（顶栏约 57px 垫在其上，
+   首行实际落在约 34% 处，两张图都安全）；底部远山带（85% 以下）局部有深色
+   山形（纸面二最暗约 93/255），字滚过时靠 .paper .story-veil 的无边框暖白
+   渐变（下半渐强）兜底可读性——那是雾不是框。 */
+
+/* ── 底图：纸面类（图走 CSS 相对路径 → game/assets/） ── */
+.story-bg-wrap.paper .story-bg{inset:0;filter:none;background-position:center top}
+.story-bg-wrap.paper1 .story-bg{background-image:url("../assets/story_bg.webp")}
+.story-bg-wrap.paper2 .story-bg{background-image:url("../assets/story_bg2.webp")}
+.story-bg-wrap.paper .story-veil{opacity:1;background:linear-gradient(180deg,rgba(250,247,239,0) 50%,rgba(250,247,239,.34) 82%,rgba(250,247,239,.55))}
+
+/* ── 阅读流版心：顶部让开花水区，左右留白取纸面安全区 ── */
+.story-feed{padding:27vh 24px 30px}
+
+/* ── 回合无框：框图/底色/阴影/filter 全退，字直接落纸；回合间细线分隔 ── */
+.story-feed .turn:not(.guide-card){background:none;border:none;border-image:none;border-radius:0;box-shadow:none;filter:none;padding:0 0 24px;margin-bottom:24px;color:#3B3A36}
+.story-feed .turn:not(.guide-card):not(:last-child){border-bottom:1px solid rgba(176,141,62,.30)}
+.story-feed .turn.has-reroll{padding-top:34px}
+.story-feed .turn.contract-turn{padding:0 0 6px}
+.story-feed .fav-btn{top:0;right:0}
+.story-feed .reroll-btn{top:0;right:38px}
+
+/* ── 酒馆式分色（色值出处：圆圆参照的酒馆美化三联图右屏） ──
+   正文叙述 暖炭墨 #3B3A36（由上面 .turn 的 color 承担）；题头 黛青墨 #22332F
+   （顶栏，见下方顶栏段）；台词 黛色 #33555A；系统000 插话 赭金 #7A5A26；
+   玩家行动行与注记小字 灰墨 #6B6A63；选项 深玉 #315F5D、字标朱砂 #A83C2A。
+   .pc-q / .pc-sys 只挂 .story-feed——信件弹窗等别处共用段落渲染时不染色。 */
+.story-feed .pc-q{color:#33555A}
+.story-feed .pc-sys{color:#7A5A26}
+.story-feed .turn p.sys-line{color:#6B6A63}
+.story-feed .turn p.player-line{background:none;border-left:none;border-radius:0;padding:0;color:#6B6A63}
+.story-feed .turn p.gift-line{background:none;border:none;border-radius:0;padding:0;color:#8A6D2F}
+.story-feed .turn.wait-turn{color:#6B6A63}
+
+/* ── 选项无框：阅读流的延续——细线与正文相隔，每项一行、朱砂字标、整行可点 ── */
+#view-story .choice-bar{align-self:stretch;width:auto;max-width:none;align-items:stretch;gap:2px;padding:8px 24px 6px;border-top:1px solid rgba(176,141,62,.30)}
+#view-story .choice-btn{width:100%;min-height:44px;display:flex;align-items:center;gap:12px;text-align:left;background:none;border:none;border-image:none;border-radius:0;box-shadow:none;filter:none;padding:9px 2px;color:#315F5D;font-family:var(--body);font-weight:600;font-size:.98rem;letter-spacing:.04em;text-shadow:0 1px 0 rgba(251,247,234,.6)}
+#view-story .choice-btn .ch-no{flex:none;width:27px;height:27px;border:1px solid rgba(168,60,42,.45);border-radius:50%;color:#A83C2A;display:flex;align-items:center;justify-content:center;font-family:var(--brush);font-size:.88rem}
+#view-story .choice-btn:active{background:radial-gradient(ellipse at 32% 50%,rgba(212,175,55,.22),rgba(212,175,55,0) 72%);filter:none}
+#view-story .choice-btn:active .ch-no{background:#A83C2A;color:#FBF3E4}
+#view-story .choice-btn:disabled{background:none;color:#9A978C;filter:none;text-shadow:none}
+#view-story .choice-btn:disabled .ch-no{border-color:rgba(120,118,108,.35);color:#9A978C;background:none}
+
+/* ── 顶栏无框浮字：去掉底板，只留一道自上而下的纸色淡晕托住题头 ── */
+#view-story .story-head{background:linear-gradient(180deg,rgba(251,247,239,.68),rgba(251,247,239,0));border-bottom:none;box-shadow:none}
+#view-story .story-loc{color:#22332F;text-shadow:0 1px 0 rgba(251,247,239,.9),0 0 10px rgba(251,247,239,.65)}
+#view-story .story-time{color:rgba(34,51,47,.8);text-shadow:0 1px 0 rgba(251,247,239,.9),0 0 8px rgba(251,247,239,.6)}
+
+/* ── 设置里「剧情底图」二选一（系统面板，非剧情页，不挂 #view-story） ── */
+.storybg-seg{display:flex;gap:8px;margin:4px 0 2px}
+.storybg-btn{flex:1;padding:9px 0;border:1px solid var(--gold-l);border-radius:9px;background:rgba(251,247,234,.55);color:var(--dai-d);font-family:inherit;font-size:.92rem;letter-spacing:.1em;cursor:pointer}
+.storybg-btn.on{background:#294C50;border-color:#294C50;color:#F5EEDC}
