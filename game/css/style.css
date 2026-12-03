@@ -91,7 +91,7 @@ body.fx-off .sys-orb,body.fx-off .sys-orb::before{animation:none}
 .f-row>label{width:74px;flex:none;padding-top:8px;font-size:.88rem;color:var(--dai-d);font-weight:600}
 .f-row input,.f-row select,.f-row textarea{flex:1;background:var(--card);border:1px solid var(--line);border-radius:9px;padding:8px 10px;outline:none;min-width:0}
 .f-row input:focus,.f-row select:focus,.f-row textarea:focus{border-color:var(--gold)}
-.seg{display:flex;gap:6px;flex:1;flex-wrap:wrap}
+.seg{display:flex;gap:6px;flex:1;flex-wrap:wrap;min-width:0}
 .seg-btn{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:6px 13px;font-size:.85rem}
 .seg-btn.on{background:var(--skin-btn) center/cover;border-color:var(--gold-l);color:#fffbef;text-shadow:0 1px 3px rgba(20,45,50,.55);box-shadow:0 3px 8px rgba(35,64,70,.3),inset 0 1px 0 rgba(255,255,255,.4)}
 .chips{display:flex;gap:6px;flex:1;flex-wrap:wrap}
