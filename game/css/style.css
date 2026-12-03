@@ -12,7 +12,7 @@
   /* --brush 自 v10 起指向大标题字体「江西拙楷」（自托管子集），原 Ma Shan Zheng 不再加载 */
   --brush:"Jiangxi Zhuokai","LXGW WenKai","Noto Serif SC","Songti SC",serif;
   --skin-panel:url("../../assets/ui/panel_texture.webp");
-  --skin-btn:url("../../assets/ui/btn_skin.webp");
+  --skin-btn:url("../../assets/ui/btn_skin_a.png");
   --skin-choice:url("../../assets/ui/choice_skin.webp");
   --shadow-made:0 10px 24px rgba(70,60,30,.20),0 2px 6px rgba(70,60,30,.12),inset 0 1px 0 rgba(255,255,255,.65),inset 0 0 0 1px rgba(217,188,114,.28);
 }
@@ -349,7 +349,7 @@ body,button,input,select,textarea{font-family:var(--body)}
 .guide-banner .guide-title{margin:0}
 /* 说话人姓名 = sheet2 nameplate_wide（图 908×216，两下角莲花饰 x<20%/x>78%，中央宣纸留白）
    文字安全区：左右各 52px 内缩，名字只落在中央约 54% 宽度内 */
-.speak .sp-name{background:url("../assets/ui/nameplate_wide.png") center/100% 100% no-repeat;border:none;box-shadow:none;text-shadow:0 1px 0 rgba(255,253,244,.85);color:var(--dai-d);font-family:var(--body);font-weight:700;font-size:.82rem;letter-spacing:.18em;min-width:172px;text-align:center;padding:10px 52px 12px}
+.speak .sp-name{background:url("../assets/ui/nameplate_wide_a.png") center/100% 100% no-repeat;border:none;box-shadow:none;text-shadow:0 1px 0 rgba(255,253,244,.85);color:var(--dai-d);font-family:var(--body);font-weight:700;font-size:.82rem;letter-spacing:.18em;min-width:172px;text-align:center;padding:10px 52px 12px}
 /* 选项按钮三态 = batch2 03/04/05b（整幅皮，文字居中；图 991×228，左端莲花饰 x<17%）
    文字安全区：左 54px 起、右 30px 止 */
 .choice-btn{background:url("../assets/ui/03_choice_button_normal.png") center/100% 100% no-repeat;border:none;border-image:none;border-radius:0;box-shadow:0 5px 14px rgba(70,60,30,.18);font-family:var(--body);font-weight:700;font-size:.98rem;letter-spacing:.06em;color:var(--dai-d);min-height:54px;padding:12px 30px 12px 54px;text-shadow:0 1px 0 rgba(255,253,244,.85)}
@@ -363,8 +363,8 @@ body,button,input,select,textarea{font-family:var(--body)}
 /* 弹窗按钮 = sheet2 btn_confirm / btn_cancel（图 432×148，左端大金环 x<30%，环心镂空）
    文字安全区：左 52px 起（避开金环） */
 .modal .m-actions button{border-radius:0}
-.btn-ok{background:url("../assets/ui/btn_confirm.png") center/100% 100% no-repeat;border:none;box-shadow:0 4px 10px rgba(35,64,70,.3);min-height:47px;padding:8px 10px 8px 56px;color:#fffbef;text-shadow:0 1px 3px rgba(20,45,50,.55)}
-.btn-cancel{background:url("../assets/ui/btn_cancel.png") center/100% 100% no-repeat;border:none;box-shadow:0 4px 10px rgba(70,60,30,.18);min-height:47px;padding:8px 10px 8px 56px;color:var(--dai-d)}
+.btn-ok{background:url("../assets/ui/btn_confirm_a.png") center/100% 100% no-repeat;border:none;box-shadow:0 4px 10px rgba(35,64,70,.3);min-height:47px;padding:8px 10px 8px 56px;color:#fffbef;text-shadow:0 1px 3px rgba(20,45,50,.55)}
+.btn-cancel{background:url("../assets/ui/btn_cancel_a.png") center/100% 100% no-repeat;border:none;box-shadow:0 4px 10px rgba(70,60,30,.18);min-height:47px;padding:8px 10px 8px 56px;color:var(--dai-d)}
 
 /* ── 任务完成提示 = 08 整幅横幅（图 973×473，宽高比锁定；两端卷轴杆 x<9%/x>90%）── */
 .quest-done-pop{position:absolute;left:50%;top:32%;transform:translateX(-50%);width:min(86%,340px);aspect-ratio:973/473;background:url("../assets/ui/08_quest_completed_popup.png") center/100% 100% no-repeat;display:flex;align-items:center;justify-content:center;text-align:center;padding:30px 42px;font-family:var(--brush);font-size:1.02rem;letter-spacing:.04em;color:var(--dai-d);text-shadow:0 1px 0 rgba(255,253,244,.8);animation:questpop 2.7s ease forwards;pointer-events:none}
@@ -374,7 +374,7 @@ body,button,input,select,textarea{font-family:var(--body)}
 .nameplate-banner{height:118px;background:url("../assets/ui/02_character_nameplate.png") center/100% 100% no-repeat;display:flex;align-items:center;justify-content:center;margin-bottom:12px}
 .nameplate-banner span{font-family:var(--brush);font-size:1.18rem;letter-spacing:.06em;color:var(--dai-d);padding:0 58px;text-align:center;text-shadow:0 1px 0 rgba(255,253,244,.8)}
 /* ── 任务面板卷轴横幅 = sheet2 banner_scroll（图 888×388，两端轴杆+底部流苏，contain 不拉伸）── */
-.scroll-banner{height:92px;background:url("../assets/ui/banner_scroll.png") center/contain no-repeat;margin-bottom:8px}
+.scroll-banner{height:92px;background:url("../assets/ui/banner_scroll_a.png") center/contain no-repeat;margin-bottom:8px}
 
 /* ── 顶部资源条 = sheet2 bar_resource（图 964×156：左端金环 x<17%，其后金色填充段至 x≈68%、余为黛青）
    文字落在金色段上：左内边距 36px（避开金环），深褐字保对比 ── */
@@ -394,13 +394,13 @@ body,button,input,select,textarea{font-family:var(--body)}
 .qt-tag{background:url("../assets/ui/tab_gold.png") center/100% 100% no-repeat;color:var(--dai-d);border-radius:0;width:47px;height:53px;flex:none;display:flex;align-items:center;justify-content:center;padding:5px 2px 11px;font-size:.72rem;text-shadow:0 1px 0 rgba(255,253,244,.7);box-shadow:none}
 /* 建角分段选择 = sheet2 小选项条 btn_choice_normal / _selected（图 596×188：左端金莲徽 x<24%、右下角粉莲 y>50%)
    文字安全区：左 36px 起、右 26px 止，单行居中 */
-.seg-btn{background:url("../assets/ui/btn_choice_normal.png") center/100% 100% no-repeat;border:none;border-radius:0;min-height:38px;padding:9px 26px 9px 36px;color:var(--dai-d);box-shadow:none;text-shadow:0 1px 0 rgba(255,253,244,.7)}
-.seg-btn.on{background-image:url("../assets/ui/btn_choice_selected.png");color:#f3ecd7;text-shadow:0 1px 3px rgba(20,45,50,.5);box-shadow:none}
+.seg-btn{background:url("../assets/ui/btn_choice_normal_a.png") center/100% 100% no-repeat;border:none;border-radius:0;min-height:38px;padding:9px 26px 9px 36px;color:var(--dai-d);box-shadow:none;text-shadow:0 1px 0 rgba(255,253,244,.7)}
+.seg-btn.on{background-image:url("../assets/ui/btn_choice_selected_a.png");color:#f3ecd7;text-shadow:0 1px 3px rgba(20,45,50,.5);box-shadow:none}
 /* 盾形页签的正职：板块标题与抽屉标题的左侧垂签标记（tab_bamboo / tab_teal，contain 不变形） */
 .sec-title{position:relative;border-left:none;padding-left:37px;min-height:31px;display:flex;align-items:center}
-.sec-title::before{content:"";position:absolute;left:0;top:50%;transform:translateY(-50%);width:27px;height:31px;background:url("../assets/ui/tab_bamboo.png") center/contain no-repeat}
+.sec-title::before{content:"";position:absolute;left:0;top:50%;transform:translateY(-50%);width:27px;height:31px;background:url("../assets/ui/tab_bamboo_a.png") center/contain no-repeat}
 .drawer-head h3{position:relative;padding-left:33px}
-.drawer-head h3::before{content:"";position:absolute;left:0;top:50%;transform:translateY(-50%);width:25px;height:28px;background:url("../assets/ui/tab_teal.png") center/contain no-repeat}
+.drawer-head h3::before{content:"";position:absolute;left:0;top:50%;transform:translateY(-50%);width:25px;height:28px;background:url("../assets/ui/tab_teal_a.png") center/contain no-repeat}
 
 /* ── 地图：地点图整卡大图（图在上、名与说明在下，单列）── */
 .map-grid{grid-template-columns:1fr;gap:14px}
@@ -457,7 +457,7 @@ body.fx-off .amb-mist{animation:none}
    同盒、同尺寸（100% 100% 整幅贴合，与全站皮肤的统一口径）、同定位，切换不跳版。
    两图宽高比 596/188≈3.170 与 588/188≈3.128 相差约 1.3%，同盒切换无可见形变差。 */
 .seg-btn{background-size:100% 100%;background-position:center;background-repeat:no-repeat}
-.seg-btn.on{background-image:url("../assets/ui/btn_choice_selected.png");background-size:100% 100%;background-position:center;background-repeat:no-repeat;border-color:transparent;box-shadow:none}
+.seg-btn.on{background-image:url("../assets/ui/btn_choice_selected_a.png");background-size:100% 100%;background-position:center;background-repeat:no-repeat;border-color:transparent;box-shadow:none}
 /* 灵根属性 chips 选中态同病同治：旧规则（第 99 行）用的还是 v6 亮蓝 btn_skin + cover，
    换新色板深玉→黛青渐变 + 古金边 + 浅金字（小方片不贴整幅图，避免拉伸变形） */
 .chip.on{background:linear-gradient(165deg,#315F5D,#294C50);border-color:#b08d3e;color:#E8D19A;text-shadow:0 1px 2px rgba(10,30,34,.45);box-shadow:0 3px 8px rgba(35,64,70,.28),inset 0 1px 0 rgba(232,209,154,.35)}
@@ -663,3 +663,12 @@ body.fx-off .amb-mist{animation:none}
 .rumor-item .rumor-dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#bf3b2c;margin-right:6px;vertical-align:2px}
 .rumor-item .rumor-txt{font-size:.88rem;line-height:1.6}
 .rumor-item .rumor-meta{font-size:.7rem;color:var(--ink2);margin-top:3px}
+
+/* ════════════════ v22（2026-12-03）老按钮皮修复 ════════════════
+   本轮无新增规则，只换图（引用已在各原规则处改指 _a 版）：sheet2 按钮皮的内部
+   破洞逐张填补（btn_confirm_a / btn_cancel_a / btn_choice_normal_a /
+   btn_choice_selected_a / btn_choice_disabled_a / tag_hanging_a /
+   banner_scroll_a / tab_bamboo_a / tab_teal_a / nameplate_wide_a），
+   --skin-btn 换 btn_skin_a.png（奶油底连通域抠透，border-image 角片不再露白）。
+   tab_gold 无损未换；bar_resource 的旧规则（第 381 行）已被 v18 覆盖、图无实际
+   引用，未处理。详见 BUILD_NOTES 第 74 条。 */
