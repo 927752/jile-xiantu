@@ -1,7 +1,10 @@
 /* ════════════════ 启动装配 ════════════════ */
 "use strict";
 
-document.addEventListener("DOMContentLoaded", () => {
+document.addEventListener("DOMContentLoaded", async () => {
+  /* v52：存档改由 IndexedDB 承载——先等存储层就绪（内部失败会静默回退 localStorage），
+     再装配界面；此后 loadSaves() 读的是内存缓存，仍为同步调用 */
+  await initStorage();
   initCreate();
 
   /* 主界面 */

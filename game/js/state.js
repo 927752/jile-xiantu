@@ -373,14 +373,129 @@ function advanceTime(state, days){
   return notes;
 }
 
-/* ── 存档：多槽位 localStorage + 导出/导入 JSON ── */
-function loadSaves(){
+/* ── 存档：IndexedDB 主存 + localStorage 兜底（v52）──
+   为什么换：localStorage 每域名约 5MB（Chrome/Safari 都在这个量级），而一档存的是
+   整份状态——story 上限 2000 条、外加主角头像的 base64，单档可到 1MB 上下，四槽位
+   加自动档很容易顶到上限；一旦超限 setItem 抛异常，进度就静默停写，玩家察觉不到。
+   IndexedDB 的配额按磁盘剩余空间比例算（通常几百 MB 起），可长期存。
+   兼容口径：对外仍只有 loadSaves() / persistSaves() 两个同步函数，上层调用点一行不改——
+   内存缓存 __saves 顶上，写操作异步「写穿」到 IDB。首次启动把 localStorage 里的老档
+   自动搬进 IDB 并清掉旧键；IDB 不可用（隐私模式/老浏览器/写失败）时自动退回原来的
+   localStorage 行为，行为与 v51 完全一致。 */
+const SAVE_DB_NAME = "jlt_saves_db";
+const SAVE_DB_STORE = "slots";
+let __saves = null;              // 内存存档表；初始化完成前为 null
+let __saveMode = "idb";          // "idb" | "ls"：当前实际使用的后端
+let __idb = null;
+let __saveQueue = Promise.resolve();
+let __saveWarned = false;
+
+function lsLoadSaves(){
   try{ const raw = localStorage.getItem(LS_SAVES); if(raw) return JSON.parse(raw) || {}; }catch(e){}
   return {};
 }
+function lsWriteSaves(map){
+  try{ localStorage.setItem(LS_SAVES, JSON.stringify(map)); return true; }
+  catch(e){ console.error("存档写入失败：浏览器存储空间不足", e); return false; }
+}
 /* v33（审查 P1-6）：toast 定义在界面层、比本文件晚加载——启动早期写档失败时它可能
    还不存在，裸调用会在 catch 里再抛 ReferenceError 把真错误吞掉。故先验 typeof。 */
-function persistSaves(map){ try{ localStorage.setItem(LS_SAVES, JSON.stringify(map)); }catch(e){ if(typeof toast === "function") toast("存档写入失败：浏览器存储空间不足"); else console.error("存档写入失败：浏览器存储空间不足", e); } }
+function saveWarnOnce(){
+  if(__saveWarned) return;
+  __saveWarned = true;
+  if(typeof toast === "function") toast("存档写入失败：存储空间不足，建议先导出存档");
+}
+function openSaveDB(){
+  return new Promise((resolve, reject) => {
+    let req;
+    try{ req = indexedDB.open(SAVE_DB_NAME, 1); }catch(e){ return reject(e); }
+    req.onupgradeneeded = () => {
+      const db = req.result;
+      if(!db.objectStoreNames.contains(SAVE_DB_STORE)) db.createObjectStore(SAVE_DB_STORE);
+    };
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error || new Error("IndexedDB 打开失败"));
+    req.onblocked = () => reject(new Error("IndexedDB 被其他标签页占用"));
+  });
+}
+function idbReadAll(db){
+  return new Promise((resolve, reject) => {
+    const out = {};
+    const tx = db.transaction(SAVE_DB_STORE, "readonly");
+    const req = tx.objectStore(SAVE_DB_STORE).openCursor();
+    req.onsuccess = () => { const c = req.result; if(c){ out[c.key] = c.value; c.continue(); } };
+    req.onerror = () => reject(req.error);
+    tx.oncomplete = () => resolve(out);
+    tx.onerror = () => reject(tx.error);
+  });
+}
+function idbWriteAll(db, map){
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction(SAVE_DB_STORE, "readwrite");
+    const store = tx.objectStore(SAVE_DB_STORE);
+    for(const k of Object.keys(map)) store.put(map[k], k);
+    const keysReq = store.getAllKeys();
+    keysReq.onsuccess = () => { for(const k of keysReq.result) if(!(k in map)) store.delete(k); };
+    tx.oncomplete = () => resolve(true);
+    tx.onerror = () => reject(tx.error);
+    tx.onabort = () => reject(tx.error || new Error("事务中止"));
+  });
+}
+/* 申请持久化存储：降低磁盘紧张时被浏览器回收的概率（Safari 对不常访问的站点尤甚） */
+function requestPersistentStorage(){
+  try{
+    if(navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+  }catch(e){}
+}
+/* 启动时调用一次（main.js 在 DOMContentLoaded 里 await）：建库 → 读档 → 迁移老档 */
+async function initStorage(){
+  try{
+    const db = await openSaveDB();
+    let all = await idbReadAll(db);
+    if(!Object.keys(all).length){
+      const legacy = lsLoadSaves();
+      if(Object.keys(legacy).length){
+        all = legacy;
+        await idbWriteAll(db, all);
+        console.info("[存档] 已把 localStorage 中的", Object.keys(all).length, "个槽位迁入 IndexedDB");
+      }
+    }
+    __idb = db;
+    __saves = all;
+    try{ localStorage.removeItem(LS_SAVES); }catch(e){}
+    requestPersistentStorage();
+  }catch(err){
+    __saveMode = "ls";
+    __saves = lsLoadSaves();
+    console.warn("[存档] IndexedDB 不可用，回退 localStorage：", err && err.message ? err.message : err);
+  }
+  return __saveMode;
+}
+function loadSaves(){ return __saves || lsLoadSaves(); }
+function persistSaves(map){
+  __saves = map;
+  if(__saveMode === "ls" || !__idb){
+    /* 存储层未就绪或已回退：直接写 localStorage（initStorage 之后会把老档迁走） */
+    if(!lsWriteSaves(map)) saveWarnOnce();
+    return __saveQueue;
+  }
+  /* 冻结一份载荷：异步写入期间上层可能继续改 map（同一回合内会多次落账） */
+  let payload;
+  try{ payload = JSON.parse(JSON.stringify(map)); }catch(e){ payload = map; }
+  __saveQueue = __saveQueue.then(() => idbWriteAll(__idb, payload)).catch(err => {
+    console.warn("[存档] 写入 IndexedDB 失败，本次会话回退 localStorage：", err);
+    __saveMode = "ls";
+    if(!lsWriteSaves(__saves)) saveWarnOnce();
+  });
+  return __saveQueue;
+}
+/* 供界面显示存储状态用（非必需）：{ mode, slots, bytes } */
+function storageInfo(){
+  const slots = Object.keys(loadSaves()).length;
+  let bytes = 0;
+  try{ bytes = JSON.stringify(loadSaves()).length; }catch(e){}
+  return { mode: __saveMode, slots, bytes };
+}
 function saveToSlot(slotId, state, name){
   capLogs(state);   /* v33：落盘前先把两本流水封顶（审查 P2-11），内存与存档同步收敛 */
   capStory(state);  /* v33：落盘前执行 story 硬上限（审查 P0-1），只截已摘要的旧条目 */

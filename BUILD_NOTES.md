@@ -2775,6 +2775,23 @@ assets/ui/audit/quest_scroll_v34_audit.png。
 - **部署清单**：game/index.html（?v= 统一升 51）、game/css/style.css
   （覆盖）；ui.js 本轮未改；BUILD_NOTES.md（仓库根，= BUILD_NOTES_repo.md 同步）。
 
+### v52 · 存档层迁 IndexedDB（长局不再撞 5MB）
+
+- **背景**：localStorage 每域名约 5MB。单档存的是整份状态——story 上限 2000 条、外加主角头像
+  的 base64，单档可到 1MB 以上，四槽位加自动档很容易顶到上限；一旦超限 `setItem` 抛异常，
+  进度就静默停写，玩家在刷新前察觉不到。
+- **做法**：存档改存 IndexedDB（库 `jlt_saves_db`、对象仓 `slots`，每槽一条）。对外仍只有
+  `loadSaves()` / `persistSaves()` 两个同步函数：内存缓存 `__saves` 顶上，写操作异步「写穿」
+  到 IDB，上层调用点零改动。首次启动把 localStorage 里的老档自动迁入并清掉旧键；同时调用
+  `navigator.storage.persist()` 申请持久化，降低磁盘紧张时被回收的概率。
+- **兜底**：IndexedDB 打开失败或写入失败时，本会话回退 localStorage，行为与 v51 完全一致。
+- **改动文件**：`game/js/state.js`（存档层重写）、`game/js/main.js`（DOMContentLoaded 内先
+  `await initStorage()` 再装配）、`game/index.html`（`?v=` 统一升 52）、`README.md`（存储说明）、
+  新增 `game/test/storage.test.js`（存档层自测）。
+- **自测**：`node game/test/storage.test.js` 14 项断言全过——老档迁移并清键、槽位写入、
+  6MB 超限大档写入成功、槽位删除同步、无 IndexedDB 回退、打开失败回退、快照仍不落盘。
+  `./verify.sh` 通过。
+
 ## 顺手加的小功能
 
 - 地图面板可实际「前往」切换地点（只切舞台，不生成剧情，抵达后在剧情里续写）。
