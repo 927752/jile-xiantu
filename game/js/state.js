@@ -123,6 +123,8 @@ function importSettingsData(obj){
 /* ── 游戏状态 ── */
 function newGameState(card){
   const isMaster = card.route === "master";
+  /* v69：弟子线建角定等——按灵根品级查 RANK_BY_GRADE 落 card.rank（师尊线不设、留空） */
+  if(card.route === "disciple") card.rank = rankForGrade(card.rootGrade);
   if(!card.portrait) card.portrait = nextPortrait("", card.sex, card.name);   // v14：主角肖像按性别从头像池定（存进卡，随存档走）
   return {
     version: 1,
@@ -132,6 +134,7 @@ function newGameState(card){
     stone: isMaster ? 5000 : 100,                 // 灵石：师尊按宗门长老身家给 / 欢愉值（当前 / 累计）
     joy: 0, joyTotal: 0,
     time: {year:1, month:1, day:1},               // 仙历
+    lastStipend: 0,                               // v69 月例防重标记：已发放到的绝对月份序号（absMonthOf 口径，开局正月 = 0）
     /* 开局落点：师尊回自己的峰头；弟子在本宗山门；散修（仅旧存档）落落霞坊市 */
     location: card.route === "rogue" ? "落霞坊市"
       : isMaster ? (card.sect + " · " + (card.peak || "师尊峰"))
@@ -335,6 +338,11 @@ function ensureState(st){
   st.xinmoTried = [...new Set(st.xinmoTried.map(v => Math.round(num(v, -1))).filter(v => v >= 0))];
   if(st.memory) st.memory.summarizedUpTo = (typeof st.memory.summarizedUpTo === "number" && Number.isFinite(st.memory.summarizedUpTo))
     ? Math.max(0, Math.floor(st.memory.summarizedUpTo)) : 0;
+  /* v69：弟子等阶迁移——弟子线老档无 rank（或坏值）者按其灵根品级补定（与建角
+     同表 RANK_BY_GRADE，玩家现有存档读档即有身份）；月例防重标记缺失/坏值时
+     以存档当前月落定（只防重发，不追补历史月份的月例） */
+  if(st.card && st.card.route === "disciple" && !RANKS.includes(st.card.rank)) st.card.rank = rankForGrade(st.card.rootGrade);
+  if(typeof st.lastStipend !== "number" || !Number.isFinite(st.lastStipend) || st.lastStipend < 0) st.lastStipend = absMonthOf(st.time);
   capLogs(st);    /* v33：导入的旧档两本流水一并封顶（审查 P2-11） */
   capStory(st);   /* v33：导入的超长 story 一并执行硬上限（审查 P0-1） */
   return st;
@@ -342,6 +350,8 @@ function ensureState(st){
 
 /* 绝对天数（时间联动统一口径） */
 function absDay(t){ return (t.year-1)*360 + (t.month-1)*30 + t.day; }
+/* 绝对月份序号（v69 月例防重口径）：开局正月 = 0，逐月 +1 */
+function absMonthOf(t){ return (t.year-1)*12 + (t.month-1); }
 function fmtTime(t){ return `仙历${t.year}年${["正","二","三","四","五","六","七","八","九","十","冬","腊"][t.month-1]}月${t.day}日`; }
 
 /* ── 统一时间入口 advanceTime（清单修改点2）──
@@ -363,6 +373,22 @@ function advanceTime(state, days){
   for(const f of FESTIVALS){
     if(f.month === state.time.month && f.day === state.time.day)
       notes.push(`今日是${f.name}，九州上下张灯结彩。`);
+  }
+  /* v69：月例——弟子线跨月按等发放灵石（RANK_STIPEND：外门 30 / 内门 100 /
+     亲传 300），lastStipend 记绝对月份序号防同月重发；一次跨过几个月就补
+     几个月（长闭关不吃亏）。师尊线/散修无月例。注记随 notes 入剧情流 */
+  {
+    const rk = (state.card && state.card.route === "disciple" && RANK_STIPEND[state.card.rank]) ? state.card.rank : "";
+    const mNow = absMonthOf(state.time);
+    if(typeof state.lastStipend !== "number" || !Number.isFinite(state.lastStipend) || state.lastStipend < 0) state.lastStipend = mNow;
+    if(rk && mNow > state.lastStipend){
+      const months = mNow - state.lastStipend;
+      const gain = RANK_STIPEND[rk] * months;
+      state.stone += gain;
+      notes.push(`月例：宗门按${rk}弟子之例发放月例灵石 +${gain}${months > 1 ? `（连补 ${months} 个月）` : ""}。`);
+      state.eventLog.push(`${fmtTime(state.time)}：月例灵石 +${gain}（${rk}弟子${months > 1 ? `，${months} 个月` : ""}）。`);
+    }
+    if(mNow > state.lastStipend) state.lastStipend = mNow;
   }
   /* v14：时间流逝的被动结算（修炼积累 + 奇遇）在 engine.onTimeAdvanced，
      公式见 BUILD_NOTES 第 46 条；typeof 守卫保证单独加载 state.js 时不报错 */

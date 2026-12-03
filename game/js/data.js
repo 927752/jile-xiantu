@@ -51,6 +51,28 @@ return {
 };
 }
 
+/* ── v69 弟子等阶（玩家拍板）：三等 外门 → 内门 → 亲传，只升不降 ──
+建角按灵根品级当场定等（RANK_BY_GRADE），月例按等发放（RANK_STIPEND，
+灵石/月，state.advanceTime 跨月落账），晋升门槛在 RANK_PROMOTE（代码验，
+判定在 engine.checkRankPromotions）。师尊线不适用（本人即师尊，rank 留空）；
+散修旧档无等阶。快照待遇提示 RANK_TREAT_HINT 先用克制的功能性文案占位，
+带笔版本等 Gemini 回稿（《弟子等阶_Gemini吩咐.md》第 4 项）后替换。 */
+const RANKS = ["外门","内门","亲传"];
+const RANK_BY_GRADE = {"混沌灵根":"亲传","天灵根":"亲传","单灵根":"内门","双灵根":"内门","三灵根":"外门","四灵根":"外门","五灵根":"外门"};
+function rankForGrade(grade){ return RANK_BY_GRADE[grade] || "外门"; }
+const RANK_STIPEND = {"外门":30,"内门":100,"亲传":300};
+/* 晋升门槛：外门→内门 声望 ≥30 或境界达炼气后期（realmIdx 0 / stageIdx 2），先到为准；
+   内门→亲传 境界 ≥筑基初期（realmIdx 1 / stageIdx 0）且有长老/师尊类 NPC 好感 ≥80（拜师） */
+const RANK_PROMOTE = {
+  outerToInner: { reputation: 30, realmIdx: 0, stageIdx: 2 },
+  innerToPersonal: { affection: 80, realmIdx: 1, stageIdx: 0 }
+};
+const RANK_TREAT_HINT = {
+"外门":"外门弟子份例最薄，日常在山门外院行走，执事与师兄们多半直呼其名，能去的场合也有限",
+"内门":"内门弟子份例渐丰，可出入内门场合与藏经阁，同门之间以师兄、师姐相称，执事也客气几分",
+"亲传":"亲传弟子得长老亲授，份例最厚，可出入长老居所请教，旁人言语间多有敬重"
+};
+
 /* ── 地点（地图面板；地点是舞台不是剧本，抵达后发生什么由 AI 演） ──
 v14：固定地点扩至 11 个；「本宗山门 / 师尊峰头」不在此表，由 engine.allLocations()
 按玩家宗门动态生成并置于列表首位（旧版写死的「青云宗 · 山门」条目已移除）。

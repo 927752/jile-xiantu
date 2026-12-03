@@ -466,10 +466,18 @@ const rumorPick = (unreadRumors.length ? unreadRumors : allRumors).slice(-2);
 const sts = state.statuses.map(s => s.name).join("、") || "无";
 /* v45：师尊线玩家注入本宗师尊特色一句（她执掌此峰的气质底色，原文逐字） */
 const masterFlavor = c.route === "master" ? (SECT_MASTER_FLAVOR[c.sect] || "") : "";
+/* v69：弟子等阶注入——身份一行（宗门 · 等阶 + 待遇提示，亲传另注师承长老门下）；
+   待遇文案先用 RANK_TREAT_HINT 的功能性占位，Gemini 回稿后替换。师尊线/散修不注入 */
+const rank = discipleRank(state);
+const rankLine = rank ? `身份：${c.sect} · ${rank}弟子${rank === "亲传" ? "，师承长老门下" : ""}（${RANK_TREAT_HINT[rank]}）` : "";
 /* v45：当前入门节拍注入——这一拍要演的事 + 按勘验达标与否分的演法提示 */
 const cb = currentBeat(state);
 const beatHint = cb ? beatHintText(state, cb.beat) : "";
-const beatLine = cb ? `当前节拍（${cb.chain.label}进程第 ${cb.idx + 1}/${cb.total} 拍）：${cb.beat.title}——${cb.beat.desc}${beatHint ? `（${beatHint}）` : ""}` : "";
+/* v69：测验/入内两拍（链内第 2、3 拍）的提示带上代码已落定的等阶——
+   定等是代码的账，AI 只管当场宣布，不要另行改判 */
+const rankBeatHint = (cb && rank && (cb.idx === 1 || cb.idx === 2))
+  ? `主角入门定等已落定为${rank}弟子（灵根${c.rootGrade}），这一拍宣布结果时照此演，不要另行改判` : "";
+const beatLine = cb ? `当前节拍（${cb.chain.label}进程第 ${cb.idx + 1}/${cb.total} 拍）：${cb.beat.title}——${cb.beat.desc}${beatHint ? `（${beatHint}）` : ""}${rankBeatHint ? `（${rankBeatHint}）` : ""}` : "";
 /* v33 背包收窄（审查 P1-5）：只列前 20 件，其余以总数带过——全量清单在背包面板里，prompt 不必每回合全抄 */
 const bag = state.inventory.length
 ? state.inventory.slice(0, 20).map(i => `${i.name}×${i.count}`).join("、") + (state.inventory.length > 20 ? `（等共 ${state.inventory.length} 件）` : "")
@@ -498,7 +506,7 @@ return `${LB}主控与当前状态 · 代码快照${RB}
 外貌：${c.appearance || "未填"}｜触发偏好：${c.triggers || "未填"}
 境界：${REALMS[state.realmIdx]}${REALM_STAGES[state.stageIdx]}（修为 ${state.exp}/${expMaxFor(state.realmIdx, state.stageIdx)}）
 灵石：${state.stone}｜欢愉值：${state.joy}｜时间：${fmtTime(state.time)}｜地点：${locTxt}
-十维：${attrs}${repNature ? `\n声望性质：${repNature}` : ""}${loreDigest ? `\n宗门档案：${loreDigest}` : ""}${masterFlavor ? `\n本宗师尊风范（你执掌此峰待人接物的气质底色）：${masterFlavor}` : ""}
+十维：${attrs}${repNature ? `\n声望性质：${repNature}` : ""}${loreDigest ? `\n宗门档案：${loreDigest}` : ""}${masterFlavor ? `\n本宗师尊风范（你执掌此峰待人接物的气质底色）：${masterFlavor}` : ""}${rankLine ? `\n${rankLine}` : ""}
 在场/已结识：${npcs}${personaLines.length ? `\n人物小传（近来在场者，演绎时照此立人，不要写变样）：\n${personaLines.join("\n")}` : ""}${sectStyleLines.length ? `\n人物门风（下列人物的出身宗门与门风，演绎其言行时照此立骨）：\n${sectStyleLines.join("\n")}` : ""}${rumorPick.length ? `\n江湖近闻（茶楼酒肆间流传的风声，可在剧情里自然提及一二，不要生硬播报）：\n${rumorPick.map(r => "- " + r.text).join("\n")}` : ""}
 当前状态：${sts}
 进行中任务：${qs}${contractLine ? `\n${contractLine}` : ""}${beatLine ? `\n${beatLine}` : ""}
@@ -993,6 +1001,8 @@ catch(e){ result.errors.push(`结算行解析失败：「${line}」`);}
 }
 if(!reissue) tickXinmo(state, result, xinmoWasActive);   /* v50：劫中第 3 回合在此判定（赶在主线/节拍/成就验算之前，突破计数先落账）；v68：补票遍跳过——第一遍失败出口已数过本回合 */
 checkMainTriggers(state, result.applied);
+result.rankNotes = [];
+checkRankPromotions(state, result.applied, result.rankNotes);   /* v69：弟子等阶晋升与主线触发同处验算（feed 注记攒在 rankNotes，ui 在正文后入流） */
 advanceEntryBeats(state, true);   /* v45：每回合结算后验一次入门节拍（呈现计数 + 条件复验） */
 result.achievements = checkAchievements(state);   /* v48：结算落账后统一验一遍成就（新解锁即入账，ui 侧据此 toast） */
 const logEntry = { turn: state.turn + 1, ok: result.errors.length === 0,
@@ -1633,6 +1643,61 @@ function checkMainTriggers(state, applied){
       state.memory.long.push(`主线达成：《${t.title}》。`);
     }
   }
+}
+
+/* ═══════════ v69：弟子等阶晋升 ═══════════
+只升不降、每阶只晋一次（晋升即改 card.rank，条件天然不再命中，无需另记账）。
+- 外门 → 内门：声望 ≥30 或境界达炼气后期，先到为准（RANK_PROMOTE.outerToInner）；
+- 内门 → 亲传（拜师）：境界 ≥筑基初期，且有一位长老/师尊类 NPC 好感 ≥80。
+  类别判定读 NPC 的 identity 字段关键词（长老/师尊/师父/师长/授业/峰主/太上，
+  与契约师徒的粗筛同口径）；全档无此类身份者时，以「好感最高的达标 NPC」
+  兜底（好感+境界两条为准，口径在此写明）。
+落账面：applied 记一行（浮字 + 结算日志）、memory.long 与 eventLog 各记一笔、
+feedNotes 攒一条注记由 ui 在本回合正文之后入剧情流。挂在 parseAndApplySettlement
+里 checkMainTriggers 之后（与主线触发同一处、同一时机）。 */
+function isElderNpc(npc){ return !!npc && /长老|师尊|师父|师长|授业|峰主|太上/.test(npc.identity || ""); }
+function discipleRank(state){
+  const c = state && state.card;
+  if(!c || c.route !== "disciple") return "";
+  return RANKS.includes(c.rank) ? c.rank : "";
+}
+function rankPatronOf(state){
+  const need = RANK_PROMOTE.innerToPersonal.affection;
+  const aff = Object.values(state.npcs || {}).filter(n => (n.affection || 0) >= need);
+  if(!aff.length) return null;
+  return aff.find(isElderNpc) || aff.reduce((a, b) => ((b.affection || 0) > (a.affection || 0) ? b : a));
+}
+function realmAtLeast(state, realmIdx, stageIdx){
+  return state.realmIdx > realmIdx || (state.realmIdx === realmIdx && state.stageIdx >= stageIdx);
+}
+function checkRankPromotions(state, applied, feedNotes){
+  const rank = discipleRank(state);
+  if(!rank || rank === "亲传") return;
+  const push = applied || [];
+  const c = state.card;
+  if(rank === "外门"){
+    const P = RANK_PROMOTE.outerToInner;
+    const byRep = (c.attrs["声望"] || 0) >= P.reputation;
+    const byRealm = realmAtLeast(state, P.realmIdx, P.stageIdx);
+    if(!byRep && !byRealm) return;
+    c.rank = "内门";
+    push.push(`晋升：考核已过，晋为${c.sect}内门弟子`);
+    state.memory.long.push(`晋为${c.sect}内门弟子。`);
+    state.eventLog.push(`${fmtTime(state.time)}：晋升内门弟子（${byRep ? "声望达标" : "境界达标"}）。`);
+    if(feedNotes) feedNotes.push(`宗门考核已过——自今日起，你是${c.sect}的内门弟子了。`);
+    return;
+  }
+  /* 内门 → 亲传（拜师） */
+  const P = RANK_PROMOTE.innerToPersonal;
+  if(!realmAtLeast(state, P.realmIdx, P.stageIdx)) return;
+  const patron = rankPatronOf(state);
+  if(!patron) return;
+  c.rank = "亲传";
+  const elder = isElderNpc(patron);
+  push.push(elder ? `拜师：${patron.name}收你为亲传弟子` : `晋升：得${patron.name}青睐，晋为亲传弟子`);
+  state.memory.long.push(elder ? `拜${patron.name}为师，晋为亲传弟子。` : `晋为${c.sect}亲传弟子。`);
+  state.eventLog.push(`${fmtTime(state.time)}：晋升亲传弟子（师承 ${patron.name}）。`);
+  if(feedNotes) feedNotes.push(elder ? `拜师礼成——自今日起，你是${patron.name}门下的亲传弟子了。` : `自今日起，你晋为${c.sect}的亲传弟子了。`);
 }
 
 /* ─────────── 商城 ───────────

@@ -2,6 +2,7 @@
    v49（2026-12-03）约定写死：本文件自本轮起定名 ui.js，后续轮次直接改此
    文件、不再逐轮复制改名；缓存版本号靠 index.html 的统一 ?v= 每轮 +1。
    下方历轮版本头注释保留为变更沿革，不得删。 */
+/* ui69（2026-12-04）：v69 弟子等阶系统（玩家拍板）——三等 外门 → 内门 → 亲传：弟子线建角按灵根品级定等（混沌/天 → 亲传、单/双 → 内门、三/四/五 → 外门，表在 data.js RANK_BY_GRADE，落 card.rank；师尊线不适用、rank 留空），老档 ensureState 按灵根补定；跨月按等发月例（外门 30 / 内门 100 / 亲传 300，state.advanceTime 落账、lastStipend 防同月重发，注记含「月例」）；晋升挂 engine.checkRankPromotions（结算后与主线触发同处验：外门凭声望 ≥30 或炼气后期晋内门，内门凭筑基初期 + 长老/师尊类 NPC 好感 ≥80 拜师晋亲传，只升不降）；快照注入身份行与待遇提示（RANK_TREAT_HINT 为功能性占位文案，带笔版等 Gemini 回稿替换），测验/入内两拍的节拍提示带上已落定等阶；本文件只动两处：doTurn 在正文入流后冲刷 parsed.rankNotes 为剧情 note（晋升注记，补票合并对象同步带 rankNotes）、角色面板新增「身份」一行（宗门 + 等阶，师尊线照旧显师尊）。其余逻辑与 ui68 一致 */
 /* ui68（2026-12-04）：v68 结算补票（代码侧兜底，圆圆真机实证拍板）——她在预设自定义条目贴了破限后，主模型（DeepSeek Flash）连续多回合只写正文、不附结算块：结算被跳过、选项也不出现（选项与结算同在输出协议的隐藏尾块里）；她按约在破限末尾补了桥接句仍不稳。本轮起不再让玩家跟提示词搏斗：doTurn 在 parseAndApplySettlement 判定「未找到结算块」（result.noSettle）且正文非空时，自动经副 API（tryReissueTicket → engine.buildReissueMessages，role "sub"、无副回落主、按 v64 口径不落主回合 usage 账）发起一次补票——只许对方照本回合正文回那张票（结算块+选项块、格式与主协议完全一致），补回的文本走同一套 parseAndApplySettlement（opts.reissue）解析验价：成功则正常落账、选项照常生成、第一遍记的那条 ✗ 由 removeFailedSettleLog 撤下，日志换成带 reissued 标记的 ✓（系统面板渲染时缀「（补开）」，与正票分得清）；补票只试一次，再失败/仍无票就维持原口径（跳过结算、正文保留、日志记 ✗），绝不循环。流式与非流式共用此路：补票发生在主响应收尾后、回合落账前，等待卡/流式预览卡都还挂着，玩家眼里仍是同一个「正在落笔」的过程，不另起提示；补票在途切档照 v33 口径整回合丢弃。正常回合（主响应有票）零额外调用。其余逻辑与 ui67 一致 */
 /* ui67（2026-12-04）：v67 两件——① 收藏星/重演钮回合末行内化：两钮自 v24/v38 起是回合右上角的绝对定位浮钮，v62 无框后靠 has-reroll 顶部让位仍「小小挡字」（圆圆真机反馈），本轮 renderStory 把两钮改排到回合末尾的行内小行（.turn-acts，最后一段之后、右对齐），占自己的一行、与正文零重叠；星摘金圈底只留描边星形、重演钮同行小字（样式在 style.css v67 段），收藏/重演行为与 data-act/data-sid 绑定不变，has-reroll 让位类退役。② 正文字重：圆圆说正文字体看着累——霞鹜文楷 fontsource 包只有 300/500/700 三档（600.css 实测 404，无真 600），按定版走 700 + 字色回退一档（index.html 补引 700.css；字重/字色规则在 style.css v67 段，只挂剧情正文段）。其余逻辑与 ui66 一致 */
 /* ui66（2026-12-04）：v66 剧情页减法（圆圆原话「不要这个渐变效果了」「直接就全显示吧」「都别做边框了」）——本文件 JS 逻辑零改动：渐变/淡出/罩层/边框的撤除全在 style.css v66 段与 index.html（删 .story-fade 罩条元素）。renderStory 的打标保留原样——paper-on 仅余 style.css v65 墨色作用域的用途；pf2 / pf2w 对应的花带 margin、feed mask、罩条样式已全撤，两标成惰性标记（留着无害，日后若清理须连 smoke 的打标断言一并改）。其余逻辑与 ui65 一致 */
@@ -937,7 +938,7 @@ if(!p2.noSettle){
 removeFailedSettleLog(st);
 parsed = { text: parsed0.text, choices: p2.choices.length ? p2.choices : parsed0.choices,
 applied: parsed0.applied.concat(p2.applied), errors: [], hearts: parsed0.hearts,
-achievements: p2.achievements, reissued: true };
+achievements: p2.achievements, reissued: true, rankNotes: (parsed0.rankNotes || []).concat(p2.rankNotes || []) };
 }
 }
 }
@@ -951,6 +952,7 @@ if(srNotes && srNotes.length){
 st.story.push({ role:"note", text: srNotes.join(" ")});
 parsed.applied.push(...srNotes);
 }
+if(parsed.rankNotes && parsed.rankNotes.length) for(const rn of parsed.rankNotes) st.story.push({ role:"note", text: rn });   /* v69：本回合若有晋升，注记在正文之后入流 */
 flushXinmoNotes(st);   /* v50：本回合若入劫/劫满判定，提示入流（判定结果另有 toast） */
 refreshCoreMemory(st);
 saveToSlot("auto", st, "自动存档");
@@ -1861,6 +1863,7 @@ return `
 <div class="nameplate-banner"><span${plateFs? ` style="font-size:${plateFs}"`: ""}>${esc(plateText)}</span></div>
 <div class="kv"><span>肖像</span><b class="char-ava-cell">${heroImg? `<img class="char-ava" src="${heroImg}" alt="">`: ""}<span class="char-ava-btns"><button class="mini-btn" data-act="cycle-avatar">换一张</button><button class="mini-btn" data-act="pick-avatar">从手机选图</button>${c.portraitCustom? `<button class="mini-btn" data-act="reset-avatar">恢复默认</button>`: ""}</span></b></div>
 <div class="kv"><span>境界</span><b>${REALMS[state.realmIdx]}${REALM_STAGES[state.stageIdx]}</b></div>
+${c.route === "master" ? `<div class="kv"><span>身份</span><b>${esc(c.sect)} · 师尊（坐镇${esc(c.peak || "师尊峰")}）</b></div>` : c.route === "rogue" ? `<div class="kv"><span>身份</span><b>散修（无门无派）</b></div>` : `<div class="kv"><span>身份</span><b>${esc(c.sect)} · ${esc(discipleRank(state) || "外门")}弟子</b></div>`}
 ${camp? `<div class="kv"><span>阵营</span><b>${camp}（声望在此界是${camp === "魔道"? "凶名": camp === "正道"? "美名": "不偏不倚的名声"}）</b></div>`: ""}
 <div class="exp-wrap"><i style="width:${Math.min(100, state.exp/expMax*100)}%"></i></div>
 <div class="kv"><span>修为</span><b>${state.exp} / ${expMax}</b></div>
