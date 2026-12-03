@@ -23,8 +23,81 @@ function campsOpposed(a, b){ return (a === "正道" && b === "魔道") || (a ===
 const attrOf = (state, n)=> state.card.attrs[n] != null ? state.card.attrs[n] : 50;
 /* 资质 → 修炼收益倍率：修为正向收益 ×(0.7 + 资质/100)，资质 10→×0.80 / 50→×1.20 / 99→×1.69 */
 function expGainMult(state){ return 0.7 + attrOf(state, "资质") / 100; }
-/* 资质 → 大境界突破成功率%：60 + (资质-50)/2，钳制 [35, 90]；小阶进阶仍自动 */
-function breakthroughChance(state){ return clamp(60 + (attrOf(state, "资质") - 50) / 2, 35, 90); }
+/* 资质 → 大境界突破成功率%：60 + (资质-50)/2，钳制 [35, 90]；小阶进阶仍自动；
+   v50：「心魔未退」标记期内再 -10（劫败余威，见下方心魔劫一节） */
+function breakthroughChance(state){
+  let ch = clamp(60 + (attrOf(state, "资质") - 50) / 2, 35, 90);
+  if(xinmoMarkActive(state)) ch = clamp(ch - 10, 5, 90);
+  return ch;
+}
+
+/* ═══════════ v50：心魔劫完整版（三期收官） ═══════════
+口径总纲（与 BUILD_NOTES v50 条目互为表里）：
+- 触发：每道大境界关隘（realmIdx → realmIdx+1）首度冲击时，不再当场掷突破率，
+  先入心魔劫（grantExp 拦截点）。劫的成败决定这一次突破的最终成败。
+- 劫中：固定 3 回合（parseAndApplySettlement 按回合计数，入劫当回合不计），
+  玩家正常输入推进剧情；第 3 回合结算落账后由代码掷点判定。
+- 判定：胜算 = clamp(40 + (道心-50), 15, 90)%（道心 50→40% / 90→80%），对玩家明示。
+  劫过 = 突破必成（走现行推进口径）+ 道心 +3 + 记长期记忆；
+  劫败 = 修为停六成、不跌境（现行突破失败口径）+ 「心魔未退」标记 30 天。
+- 劫败之后：同一道关隘再攒满时改走常规突破判定（breakthroughChance 资质率，
+  标记期内 -10——这就是 -10 的落点）；下一道关隘首度冲击时重新入劫。
+  已入过劫的关隘记在 state.xinmoTried（from realmIdx）。
+- 冻结：xinmo.active 期间 grantExp 只收修为、钳到当前阶满格，境界/小阶一律
+  不推进——结算协议此期间提出的跨阶推进在代码层被拦下，AI 只演幻象。
+- 标记到期：xinmoMark 存到期仙历日，xinmoMarkActive 按 absDay 惰性判定，
+  过期即自动失效（无需清理动作）。 */
+function xinmoChance(state){ return clamp(40 + (attrOf(state, "道心") - 50), 15, 90); }
+function xinmoActive(state){ return !!(state && state.xinmo && state.xinmo.active); }
+function xinmoMarkActive(state){
+  return !!(state && typeof state.xinmoMark === "number" && state.xinmoMark > 0 && absDay(state.time) < state.xinmoMark);
+}
+/* 入劫：置进行态 + 攒一条入劫提示（ui 在回合落账后冲刷为剧情 note 条目） */
+function enterXinmo(state){
+  const target = REALMS[state.realmIdx + 1];
+  state.xinmo = { active: true, targetRealm: target, turns: 0, pendingNotes: [
+    { kind: "entry", text: `心魔劫至——冲击${target}之际，识海骤暗，幻象丛生。此劫胜算约 ${Math.round(xinmoChance(state))}%（由道心 ${attrOf(state, "道心")} 决定），三回合后见分晓。劫中境界冻结，先渡过眼前这一关。` }
+  ]};
+  const cap = expMaxFor(state.realmIdx, state.stageIdx);
+  if(state.exp > cap) state.exp = cap;
+  state.memory.long.push(`冲击${target}之际，心魔劫至。`);
+}
+/* 判定落账：3 回合满后由 tickXinmo 调用。成败两条路都把结果攒进 pendingNotes，
+   ui 冲刷为 note 条目 + toast；applied 同步收一行玩家可见的结算行 */
+function resolveXinmo(state, applied){
+  const xm = state.xinmo;
+  if(!xm || !xm.active) return;
+  const target = xm.targetRealm || REALMS[state.realmIdx + 1] || "";
+  const ch = xinmoChance(state);
+  const push = s => { if(applied) applied.push(s); };
+  state.xinmo = { active: false, targetRealm: "", turns: 0, pendingNotes: xm.pendingNotes || [] };
+  if(Math.random() * 100 < ch){
+    state.exp -= expMaxFor(state.realmIdx, state.stageIdx);
+    if(state.exp < 0) state.exp = 0;
+    state.realmIdx++; state.stageIdx = 0;
+    if(state.stats) state.stats.breakthroughs++;
+    state.card.attrs["道心"] = clamp(attrOf(state, "道心") + 3, 0, 100);
+    push(`心魔劫渡过，突破成功，境界提升至 ${REALMS[state.realmIdx]}${REALM_STAGES[state.stageIdx]}！道心 +3（现 ${state.card.attrs["道心"]}）。`);
+    state.memory.long.push(`渡过心魔劫，突破至${REALMS[state.realmIdx]}，道心愈坚。`);
+    state.xinmo.pendingNotes.push({ kind: "result", ok: true,
+      text: `心魔劫 · 渡过：幻象尽碎，${target}之门已开——突破成功，境界提升至${REALMS[state.realmIdx]}${REALM_STAGES[state.stageIdx]}，道心 +3。` });
+  } else {
+    state.exp = Math.floor(expMaxFor(state.realmIdx, state.stageIdx) * 0.6);
+    state.xinmoMark = absDay(state.time) + 30;
+    push(`心魔劫未渡过：冲击${target}未成（胜算约 ${Math.round(ch)}%，由道心决定），修为停在六成，根基未损；心魔未退，此后 30 天内大境界突破率 -10%。`);
+    state.memory.long.push(`心魔劫未渡过，冲击${target}未成，心魔未退。`);
+    state.xinmo.pendingNotes.push({ kind: "result", ok: false,
+      text: `心魔劫 · 未渡过：幻象未碎，冲击${target}未成。修为停在六成，根基未损，攒满可再试；只是心魔未退，30 天内再冲此关更难（突破率 -10%）。` });
+  }
+}
+/* 劫中回合计数：每回合结算解析走完时调用一次（解析成功/失败两条出口都走，
+   见 parseAndApplySettlement）。入劫当回合不计（wasActive 为假时直接返回）；
+   满 3 回合当场判定——判定点选在主线触发/节拍/成就验算之前，突破计数能被它们读到 */
+function tickXinmo(state, result, wasActive){
+  if(!wasActive || !xinmoActive(state)) return;
+  state.xinmo.turns = Math.max(0, Math.round(Number(state.xinmo.turns) || 0)) + 1;
+  if(state.xinmo.turns >= 3) resolveXinmo(state, result ? result.applied : null);
+}
 /* 修为落账统一入口：正向收益先过资质倍率，再走进阶/突破判定；notes 收集玩家可见的结算行 */
 function grantExp(state, base, notes){
   const push = s => { if(notes) notes.push(s); };
@@ -32,6 +105,14 @@ function grantExp(state, base, notes){
   if(d > 0){ mult = expGainMult(state); d = Math.round(d * mult); }
   state.exp += d;
   if(d) push(`修为${d > 0 ? "+" : ""}${d}${d > 0 && mult !== 1 ? `（资质收益 ×${mult.toFixed(2)}）` : ""}`);
+  /* v50 心魔劫冻结：劫中只收修为、钳到当前阶满格，境界/小阶一律不推进——
+     结算协议此期间提出的跨阶推进在此被代码层拦下（拦截点就是本函数） */
+  if(xinmoActive(state)){
+    const capXm = expMaxFor(state.realmIdx, state.stageIdx);
+    if(state.exp > capXm) state.exp = capXm;
+    if(state.exp < 0) state.exp = 0;
+    return d;
+  }
   let guard = 0;
   while(state.exp >= expMaxFor(state.realmIdx, state.stageIdx) && guard++ < 9){
     if(state.stageIdx < 2){
@@ -40,8 +121,17 @@ function grantExp(state, base, notes){
       const msg = `境界提升至 ${REALMS[state.realmIdx]}${REALM_STAGES[state.stageIdx]}！`;
       push(msg); state.memory.long.push(msg);
     } else if(state.realmIdx < REALMS.length - 1){
-      /* 大境界突破要过成功率关（资质定）；失败不掉境界、不伤道基——无死局：
+      /* v50：大境界跨阶——每道关隘首度冲击先入心魔劫（enterXinmo），劫的成败
+         决定本次突破成败，掷突破率的老路让给劫后的重冲（见心魔劫一节口径）；
+         已入过劫的关隘（xinmoTried 含当前 realmIdx）走原判定：资质定成功率
+         （心魔未退标记期内 -10），失败不掉境界、不伤道基——无死局：
          修为停在六成，攒满再试；突破计数只在成功时 +1（主线触发读它） */
+      if(!Array.isArray(state.xinmoTried)) state.xinmoTried = [];
+      if(!state.xinmoTried.includes(state.realmIdx)){
+        state.xinmoTried.push(state.realmIdx);
+        enterXinmo(state);
+        break;
+      }
       const ch = breakthroughChance(state);
       if(Math.random() * 100 < ch){
         state.exp -= expMaxFor(state.realmIdx, state.stageIdx);
@@ -377,6 +467,19 @@ const qs = state.quests && state.quests.active.length
 const contractLine = (Array.isArray(state.contracts) && state.contracts.length)
 ? "已结之契：" + state.contracts.map(ct => `${ct.name}（${(CONTRACT_TYPES[ct.type] || {}).label || ct.type}）`).join("、").slice(0, 60) : "";
 const sr = state.secretRun ? `正在探索秘境「${state.secretRun.name}」（剩 ${state.secretRun.turnsLeft} 回合）` : "无";
+/* v50：心魔劫专用注入段——只在劫中出现：明示劫中状态与冻结口径，附执念素材
+   （核心记忆最近 3 条 + 长期记忆近 3 条）与劫中写作指令、代码胜算（对玩家明示过） */
+let xinmoBlock = "";
+if(xinmoActive(state)){
+const corePick = (state.memory && Array.isArray(state.memory.core) ? state.memory.core : []).slice(-3);
+const longPick = (state.memory && Array.isArray(state.memory.long) ? state.memory.long : []).slice(-3);
+xinmoBlock = `\n${LB}心魔劫${RB}
+当前状态：心魔劫中（第 ${Math.min((state.xinmo.turns || 0) + 1, 3)}/3 回合），冲击目标：${state.xinmo.targetRealm || REALMS[state.realmIdx + 1]}。劫中境界与修为跨阶已被代码冻结，你只管演这场幻象，结算照常出即可（修为可增减，但不会在此期间跨阶）。
+心魔所化幻象的素材（取自此人记忆深处——幻象半真半假，专戳其执念与最不敢思及之处，挑最痛的化，不要心软）：
+${corePick.length ? corePick.map(l => "- " + l).join("\n") : "- （暂无核心记忆）"}
+${longPick.length ? longPick.map(l => "- " + l).join("\n") : ""}
+写作指令：幻象里的人与事可以扭曲、夸大、颠倒，专说此人最不敢听的话；但不要替代码判定成败——胜负在第 3 回合后由代码按道心掷定（当前胜算约 ${Math.round(xinmoChance(state))}%，道心 ${attrOf(state, "道心")}）。若本回合已是第 3 回合，把幻象推到最紧处便收住，胜负未分，静待判定。`;
+}
 return `${LB}主控与当前状态 · 代码快照${RB}
 姓名：${c.name}｜身份：${identity}｜种族：${c.race}｜灵根：${c.rootGrade}（${c.rootAttr.join("、")}）｜体质：${c.physique}
 外貌：${c.appearance || "未填"}｜触发偏好：${c.triggers || "未填"}
@@ -387,7 +490,7 @@ return `${LB}主控与当前状态 · 代码快照${RB}
 当前状态：${sts}
 进行中任务：${qs}${contractLine ? `\n${contractLine}` : ""}${beatLine ? `\n${beatLine}` : ""}
 秘境：${sr}
-背包：${bag}`;
+背包：${bag}${xinmoBlock}`;
 }
 
 /* ═══════════ 提示词组装（固定槽位顺序，审计结论） ═══════════
@@ -503,6 +606,7 @@ throw e2;
 解析失败绝不吞正文：正文照常入剧情流，错误写进 settleLog。 */
 function parseAndApplySettlement(state, raw){
 const result = { text: raw, choices: [], applied: [], errors: [], hearts: []};
+const xinmoWasActive = xinmoActive(state);   /* v50：入劫当回合不计劫中回合（tickXinmo 读它） */
 /* 摘选项块 */
 const optM = raw.match(new RegExp(LB + "选项" + RB + "([\\s\\S]*?)(?:" + LB + "/选项" + RB + "|$)"));
 if(optM){
@@ -546,6 +650,7 @@ result.text = result.text.slice(0, sIdx).trim();
 if(!setM){
 result.errors.push("未找到" + LB + "结算" + RB + "块，已跳过结算（正文保留）");
 state.settleLog.push({ turn: state.turn + 1, ok:false, msg: result.errors[0]});
+tickXinmo(state, result, xinmoWasActive);   /* v50：无结算块的回合也算劫中一回合（剧情确已推进） */
 return result;
 }
 const lines = setM[1].split("\n").map(s => s.trim()).filter(Boolean);
@@ -553,6 +658,7 @@ for(const line of lines){
 try{ applySettleLine(state, line, result);}
 catch(e){ result.errors.push(`结算行解析失败：「${line}」`);}
 }
+tickXinmo(state, result, xinmoWasActive);   /* v50：劫中第 3 回合在此判定（赶在主线/节拍/成就验算之前，突破计数先落账） */
 checkMainTriggers(state, result.applied);
 advanceEntryBeats(state, true);   /* v45：每回合结算后验一次入门节拍（呈现计数 + 条件复验） */
 result.achievements = checkAchievements(state);   /* v48：结算落账后统一验一遍成就（新解锁即入账，ui 侧据此 toast） */

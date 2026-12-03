@@ -2,6 +2,7 @@
    v49（2026-12-03）约定写死：本文件自本轮起定名 ui.js，后续轮次直接改此
    文件、不再逐轮复制改名；缓存版本号靠 index.html 的统一 ?v= 每轮 +1。
    下方历轮版本头注释保留为变更沿革，不得删。 */
+/* ui50（2026-12-03）：v50 三期收官——心魔劫完整版的界面侧：① 剧情页背景在心魔劫进行中强制换心魔图（renderStory 读 state.xinmo.active，压过地点图与节日图，劫毕自动恢复地点图）；② flushXinmoNotes：engine 攒在 xinmo.pendingNotes 的入劫/判定提示，在 doTurn 落账后（主路径与导演推进时间路径各一处）冲刷为剧情 note 条目，判定结果另给 toast；③ 角色面板属性影响表：原「心魔抗性」定性行改为「心魔劫胜算（道心）约 N%」明示（engine.xinmoChance），劫中加「心魔劫进行中（第 X/3 回合 · 目标）」行、心魔未退期内加「心魔未退（余 N 天）突破率 -10%」行（大境界突破成功率行读的 breakthroughChance 已含 -10）。劫的触发/冻结/计数/判定全在 engine，本文件不掷点。口径与验证见 BUILD_NOTES 的 v50 条目。 */
 /* ui48（2026-12-03）：v48 三期第二+三系统合并轮——成就 + 契约 + 三图接线（圆圆定版）——素材：炼器炉抠图 forge_banner.png 接进炼器面板 banner 位（.forge-banner 居中完整呈现，不再 cover 裁切）；成就徽记六枚 ach_{sword,furnace,bamboo,lotus,seal,star}.png；契约法阵 contract.webp（16:9 全幅）存地点图双份口径。成就：data.ACHIEVEMENTS 18 条四类，engine.checkAchievements 在结算落账后（applySettlement 尾，doTurn 经 parsed.achievements 播报）与各面板动作落账后（本文件 runAchChecks：购买/炼丹/炼器/抽奖/旅行/赠礼/结契）统一验，计数补记点在各系统落账处（幂等、老档自迁移日起记不追溯）；仙府「成」格启用 achieve 面板（分组列表、已解锁彩色徽记+日期、未解锁灰度+条件、顶部进度 N/18）。契约：engine 契约机（门槛/唯一性/下限锁定/赠礼 ×1.15/解契回落），NPC 卡「结契」钮（有任一契式达标才亮）→ 选契弹窗 → 确认卡 → 落账 + 剧情页法阵场景卡（role=contract 全宽图）+ 名场面存一份（scene 带 cover 字段直指法阵图）；契约面板 contract（顶部法阵横幅整幅、已契名单、解契钮）；来信冷却对已结契者减半且优先提笔（applyLetter 补记收信计数）；仙府占位句换新（见 BUILD_NOTES）。灵兽契约符补登记进物品池 + 商城货架。其余逻辑与 ui46 一致 */
 /* ui46（2026-12-03）：v46 三期第一个系统——炼器（圆圆定版：三期四样排队，炼器居首）——与炼丹同构：data.js 新增 FORGE_RECIPES 器谱 8 件（法器/武器/饰品/防具向）+ 炼器材料补登记 4 样（紫檀灵木/暖玉髓/蛟筋/星陨铁，进物品目录即入秘境掉落池）+ 商城材料货架 5 条（玄铁与 4 样新料，gameCat=材料）；engine.js 新增 forgeRate/craftForge（成功率 = 器谱基础率 + 灵力驭火 + 体态手稳 + 熟练加成，clamp 35–95，代码掷点；失败不炸炉，材料损耗一半向上取整且每种至少留 1 件；熟练度成功 +2 / 失败 +1、每 10 点成功率 +1 封顶 +10，state.forge 托管，老档 ensureState 补字段）；本文件新增：仙府「器」格去灰启用（forge 面板：顶部 banner 位预留 assets/ui/forge_banner.png，图未到时 onerror 静默隐藏；器谱列表逐项标材料有/缺与现有数、逐件明示成功率、开炼钮），角色面板属性影响表加「炼器熟练加成」一行。成品走现行 addItem 入池（desc 标注「亲手所炼」、来源记「亲手所炼」），可赠礼/使用；背包无出售功能，成品不可售（不新造）。快照不加炼器注入（保持上下文瘦身）。口径与验证见 BUILD_NOTES 的 v46 条目。 */
 /* ui45（2026-12-03）：v45 两份 Gemini 文稿同轮落地——① 入门节拍链：data.js 新增 SECT_ENTRY_BEATS（15 宗 × 5 拍，Gemini 撰、圆圆转交，逐字落表）+ MASTER_ENTRY_BEATS（师尊线通用 5 拍）+ SECT_MASTER_FLAVOR（师尊特色 15 句）；engine.js 新增节拍机（entryChainFor/currentBeat/advanceEntryBeats）：弟子线节拍链内嵌「入门 · 测灵根」阶段、师尊线通用链内嵌「拜师 / 立峰」阶段，state.entryBeat 记进度（第几拍/起始日/呈现回合数），每回合结算后验拍推进（属性/灵石/声望为叙事勘验不卡人、只在快照里分「顺利过关 / 勉强过关」两种演法；时间流逝/好感达标为真条件），全拍走完自动推进宏观阶段；主页主线卡与任务面板「入门进程」显示当前拍，快照注入「当前节拍」行引导 AI 演这一拍；师尊线玩家快照注入本宗师尊特色一句，弟子线师父 NPC 的小传种子带本宗师尊特色（runNpcPersona）。② 文案润色替换：Gemini 回稿 01–60 按《文案润色_Gemini吩咐.md》编号逐条替换（第 51 条圆圆不满意现稿、跳过不换、保留原文待重拟，详见 BUILD_NOTES v45 条目修正记）（气泡台词/引导卡/任务面板/各面板空状态与说明/灵感兜底卡/设置说明/建角页/主线描述），占位符与代码表达式一律以源码现状为准、只采纳润色文字；第 50 条路线介绍落建角页路线选择处、第 35 条共用占位说明落仙府炼器/成就/契约三格下方。逐条对账与验证见 BUILD_NOTES 的 v45 条目。 */
@@ -550,7 +551,8 @@ const loc = findLocation(state, state.location);
 const bgWrap = $("#story-bg-wrap"), bgEl = $("#story-bg");
 if(bgWrap && bgEl){
 if(storyBgLoc !== state.location){ storyBgLoc = state.location; storyBgPeek = false; }
-bgEl.style.backgroundImage = `url("${fest ? ASSET_LOC + "festival_lantern.webp" : (loc ? ASSET_LOC + locImgFile(loc) + ".webp" : "../assets/main_bg.webp")}")`;
+/* v50：心魔劫进行中，剧情页背景强制换心魔图（压过节日图与地点图）；劫毕自动恢复 */
+bgEl.style.backgroundImage = `url("${(state.xinmo && state.xinmo.active) ? ASSET_LOC + XINMO_IMG + ".webp" : fest ? ASSET_LOC + "festival_lantern.webp" : (loc ? ASSET_LOC + locImgFile(loc) + ".webp" : "../assets/main_bg.webp")}")`;
 const hasText = state.story.some(t => t.role === "story" || t.role === "player");
 bgWrap.classList.toggle("blurred", hasText && !storyBgPeek);
 if(!renderStory._bgBound){
@@ -680,6 +682,18 @@ enterStory(); renderStory(); renderHome();
 toast(`已与${npc.name}结为${CONTRACT_TYPES[type].label}`, 2800);
 fresh.forEach((f, i) => setTimeout(() => toast(`成就达成：「${f.ach.name}」${f.rewardText ? `（${f.rewardText}）` : ""}`, 2800), 500 + i * 450));
 }
+/* v50：心魔劫提示冲刷——入劫与判定结果由 engine 攒在 state.xinmo.pendingNotes，
+   回合落账后在这里入剧情流（role=note 条目）；判定结果另给一条长 toast。
+   入劫可能发生在主回合结算里，也可能发生在导演推进时间的被动积累里，两条路径都冲刷 */
+function flushXinmoNotes(st){
+if(!st || !st.xinmo || !Array.isArray(st.xinmo.pendingNotes)) return;
+while(st.xinmo.pendingNotes.length){
+const n = st.xinmo.pendingNotes.shift();
+if(!n || !n.text) continue;
+st.story.push({ role:"note", text: n.text });
+if(n.kind === "result") toast(n.text, 4200);
+}
+}
 async function doTurn(input, isOpening){
 if(sending ||!state) return;
 const text = (input || "").trim();
@@ -692,6 +706,7 @@ if(dir && dir.type === "advance-time"){
 const notes = advanceTime(st, dir.days);
 ensureQuests(st);
 st.story.push({ role:"note", text:`时光流转，${dir.days} 天过去了。${notes.join("")}`});
+flushXinmoNotes(st);   /* v50：被动积累若在此入劫，入劫提示随这条路径一并入流 */
 st.choices = [];
 saveToSlot("auto", st, "自动存档");
 renderStory(); renderHome();
@@ -727,6 +742,7 @@ if(srNotes && srNotes.length){
 st.story.push({ role:"note", text: srNotes.join(" ")});
 parsed.applied.push(...srNotes);
 }
+flushXinmoNotes(st);   /* v50：本回合若入劫/劫满判定，提示入流（判定结果另有 toast） */
 refreshCoreMemory(st);
 saveToSlot("auto", st, "自动存档");
 renderStory(); renderHome();
@@ -1595,7 +1611,9 @@ const judgeHtml = `
 <div class="kv"><span>炼器熟练加成（熟练 ${state.forge ? state.forge.exp : 0} 点）</span><b>+${forgeBonus(state)}%</b></div>
 <div class="kv"><span>静修积累（灵力）</span><b>每日 +${Math.floor((c.attrs["灵力"] || 0) / 12)} 修为</b></div>
 <div class="kv"><span>坊市价格（声望 ${c.attrs["声望"]}）</span><b>×${shopPrice(state, { price:100 }).factor}</b></div>
-<div class="kv"><span>心魔抗性（道心 ${c.attrs["道心"]}）</span><b>${c.attrs["道心"] >= 70 ? "稳固" : c.attrs["道心"] >= 45 ? "寻常" : "薄弱"}</b></div>
+<div class="kv"><span>心魔劫胜算（道心 ${c.attrs["道心"]}）</span><b>约 ${Math.round(xinmoChance(state))}%</b></div>
+${state.xinmo && state.xinmo.active ? `<div class="kv"><span>心魔劫</span><b>进行中（第 ${Math.min((state.xinmo.turns || 0) + 1, 3)}/3 回合 · 目标 ${esc(state.xinmo.targetRealm)}）</b></div>` : ""}
+${xinmoMarkActive(state) ? `<div class="kv"><span>心魔未退（余 ${state.xinmoMark - absDay(state.time)} 天）</span><b>大境界突破率 -10%（已计入上方）</b></div>` : ""}
 <div class="kv"><span>探索发现（敏感 ${c.attrs["敏感"]}）</span><b>${c.attrs["敏感"] >= 70 ? "敏锐" : c.attrs["敏感"] >= 45 ? "寻常" : "迟钝"}</b></div>
 <div class="kv"><span>赠礼心意（容貌+媚骨）</span><b>×${clamp(1 + ((c.attrs["容貌"] - 50) + (c.attrs["媚骨"] - 50)) / 200, 0.6, 1.5).toFixed(2)}</b></div>`;
 const npcHtml = Object.values(state.npcs).map(n => `

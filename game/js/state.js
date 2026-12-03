@@ -143,6 +143,9 @@ function newGameState(card){
     achievements: {},                             // v48 成就：id -> {day, date}（解锁时记）
     contracts: [],                                // v48 契约：{npcId, name, type, day, date, note}
     forge: { exp: 0, made: [] },                  // v46 炼器：熟练度（成功 +2 / 失败 +1，每 10 点成功率 +1、封顶 +10）/ 已炼成器物名录
+    xinmo: { active: false, targetRealm: "", turns: 0, pendingNotes: [] },   // v50 心魔劫进行态（入劫/判定提示攒在 pendingNotes，ui 落账后冲刷为剧情 note）
+    xinmoMark: 0,                               // v50 「心魔未退」标记的到期仙历日（0 = 无标记；期内大境界突破率 -10）
+    xinmoTried: [],                             // v50 已入过劫的关隘（from realmIdx）：每道关隘首度冲击入劫，劫败后该关隘改走常规突破判定
     /* ── v21 世界自运转 ── */
     rumors: [],                                   // 江湖传闻 {id, date, type, rel, text, read}，上限 30 条
     marketBuzz: null,                             // 坊市价格风声 {cat, factor, expiresDay}，同一时间只留最新一条
@@ -299,6 +302,17 @@ function ensureState(st){
   st.forge.exp = Math.max(0, Math.round(num(st.forge.exp, 0)));
   if(!Array.isArray(st.forge.made)) st.forge.made = [];
   st.forge.made = st.forge.made.filter(m => typeof m === "string");
+  /* v50：心魔劫字段迁移（老档默认不在劫中、无标记、未入过劫）——逐项类型兜底，
+     坏值一律回落安全态：劫进行态若被坏档写坏，宁可作废一劫也不能卡死境界推进 */
+  if(!st.xinmo || typeof st.xinmo !== "object" || Array.isArray(st.xinmo)) st.xinmo = { active: false, targetRealm: "", turns: 0, pendingNotes: [] };
+  st.xinmo.active = !!st.xinmo.active;
+  if(typeof st.xinmo.targetRealm !== "string") st.xinmo.targetRealm = "";
+  st.xinmo.turns = Math.max(0, Math.round(num(st.xinmo.turns, 0)));
+  if(!Array.isArray(st.xinmo.pendingNotes)) st.xinmo.pendingNotes = [];
+  st.xinmo.pendingNotes = st.xinmo.pendingNotes.filter(n => n && typeof n.text === "string");
+  st.xinmoMark = Math.max(0, Math.round(num(st.xinmoMark, 0)));
+  if(!Array.isArray(st.xinmoTried)) st.xinmoTried = [];
+  st.xinmoTried = [...new Set(st.xinmoTried.map(v => Math.round(num(v, -1))).filter(v => v >= 0))];
   if(st.memory) st.memory.summarizedUpTo = (typeof st.memory.summarizedUpTo === "number" && Number.isFinite(st.memory.summarizedUpTo))
     ? Math.max(0, Math.floor(st.memory.summarizedUpTo)) : 0;
   capLogs(st);    /* v33：导入的旧档两本流水一并封顶（审查 P2-11） */

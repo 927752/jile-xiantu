@@ -26,6 +26,20 @@ v43：粒子贴图化（圆圆 2026-12-03 亲生成五元素素材：莲瓣/光�
   绝对时间推进（与刷新率无关）；四帧任一未就绪 → 回落 v43 单图 fx_crane，单图也没有 →
   原代码剪影（兜底链不变）。四帧统一画布 569×537、以红冠为锚点对齐（抠图阶段落定，
   扇翅时躯干不跳），绘制宽仍 112px（新画布宽高比 1.06 与旧单图 1.05 几乎一致，尺寸观感不变）。
+v50 三修（圆圆反馈）：
+  ① 花瓣/叶/雪取消持续自转——旧版 rot 按 rs 无界累加，看着像在原地转圈。改为恒定
+     速度平移飘移（vx/vy 逐粒抽定、整程不变）+ 姿态角慢正弦摇摆（swayAngle：花瓣
+     ±12°、叶 ×0.85、雪 ±15°，慢周期）；翻面保留但放慢放浅。
+  ② 仙鹤轨迹池：单一参数化路径 cranePoint（进度 u → 点位/尺度/透明度，分段与曲线
+     插值表达），十种轨迹按权重抽签——平掠/贴水/斜升/斜降/S 形/盘旋（绕中上部圆心
+     1–1.5 圈）/俯冲拉升（U 形）/穿云（中段沉雾、透明度降至约 0.35）/远去（缩至 45%
+     渐隐）/迎面（稀有，50%→115% 由远及近）；方向随机镜像（按路径切线定朝向）；
+     另有约 1/6 概率双鹤——小一号（70%）伴鹤错后半个身位同轨迹跟随。帧动画序列与
+     40–85 秒触发节奏不变，低空贴水扇翅略慢（frameSlow）。
+  ③ 灵光行为多样化：常驻灵光按心情权重分四种行为——流星（直掠/微弧/一闪三种
+     子型，带短拖尾）、萤火（原游走+脉动，久留）、坠光（自上而下沉落、边落边淡）、
+     升光（自下而上气泡式浮起）；配比按 mood 分表（幽冥坠光多、水边升光多、坊市
+     流星多）。总数仍走 SPRITE_CAPS、透明度仍钳 SPRITE_ALPHA_MAX，迸发粒子不分行为。
 约束：全部受 settings.fx 开关与 prefers-reduced-motion 管辖（开关即 setEnabled）；
 粒子总量设上限；帧率持续偏低时自动降密度（densityScale 四档）。 */
 "use strict";
@@ -94,13 +108,119 @@ v43：粒子贴图化（圆圆 2026-12-03 亲生成五元素素材：莲瓣/光�
   /* ── 鹤帧动画：四帧往返序列（上扬→平展→下压→半收→半收→下压→平展→上扬，8 步一周期、两端各停一拍）── */
   const CRANE_FRAME_MS = 160;                       // 每步时长（绝对时间推进，与刷新率无关）
   const CRANE_SEQ = [0, 1, 2, 3, 3, 2, 1, 0];       // 帧序号往返表（下标 = 步数 % 8）
-  function craneFrameAt(elapsedMs){ return CRANE_SEQ[Math.floor(Math.max(0, elapsedMs) / CRANE_FRAME_MS) % CRANE_SEQ.length]; }
+  /* v50：步长可按轨迹放大（低空贴水等慢扇轨迹传 frameSlow 倍率），缺省仍 160ms */
+  function craneFrameAt(elapsedMs, stepMs){ const step = stepMs || CRANE_FRAME_MS; return CRANE_SEQ[Math.floor(Math.max(0, elapsedMs) / step) % CRANE_SEQ.length]; }
   function craneFramesOk(){ return spriteOk("crane_f1") && spriteOk("crane_f2") && spriteOk("crane_f3") && spriteOk("crane_f4"); }
-  /* 鹤帧绘制：四帧全就绪才走帧动画，任一缺失返回 false 交回落链（单图 → 剪影） */
-  function drawCraneFrame(c, t, y){
+  /* 鹤帧绘制（v50 改签名：位置/尺寸/透明度/朝向由轨迹点位传入）：四帧全就绪才走帧动画，任一缺失返回 false 交回落链（单图 → 剪影） */
+  function drawCraneFrame(c, tNow, x, y, w, alpha, flip){
     if(!craneFramesOk()) return false;
-    const idx = craneFrameAt(t - (c.t0 || t));
-    return drawSprite("crane_f" + (idx + 1), c.x, y, 112, 0, 0.92, c.dir < 0);
+    const idx = craneFrameAt(tNow - (c.t0 || tNow), CRANE_FRAME_MS * (c.frameSlow || 1));
+    return drawSprite("crane_f" + (idx + 1), x, y, w, 0, alpha, flip);
+  }
+  /* ── v50 鹤轨迹池：十种轨迹共用单一参数化路径 cranePoint（进度 u → 点位）──
+     权重表（合计 100）：迎面稀有（3），平掠最常见（16）；每次出现抽一种，
+     方向 dir 随机（-1 时整体镜像 x，朝向按路径切线自动判定，盘旋绕圈也对）。
+     dur 为基准时长（毫秒，spawn 时再按屏宽微调）；frameSlow 放大帧步长 = 扇翅变慢 */
+  const CRANE_PATHS = [
+    { key: "flat",   w: 16, dur: 24000, frameSlow: 1    },   // ① 高空平掠
+    { key: "low",    w: 12, dur: 30000, frameSlow: 1.35 },   // ② 低空贴水滑翔（慢扇）
+    { key: "rise",   w: 10, dur: 22000, frameSlow: 1    },   // ③ 斜升
+    { key: "dive",   w: 10, dur: 22000, frameSlow: 1    },   // ④ 斜降
+    { key: "wave",   w: 12, dur: 26000, frameSlow: 1    },   // ⑤ 缓 S 形
+    { key: "circle", w: 10, dur: 34000, frameSlow: 1.15 },   // ⑥ 盘旋 1–1.5 圈再飞走
+    { key: "valley", w: 10, dur: 24000, frameSlow: 1.1  },   // ⑦ 俯冲拉升（U 形谷底）
+    { key: "cloud",  w: 8,  dur: 25000, frameSlow: 1    },   // ⑧ 穿云（中段沉雾渐隐）
+    { key: "away",   w: 7,  dur: 20000, frameSlow: 1.1  },   // ⑨ 远去（缩至 45% 渐隐）
+    { key: "toward", w: 3,  dur: 16000, frameSlow: 1    }    // ⑩ 迎面（稀有：50%→115%）
+  ];
+  const CRANE_WSUM = CRANE_PATHS.reduce((s, p) => s + p.w, 0);
+  function pickCranePath(rand){
+    let r = (rand != null ? rand : Math.random()) * CRANE_WSUM;
+    for(const p of CRANE_PATHS){ r -= p.w; if(r < 0) return p; }
+    return CRANE_PATHS[0];
+  }
+  const clamp01 = v => Math.max(0, Math.min(1, v));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const smooth01 = t => { t = clamp01(t); return t * t * (3 - 2 * t); };
+  /* 路径点：u∈[0,1] → {x, y, scale, alpha}（基准方向自左向右，未镜像）。
+     prm = {r1, r2, r3} 为生成时抽定的随机数（高度带/圈数等逐只不同） */
+  function cranePoint(key, u, w, h, prm){
+    const M = 70;
+    let x = -M + (w + 2 * M) * u, y = h * 0.16, scale = 1, alpha = 0.92;
+    switch(key){
+      case "low":
+        y = h * (0.64 + 0.08 * prm.r1); break;
+      case "rise":
+        y = lerp(h * 0.55, h * 0.10, smooth01(u)); break;
+      case "dive":
+        y = lerp(h * 0.10, h * 0.52, smooth01(u)); break;
+      case "wave":
+        y = h * (0.20 + 0.06 * prm.r1) + Math.sin(u * Math.PI * 2 * 1.6) * h * 0.05; break;
+      case "circle": {
+        const cx = w * (0.36 + 0.28 * prm.r1), cy = h * 0.26, rx = w * 0.16, ry = h * 0.10;
+        const sweep = Math.PI * 2 * (1 + 0.5 * prm.r2);                    // 绕 1–1.5 圈
+        const ex = cx + rx * Math.cos(Math.PI + sweep), ey = cy + ry * Math.sin(Math.PI + sweep);
+        if(u < 0.22){ const v = smooth01(u / 0.22); x = lerp(-M, cx - rx, v); y = lerp(cy + ry * 0.5, cy, v); }
+        else if(u > 0.78){ const v = smooth01((u - 0.78) / 0.22); x = lerp(ex, w + M, v); y = lerp(ey, cy - h * 0.05, v); }
+        else { const th = Math.PI + sweep * ((u - 0.22) / 0.56); x = cx + rx * Math.cos(th); y = cy + ry * Math.sin(th); }
+        break;
+      }
+      case "valley": {
+        const yT = h * 0.14, yB = h * (0.60 + 0.08 * prm.r1);
+        y = yT + (yB - yT) * (1 - Math.pow(2 * u - 1, 2)); break;          // U 形：两端高、中点触底
+      }
+      case "cloud": {
+        y = h * (0.18 + 0.05 * prm.r1);
+        const b = Math.sin(Math.PI * clamp01((u - 0.3) / 0.4));            // 中段（u .3–.7）沉雾包络
+        y += b * h * 0.05; alpha = 0.92 * (1 - 0.62 * b); break;           // 最低约 0.35
+      }
+      case "away": {
+        x = lerp(-M, w * 0.82, u);
+        y = lerp(h * 0.24, h * 0.14, u);
+        scale = lerp(1, 0.45, smooth01(u));                                // 飞向远山：等比缩小
+        alpha = 0.92 * (u < 0.6 ? 1 : 1 - (u - 0.6) / 0.4); break;         // 尾段渐隐
+      }
+      case "toward": {
+        const x0 = w * (0.30 + 0.25 * prm.r1);
+        x = lerp(x0, w + M, Math.pow(u, 1.12));                            // 自远处一点斜掠出屏
+        y = lerp(h * 0.18, h * 0.30, u) + Math.sin(u * Math.PI) * h * 0.02;
+        scale = lerp(0.5, 1.15, smooth01(u));                              // 由远及近：50%→115%
+        alpha = 0.92 * lerp(0.3, 1, smooth01(u * 1.6)); break;             // 雾中浮现
+      }
+      default: /* flat 高空平掠 */
+        y = h * (0.08 + 0.10 * prm.r1);
+    }
+    return { x, y, scale, alpha };
+  }
+  /* 生成一只鹤：抽轨迹 + 方向 + 随机参数；约 1/6 概率带一只伴鹤（mateLag 为
+     u 进度差——按半个身位 ≈56px 折算，伴鹤同轨迹晚这么多进度出发） */
+  function spawnCrane(t){
+    const def = pickCranePath();
+    const dur = def.dur * Math.max(0.8, Math.min(1.6, W / 420));
+    const mate = Math.random() < 1 / 6;
+    const mateLag = 56 / (W + 140);
+    return { kind: def.key, dir: Math.random() < 0.5 ? 1 : -1, t0: t, dur,
+      frameSlow: def.frameSlow, prm: { r1: Math.random(), r2: Math.random(), r3: Math.random() },
+      mate, mateLag, mateLagMs: mateLag * dur, ph: Math.random() * 6, bobPh: Math.random() * 6,
+      x: 0, y: 0 };
+  }
+  /* 按轨迹点位绘制一只（主鹤或伴鹤）：伴鹤小一号（70%）、略淡、帧相位错后半个身位 */
+  function drawCraneAt(c, t, u, isMate){
+    if(u < 0 || u > 1) return;
+    const pt = cranePoint(c.kind, u, W, H, c.prm);
+    const pt2 = cranePoint(c.kind, Math.min(1, u + 0.005), W, H, c.prm);
+    if(c.dir < 0){ pt.x = W - pt.x; pt2.x = W - pt2.x; }
+    const flip = (pt2.x - pt.x) < 0;                                       // 朝向 = 路径切线方向
+    const y = pt.y + Math.sin((c.bobPh || 0) + (isMate ? 0.8 : 0)) * 3.2;   // 滑翔浮沉（伴鹤相位错开）
+    const wdt = 112 * pt.scale * (isMate ? 0.7 : 1);
+    const alpha = Math.max(0, Math.min(1, pt.alpha * (isMate ? 0.9 : 1)));
+    const tF = t - (isMate ? (c.mateLagMs || 0) : 0);
+    if(drawCraneFrame(c, tF, pt.x, y, wdt, alpha, flip)) return;
+    if(drawSprite("crane", pt.x, y, wdt, 0, alpha, flip)) return;
+    const ox = c.x, oy = c.y, od = c.dir;                                  // 剪影兜底：借位绘制（固定剪影尺寸，不随 scale）
+    c.x = pt.x; c.y = y; c.dir = flip ? -1 : 1;
+    drawCrane(c, tF);
+    c.x = ox; c.y = oy; c.dir = od;
   }
   /* 贴图绘制：居中、宽 w（高按原图比例）、旋转 rot、水平翻转 flip、纵向收放 yScale；成功返回 true */
   function drawSprite(k, x, y, w, rot, alpha, flip, yScale){
@@ -124,10 +244,81 @@ v43：粒子贴图化（圆圆 2026-12-03 亲生成五元素素材：莲瓣/光�
     }catch(e){ return false; }
   }
   function curMood(){ return (mood === "gate" && atSnowPlace()) ? "snow" : mood; }
+  /* ── v50 灵光行为分化：常驻灵光按心情权重抽行为（流星/萤火/坠光/升光）──
+     配比口径：幽冥坠光多（鬼火沉降）、水边（rain 云梦/ flora 万花谷）升光多、
+     坊市流星多（灯火窜动）、雪境坠光次多；萤火 everywhere 保底久留 */
+  const MOTE_MIX = {
+    gate:   { streak: 0.30, firefly: 0.35, fall: 0.15, rise: 0.20 },
+    flora:  { streak: 0.22, firefly: 0.38, fall: 0.12, rise: 0.28 },
+    nether: { streak: 0.18, firefly: 0.27, fall: 0.45, rise: 0.10 },
+    market: { streak: 0.38, firefly: 0.32, fall: 0.10, rise: 0.20 },
+    rain:   { streak: 0.18, firefly: 0.27, fall: 0.25, rise: 0.30 },
+    snow:   { streak: 0.20, firefly: 0.35, fall: 0.30, rise: 0.15 }
+  };
+  function pickMoteKind(moodKey, rand){
+    const mix = MOTE_MIX[moodKey] || MOTE_MIX.gate;
+    let r = (rand != null ? rand : Math.random());
+    for(const k of ["streak", "firefly", "fall", "rise"]){ r -= (mix[k] || 0); if(r < 0) return k; }
+    return "firefly";
+  }
+  /* 行为专属字段初始化（spawn 与重生共用；init=true 时生命周期随机错峰，避免同批齐生齐灭） */
+  function initMoteKind(p, init){
+    p.sub = Math.floor(Math.random() * 3);          // 流星子型：0 直掠 / 1 微弧 / 2 一闪即逝
+    p.life = 0; p.lifeMax = 1; p.svx = 0; p.svy = 0;
+    if(p.kind === "streak"){
+      const sp = p.sub === 2 ? 3.4 + Math.random() * 1.6 : 1.7 + Math.random() * 1.3;
+      const ang = (Math.random() - 0.5) * 0.5, dirS = Math.random() < 0.5 ? 1 : -1;
+      p.svx = Math.cos(ang) * sp * dirS;
+      p.svy = Math.sin(ang) * sp * 0.4;
+      p.lifeMax = p.sub === 2 ? 34 + Math.random() * 26 : 110 + Math.random() * 90;
+      p.life = init ? Math.random() * p.lifeMax : p.lifeMax;
+      if(!init && W > 0){ p.x = p.svx > 0 ? -8 : W + 8; p.y = Math.random() * H * 0.7; }
+    } else if(p.kind === "fall"){
+      p.lifeMax = 380 + Math.random() * 260;
+      p.life = init ? Math.random() * p.lifeMax : p.lifeMax;
+      if(!init && H > 0){ p.y = -8; p.x = Math.random() * W; }
+    } else if(p.kind === "rise"){
+      if(!init && H > 0){ p.y = H + 8; p.x = Math.random() * W; }
+    }
+    return p;
+  }
+  /* 单步运动（纯函数式：只动 p 的位置/相位/生命，返回本帧透明度乘子；
+     需重生时置 p._dead，调用方负责 Object.assign 重生——便于桩测采样） */
+  function moteStep(p, S, w, h){
+    p.ph += p.ps * 16 * S;
+    let alphaMul = 1;
+    if(p.kind === "streak"){
+      p.life -= S;
+      p.x += p.svx * S; p.y += p.svy * S;
+      if(p.sub === 1) p.y += Math.sin(p.life * 0.11) * 0.35 * S;          // 微弧：垂向正弦微弯
+      const lf = Math.max(0, p.life / p.lifeMax);
+      alphaMul = Math.sin(Math.PI * (1 - lf));                            // 两端淡入淡出
+      if(p.life <= 0 || p.x < -16 || p.x > w + 16 || p.y < -16 || p.y > h + 16) p._dead = true;
+    } else if(p.kind === "fall"){
+      p.life -= S;
+      p.x += (p.vx * 0.4 + Math.sin(p.ph * 0.7) * 0.05) * S;
+      p.y += p.vy * S;
+      alphaMul = 0.25 + 0.75 * Math.max(0, p.life / p.lifeMax);           // 边落边淡
+      if(p.life <= 0 || p.y > h + 10) p._dead = true;
+    } else if(p.kind === "rise"){
+      p.wph += 0.016 * p.ws * S;
+      p.x += (p.vx * 0.4 + Math.sin(p.wph) * 0.16) * S;                   // 气泡式横摆
+      p.y -= p.vy * S;
+      alphaMul = 0.75 + 0.25 * Math.sin(p.ph * 1.4);                      // 轻呼吸
+      if(p.y < -10 || p.x < -10 || p.x > w + 10) p._dead = true;
+    } else { /* firefly 萤火缓飘：不规则游走，久留（窜动已归 streak，不再 dash） */
+      p.wph += 0.016 * p.ws * S;
+      const mx = p.vx + Math.sin(p.wph) * 0.22 + Math.sin(p.ph) * 0.10;
+      const my = -p.vy + Math.cos(p.wph * 0.8) * 0.10;
+      p.x += mx * S; p.y += my * S;
+      if(p.y < -8 || p.y > h + 8 || p.x < -8 || p.x > w + 8) p._dead = true;
+    }
+    return alphaMul;
+  }
   function spawn(init){
     const c = palette()[Math.floor(Math.random() * palette().length)];
     const spore = curMood() === "nether";
-    return {
+    const p = {
       x: Math.random() * W,
       y: init ? Math.random() * H : (curMood() === "market" ? Math.random() * H : H + 6),
       r: spore ? 1.6 + Math.random() * 2.6 : 0.8 + Math.random() * 2.1,
@@ -138,32 +329,55 @@ v43：粒子贴图化（圆圆 2026-12-03 亲生成五元素素材：莲瓣/光�
       wph: Math.random() * Math.PI * 2,          // 游走相位（②不规则游走）
       ws: 0.5 + Math.random() * 0.9,             // 游走频率
       a: 0.25 + Math.random() * 0.5,
-      dashIn: 200 + Math.random() * 420,         // ②偶尔窜一下：倒计时（帧）
+      dashIn: 200 + Math.random() * 420,         // （旧字段保留占位：窜动已由 v50 streak 行为接管，firefly 不再读它）
       dash: 0, dvx: 0, dvy: 0,
-      c
+      c,
+      kind: pickMoteKind(curMood()),             // v50：行为（流星/萤火/坠光/升光）
+      _dead: false
     };
+    /* 坠光/升光的速度语义与萤火不同（fall 沉落 0.10–0.26、rise 浮起 0.08–0.22），在此覆写 vy */
+    if(p.kind === "fall") p.vy = 0.10 + Math.random() * 0.16;
+    else if(p.kind === "rise") p.vy = 0.08 + Math.random() * 0.14;
+    return initMoteKind(p, init);
   }
+  /* ── v50 姿态摇摆角：慢正弦、封顶小角度（花瓣 ±12°、雪 ±15°，叶再 ×0.85）──
+     旧版 rot 按 rs 每帧累加、无界打转，是「像在转圈」的病根；新版角度只是相位的
+     函数，永远回摆、绝不整圈。位置则恒速平移：vx/vy 逐粒抽定后整程不变 */
+  const SWAY_MAX = { petal: 12 * Math.PI / 180, snow: 15 * Math.PI / 180 };
+  function swayAngle(ph, max){ return Math.sin(ph) * (max || SWAY_MAX.petal); }
   function spawnPetal(init){
     const cols = PETAL_COLORS[curMood()] || PETAL_COLORS.gate;
     return {
       x: Math.random() * W,
       y: init ? Math.random() * H : -12,
-      baseX: 0,                                   // 正弦轨迹基准（spawn 后校准）
+      vx: (Math.random() - 0.5) * 0.22,           // 恒定横移（逐粒微差，整程不变）
+      vy: 0.16 + Math.random() * 0.26,            // 恒定缓落
+      swayPh: Math.random() * Math.PI * 2,        // 姿态摇摆相位（慢周期）
+      swaySp: 0.006 + Math.random() * 0.008,      // 摇摆角速度（慢）
+      swayMul: 1,                                 // 摇摆幅倍率（叶 0.85）
+      flipPh: Math.random() * Math.PI * 2,        // 翻面相位（与摇摆脱钩、更慢更浅）
       r: 3 + Math.random() * 3.4,                 // 瓣长（半轴）
-      vy: 0.16 + Math.random() * 0.26,            // 缓落
-      ph: Math.random() * Math.PI * 2,
-      ps: 0.006 + Math.random() * 0.012,          // 摆动/翻转相位
-      amp: 16 + Math.random() * 20,               // ①波浪轨迹振幅
-      rot: Math.random() * Math.PI * 2,
-      rs: (Math.random() - 0.5) * 0.02,           // ①打旋（比 v11 快一档，仍克制）
       a: 0.32 + Math.random() * 0.36,
       trail: [],                                  // ①拖尾：最近数帧位置
       c: cols[Math.floor(Math.random() * cols.length)]
     };
   }
+  /* 花瓣/叶共用单步：恒速平移 + 相位推进，返回 {rot, fl, dead}（dead 时调用方重生） */
+  function petalStep(p, S, w, h){
+    p.swayPh += p.swaySp * 16 * S;
+    p.flipPh += p.swaySp * 0.6 * 16 * S;
+    p.x += p.vx * S;
+    p.y += p.vy * S;
+    return {
+      rot: swayAngle(p.swayPh) * (p.swayMul || 1),
+      fl: 0.45 + 0.55 * Math.abs(Math.sin(p.flipPh)),
+      dead: p.y > h + 14 || p.x < -40 || p.x > w + 40
+    };
+  }
   function spawnLeaf(init){
     const p = spawnPetal(init);
-    p.rs = (Math.random() - 0.5) * 0.012;          // 叶打旋比花瓣更慢
+    p.swayMul = 0.85;                             // 叶摇摆比花瓣更收
+    p.swaySp = 0.004 + Math.random() * 0.006;     // 也更慢
     p.vy = 0.13 + Math.random() * 0.2;
     return p;
   }
@@ -171,17 +385,20 @@ v43：粒子贴图化（圆圆 2026-12-03 亲生成五元素素材：莲瓣/光�
     return {
       x: Math.random() * W,
       y: init ? Math.random() * H : -10,
-      baseX: 0,
-      r: 3 + Math.random() * 3,                     // 映射到 SPRITE_SIZE.snow 7–11px
-      vy: 0.10 + Math.random() * 0.16,              // 雪落更缓
-      ph: Math.random() * Math.PI * 2,
-      ps: 0.005 + Math.random() * 0.008,
-      amp: 8 + Math.random() * 12,                  // 轻摆
-      rot: Math.random() * Math.PI * 2,
-      rs: (Math.random() - 0.5) * 0.008,             // 极慢自转
+      vx: (Math.random() - 0.5) * 0.08,           // 恒定微横移
+      vy: 0.10 + Math.random() * 0.16,            // 雪落更缓（恒定）
+      swayPh: Math.random() * Math.PI * 2,
+      swaySp: 0.004 + Math.random() * 0.006,      // 极慢姿态摇摆
+      r: 3 + Math.random() * 3,                   // 映射到 SPRITE_SIZE.snow 7–11px
       a: 0.30 + Math.random() * 0.3,
       c: "226,238,248"
     };
+  }
+  function snowStep(p, S, w, h){
+    p.swayPh += p.swaySp * 16 * S;
+    p.x += p.vx * S;
+    p.y += p.vy * S;
+    return { rot: swayAngle(p.swayPh, SWAY_MAX.snow), dead: p.y > h + 12 || p.x < -30 || p.x > w + 30 };
   }
   function spawnDrop(init){
     return { x: Math.random() * (W + 40) - 20, y: init ? Math.random() * H : -14,
@@ -216,11 +433,11 @@ v43：粒子贴图化（圆圆 2026-12-03 亲生成五元素素材：莲瓣/光�
       let cut = ambient.length - tg.mote;
       parts = parts.filter(p => { if(!p.burst && cut > 0){ cut--; return false; } return true; });
     }
-    while(petals.length < tg.petal){ const p = spawnPetal(true); p.baseX = p.x; petals.push(p); }
+    while(petals.length < tg.petal) petals.push(spawnPetal(true));
     if(petals.length > tg.petal) petals.length = tg.petal;
-    while(leaves.length < tg.leaf){ const p = spawnLeaf(true); p.baseX = p.x; leaves.push(p); }
+    while(leaves.length < tg.leaf) leaves.push(spawnLeaf(true));
     if(leaves.length > tg.leaf) leaves.length = tg.leaf;
-    while(snows.length < tg.snow){ const p = spawnSnow(true); p.baseX = p.x; snows.push(p); }
+    while(snows.length < tg.snow) snows.push(spawnSnow(true));
     if(snows.length > tg.snow) snows.length = tg.snow;
     while(drops.length < tg.drop) drops.push(spawnDrop(true));
     if(drops.length > tg.drop) drops.length = tg.drop;
@@ -331,18 +548,16 @@ v43：粒子贴图化（圆圆 2026-12-03 亲生成五元素素材：莲瓣/光�
         s.x += s.vx * S; s.y += s.vy * S;
         if(s.x - 90 > W){ streak = null; nextStreakAt = t + 6000 + Math.random() * 9000; }
       }
-      /* ④ 仙鹤掠影（主页彩蛋，40~85 秒一只） */
-      if(!crane && t > nextCraneAt){
-        const dir = Math.random() < 0.5 ? 1 : -1;
-        crane = { x: dir > 0 ? -46 : W + 46, y: H * (0.10 + Math.random() * 0.13), dir, vx: (W + 120) / 1050, ph: Math.random() * 6, t0: t };
-      }
+      /* ④ 仙鹤掠影（主页彩蛋，40~85 秒一只；v50：轨迹池十种 + 约 1/6 双鹤） */
+      if(!crane && t > nextCraneAt) crane = spawnCrane(t);
       if(crane){
-        crane.x += crane.vx * crane.dir * S;
-        /* 鹤帧动画优先（四帧扇翅），未就绪回落 v43 单图贴图，再回落原剪影路径；上下浮动模拟滑翔不变 */
-        crane.bobPh = (crane.bobPh || 0) + 0.016 * S;
-        const bobY = Math.sin(crane.bobPh) * 3.2;
-        if(!drawCraneFrame(crane, t, crane.y + bobY) && !drawSprite("crane", crane.x, crane.y + bobY, 112, 0, 0.92, crane.dir < 0)) drawCrane(crane, t);
-        if(crane.x < -70 || crane.x > W + 70){ crane = null; nextCraneAt = t + 40000 + Math.random() * 45000; }
+        const u = (t - crane.t0) / crane.dur;
+        if(u >= 1){ crane = null; nextCraneAt = t + 40000 + Math.random() * 45000; }
+        else {
+          crane.bobPh = (crane.bobPh || 0) + 0.016 * S;
+          if(crane.mate) drawCraneAt(crane, t, u - crane.mateLag, true);   // 伴鹤先画（在后/在下）
+          drawCraneAt(crane, t, u, false);
+        }
       }
       /* ⑤ 水面涟漪（主页下方莲池） */
       if(t > nextRippleAt){
@@ -373,29 +588,20 @@ v43：粒子贴图化（圆圆 2026-12-03 亲生成五元素素材：莲瓣/光�
       ctx.lineWidth = 1;
       ctx.stroke();
     }
-    /* ② 萤火灵光：游走 + 脉动 + 偶窜 */
+    /* ② 灵光（v50 行为分化：流星/萤火/坠光/升光，运动走 moteStep；迸发粒子仍旧轨） */
     parts = parts.filter(p => p.burst ? (p.burst -= S) > 0 : true);
     for(const p of parts){
       if(p.burst){
         p.x += p.vx * S; p.y += p.vy * S; p.vy += 0.012 * S; const fr = Math.pow(0.985, S); p.vx *= fr; p.vy *= fr;
       } else {
-        p.ph += p.ps * 16 * S;
-        p.wph += 0.016 * p.ws * S;
-        let mx = p.vx + Math.sin(p.wph) * 0.22 + Math.sin(p.ph) * 0.10;
-        let my = -p.vy + Math.cos(p.wph * 0.8) * 0.10;
-        if(p.dash > 0){ p.dash -= S; mx += p.dvx * (p.dash / 12); my += p.dvy * (p.dash / 12); }
-        else if((p.dashIn -= S) <= 0){
-          const ang = Math.random() * Math.PI * 2, sp = 1.5 + Math.random() * 1.6;
-          p.dvx = Math.cos(ang) * sp; p.dvy = Math.sin(ang) * sp; p.dash = 12;
-          p.dashIn = 260 + Math.random() * 480;
-        }
-        p.x += mx * S; p.y += my * S;
-        if(p.y < -8 || p.y > H + 8 || p.x < -8 || p.x > W + 8) Object.assign(p, spawn(false));
+        const alphaMul = moteStep(p, S, W, H);
+        if(p._dead) Object.assign(p, spawn(false));
+        p._alphaMul = alphaMul;
       }
       const tw = p.burst ? Math.min(1, p.burst / 30)
         : curMood() === "market" ? 0.35 + 0.65 * Math.abs(Math.sin(p.ph * 1.6))   // 灯火忽明忽暗更明显
         : 0.45 + 0.55 * Math.sin(p.ph * 2);                                       // 脉动
-      const alpha = Math.max(0, p.a * tw);
+      const alpha = Math.max(0, p.a * tw * (p.burst ? 1 : (p._alphaMul != null ? p._alphaMul : 1)));
       if(p.burst){
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
@@ -406,6 +612,10 @@ v43：粒子贴图化（圆圆 2026-12-03 亲生成五元素素材：莲瓣/光�
       /* v43：常驻灵光贴图绘制（fx_mote 柔光点），alpha 钳制 SPRITE_ALPHA_MAX；贴图未就绪回落圆点 */
       const mSize = SPRITE_SIZE.mote[0] + Math.min(1, Math.max(0, (p.r - 0.8) / 2.1)) * (SPRITE_SIZE.mote[1] - SPRITE_SIZE.mote[0]);
       const mAlpha = Math.min(SPRITE_ALPHA_MAX, alpha);
+      if(p.kind === "streak"){   /* v50：流星短拖尾——两颗残影沿速度反方向递减（贴图缺失时自动 no-op） */
+        drawSprite("mote", p.x - p.svx * 2.2, p.y - p.svy * 2.2, mSize * 0.8, 0, mAlpha * 0.35);
+        drawSprite("mote", p.x - p.svx * 4.4, p.y - p.svy * 4.4, mSize * 0.6, 0, mAlpha * 0.18);
+      }
       let drawn = false;
       if(curMood() === "nether"){                                                 // 孢子：大号低透作光晕 + 本体
         drawn = drawSprite("mote", p.x, p.y, mSize * 2.1, 0, mAlpha * 0.4);
@@ -424,18 +634,14 @@ v43：粒子贴图化（圆圆 2026-12-03 亲生成五元素素材：莲瓣/光�
         ctx.fill();
       }
     }
-    /* ① 花瓣拉丝：正弦轨迹 + 翻面打旋 + 渐淡拖尾（v43：贴图绘制优先，翻面以纵向收放模拟） */
+    /* ① 花瓣（v50：恒速平移飘移 + 姿态慢摇摆，运动走 petalStep；拖尾沿行进方向自然成串） */
     for(const p of petals){
-      p.ph += p.ps * 16 * S;
-      p.rot += p.rs * 16 * S;
-      p.y += p.vy * S;
-      p.baseX += (curMood() === "flora" ? 0.05 : 0.02) * Math.sin(p.ph * 0.5) * S;
-      p.x = p.baseX + Math.sin(p.ph) * p.amp;
-      if(p.y > H + 14 || p.baseX < -40 || p.baseX > W + 40){ Object.assign(p, spawnPetal(false)); p.baseX = p.x; p.trail = []; }
-      const fl = 0.35 + 0.65 * Math.abs(Math.sin(p.ph));   // 翻面收放
-      const tw = 0.6 + 0.4 * Math.sin(p.ph * 1.7);
+      const stp = petalStep(p, S, W, H);
+      if(stp.dead){ Object.assign(p, spawnPetal(false)); p.trail = []; }
+      const rot = stp.rot, fl = stp.fl;
+      const tw = 0.6 + 0.4 * Math.sin(p.flipPh * 1.7);
       /* 拖尾：旧位置以递减透明度重绘（流光拉丝） */
-      p.trail.push({ x: p.x, y: p.y, rot: p.rot, fl });
+      p.trail.push({ x: p.x, y: p.y, rot, fl });
       if(p.trail.length > 5) p.trail.shift();
       const pW = SPRITE_SIZE.petal[0] + Math.min(1, Math.max(0, (p.r - 3) / 3.4)) * (SPRITE_SIZE.petal[1] - SPRITE_SIZE.petal[0]);
       const pAlpha = Math.min(SPRITE_ALPHA_MAX, p.a * tw);
@@ -445,7 +651,7 @@ v43：粒子贴图化（圆圆 2026-12-03 亲生成五元素素材：莲瓣/光�
           const g = p.trail[k], ga = (k + 1) / p.trail.length * 0.13;
           drawSprite("petal", g.x, g.y, pW, g.rot, ga, false, 0.45 + 0.55 * g.fl);
         }
-        drawn = drawSprite("petal", p.x, p.y, pW, p.rot, pAlpha, false, 0.45 + 0.55 * fl);
+        drawn = drawSprite("petal", p.x, p.y, pW, rot, pAlpha, false, 0.45 + 0.55 * fl);
       }
       if(!drawn){
         for(let k = 0; k < p.trail.length - 1; k++){
@@ -456,7 +662,7 @@ v43：粒子贴图化（圆圆 2026-12-03 亲生成五元素素材：莲瓣/光�
         }
         ctx.save();
         ctx.translate(p.x, p.y);
-        ctx.rotate(p.rot);
+        ctx.rotate(rot);
         ctx.beginPath();
         ctx.ellipse(0, 0, p.r, p.r * 0.58 * fl, 0, 0, Math.PI * 2);
         ctx.fillStyle = `rgba(${p.c},${pAlpha.toFixed(3)})`;
@@ -464,22 +670,18 @@ v43：粒子贴图化（圆圆 2026-12-03 亲生成五元素素材：莲瓣/光�
         ctx.restore();
       }
     }
-    /* v43 绿叶（仅 flora 林/谷氛围）：与花瓣同轨迹、无拖尾、打旋更慢 */
+    /* v43 绿叶（仅 flora 林/谷氛围）：与花瓣同运动模型（petalStep）、无拖尾、摇摆更收更慢 */
     for(const p of leaves){
-      p.ph += p.ps * 16 * S;
-      p.rot += p.rs * 16 * S;
-      p.y += p.vy * S;
-      p.baseX += 0.04 * Math.sin(p.ph * 0.5) * S;
-      p.x = p.baseX + Math.sin(p.ph) * p.amp;
-      if(p.y > H + 14 || p.baseX < -40 || p.baseX > W + 40){ Object.assign(p, spawnLeaf(false)); p.baseX = p.x; p.trail = []; }
-      const fl = 0.4 + 0.6 * Math.abs(Math.sin(p.ph));
-      const tw = 0.6 + 0.4 * Math.sin(p.ph * 1.7);
+      const stp = petalStep(p, S, W, H);
+      if(stp.dead){ Object.assign(p, spawnLeaf(false)); p.trail = []; }
+      const rot = stp.rot, fl = stp.fl;
+      const tw = 0.6 + 0.4 * Math.sin(p.flipPh * 1.7);
       const lW = SPRITE_SIZE.leaf[0] + Math.min(1, Math.max(0, (p.r - 3) / 3.4)) * (SPRITE_SIZE.leaf[1] - SPRITE_SIZE.leaf[0]);
       const lAlpha = Math.min(SPRITE_ALPHA_MAX, p.a * tw);
-      if(!drawSprite("leaf", p.x, p.y, lW, p.rot, lAlpha, false, 0.45 + 0.55 * fl)){
+      if(!drawSprite("leaf", p.x, p.y, lW, rot, lAlpha, false, 0.45 + 0.55 * fl)){
         ctx.save();
         ctx.translate(p.x, p.y);
-        ctx.rotate(p.rot);
+        ctx.rotate(rot);
         ctx.beginPath();
         ctx.ellipse(0, 0, p.r, p.r * 0.5 * fl, 0, 0, Math.PI * 2);
         ctx.fillStyle = `rgba(110,152,92,${lAlpha.toFixed(3)})`;
@@ -487,17 +689,13 @@ v43：粒子贴图化（圆圆 2026-12-03 亲生成五元素素材：莲瓣/光�
         ctx.restore();
       }
     }
-    /* v43 雪花（仅雪境 snow 氛围）：缓落轻摆、极慢自转 */
+    /* v43 雪花（仅雪境 snow 氛围）：恒速缓落 + 极慢姿态摇摆（snowStep） */
     for(const p of snows){
-      p.ph += p.ps * 16 * S;
-      p.rot += p.rs * 16 * S;
-      p.y += p.vy * S;
-      p.baseX += 0.015 * Math.sin(p.ph * 0.5) * S;
-      p.x = p.baseX + Math.sin(p.ph) * p.amp;
-      if(p.y > H + 12 || p.baseX < -30 || p.baseX > W + 30){ Object.assign(p, spawnSnow(false)); p.baseX = p.x; }
+      const stp = snowStep(p, S, W, H);
+      if(stp.dead) Object.assign(p, spawnSnow(false));
       const sW = SPRITE_SIZE.snow[0] + Math.min(1, Math.max(0, (p.r - 3) / 3)) * (SPRITE_SIZE.snow[1] - SPRITE_SIZE.snow[0]);
-      const sAlpha = Math.min(SPRITE_ALPHA_MAX, p.a * (0.7 + 0.3 * Math.sin(p.ph * 1.3)));
-      if(!drawSprite("snow", p.x, p.y, sW, p.rot, sAlpha)){
+      const sAlpha = Math.min(SPRITE_ALPHA_MAX, p.a * (0.7 + 0.3 * Math.sin(p.swayPh * 1.3)));
+      if(!drawSprite("snow", p.x, p.y, sW, stp.rot, sAlpha)){
         ctx.beginPath();
         ctx.arc(p.x, p.y, sW / 3.2, 0, Math.PI * 2);
         ctx.fillStyle = `rgba(226,238,248,${sAlpha.toFixed(3)})`;
@@ -546,9 +744,19 @@ v43：粒子贴图化（圆圆 2026-12-03 亲生成五元素素材：莲瓣/光�
     },
     burstAt(cxRatio, cyRatio){ if(canvas) burst(W * (cxRatio || 0.5), H * (cyRatio || 0.42)); },
     resize,
-    _debug(){ return { scene, mood, effMood: curMood(), densityScale, parts: parts.length, petals: petals.length, leaves: leaves.length, snows: snows.length, drops: drops.length, ripples: ripples.length, ribbons: ribbons.length, fogs: fogs.length, crane: !!crane,
+    _debug(){ return { scene, mood, effMood: curMood(), densityScale, parts: parts.length, petals: petals.length, leaves: leaves.length, snows: snows.length, drops: drops.length, ripples: ripples.length, ribbons: ribbons.length, fogs: fogs.length, crane: !!crane, craneKind: crane ? crane.kind : null, craneMate: !!(crane && crane.mate),
       sprites: { petal: spriteOk("petal"), mote: spriteOk("mote"), leaf: spriteOk("leaf"), snow: spriteOk("snow"), crane: spriteOk("crane"),
         craneF: ["crane_f1", "crane_f2", "crane_f3", "crane_f4"].filter(k => spriteOk(k)).length } }; },
-    _craneFrameAt(ms){ return craneFrameAt(ms); }
+    _craneFrameAt(ms){ return craneFrameAt(ms); },
+    /* v50 桩测出口：轨迹点位（含镜像）、权重表、灵光行为采样、花瓣/雪单步 */
+    _cranePoint(key, u, w, h, prm, dir){ const pt = cranePoint(key, u, w, h, prm || { r1: .5, r2: .5, r3: .5 }); if(dir < 0) pt.x = w - pt.x; return pt; },
+    _craneKinds(){ return CRANE_PATHS.map(p => ({ key: p.key, w: p.w, dur: p.dur, frameSlow: p.frameSlow })); },
+    _pickCraneKind(rand){ return pickCranePath(rand).key; },
+    _moteMix: MOTE_MIX,
+    _pickMoteKind(moodKey, rand){ return pickMoteKind(moodKey, rand); },
+    _moteStep: moteStep,
+    _swayAngle: swayAngle,
+    _petalStep: petalStep,
+    _snowStep: snowStep
   };
 })();
