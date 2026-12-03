@@ -1095,3 +1095,41 @@ button .ic{pointer-events:none}
    透明底 + 浅金描边的小圆钮，与 .toast 的深玉底同族色，不另起一套视觉 */
 .toast .toast-retry{margin-left:10px;background:transparent;color:#E8D19A;border:1px solid var(--gold-l);border-radius:999px;padding:2px 12px;font-size:.8rem;cursor:pointer;font-family:inherit;vertical-align:middle}
 .toast .toast-retry:active{background:rgba(212,175,55,.18)}
+
+/* ═══════════ v34 定点修复（2026-12-03，圆圆真机截图反馈）═══════════
+   ① 姓名牌文字溢出：「金丹初期 · 青云宗」末字被铭牌右端尖角吃掉。铭牌盒
+      本体是 flex 剩余宽、加不动，加宽落在铭牌图上——.tb-namebox::before
+      宽由 (100%+19px) 放大 1.18 倍，并以 55vw−94px 封顶（牌左缘在视口
+      x≈94px 处，封顶后牌右缘 ≤55% 视口宽，不撞右上资源条）；文字块左移
+      6px 对位写字区起点（牌宽 104–122px 时写字区起点 11% ≈ 牌左 +11.4–
+      13.4px，现文字起点在牌左 +19px，左移 6px 后 ≈ +13px）；.tb-realm
+      字号 .64→.60rem、字距 .04→−.05em。最长串「渡劫后期 · 御兽山庄」
+      宽度测算见 BUILD_NOTES 的 v34 条目。
+   ② 系统标签被「新」钮压住：.rail 为 top:118px 锚定，纯给底部加 padding
+      抬不起末项，70px 量级由「底部留白 70px + 全栏均匀微压缩」共同实现：
+      gap 18→13（−20）、图标 50→45（−25）、标签行高 1.55→1.42 且上下
+      padding 2→1（−17.5）、末项 margin-top −8（末档间距留 5px、不重叠，
+      −8），系统钮底缘合计上抬 ≈70px；rail 顶部对齐（top:118）与系统000
+      球位置不动，其余按钮间距为均匀收紧、非单独改某两钮之间。
+   ③ 任务卷轴 quest_scroll.png 已重抠（素材层，见 BUILD_NOTES 的 v34
+      条目）：产物高 549→548，.quest-tracker 的 aspect-ratio 同步改
+      1024/548，免 100%/100% 背景拉伸。
+   ④ 资源条不变形：res_frame 原图比例 5.36（1024×191），v31 把它纵向拉
+      伸约 1.34 倍塞进 128×32、云纹被拉变形。本轮 .res-chip 改按自然比例
+      定尺寸 150×28（比例 5.357，与原图差 0.07%、不再拉伸）；图标
+      18→16px、数值与标签字号略缩；内腔垫 ::before 的 inset 按内腔实测
+      分数（x 7.9%–91.8% / y 16.8%–81.7%）重对位。两条仍在 .tb-res 里
+      右对齐（align-items:flex-end 不动）。 */
+.tb-namebox::before{width:calc((100% + 19px) * 1.18);max-width:calc(55vw - 94px)}
+.tb-name,.tb-realm{margin-left:-6px}
+.tb-realm{font-size:.60rem;letter-spacing:-.05em}
+.rail{padding-bottom:70px;gap:13px}
+.rail-ico-img{width:45px;height:45px}
+.rail-label{line-height:1.42;padding:1px 9px}
+.rail-btn:last-child{margin-top:-8px}
+.quest-tracker{aspect-ratio:1024/548}
+.res-chip{width:150px;height:28px;padding:1px 9% 1px 10%;font-size:.72rem}
+.res-chip::before{left:8%;right:8.5%;top:16.8%;bottom:18.3%}
+.res-chip .res-ico-img{width:16px;height:16px}
+.res-chip .res-lab{font-size:.64rem}
+.res-chip b{font-size:.78rem}
