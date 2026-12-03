@@ -12,6 +12,131 @@ AI 回传的一切数值都只是「提议」，必须经本文件的区间校�
 const LIM = { affDaily:5, affMajor:20, expMin:-50, expMax:200, joyMin:-100, joyMax:200, stone:10000, days:30};
 const clamp = (v,a,b)=> Math.max(a, Math.min(b, v));
 
+/* ═══════════ v14：宗门阵营 ═══════════
+判别只看宗门（拜入即定营），不设个人善恶轴。玩家阵营供快照与好感初始修正用。 */
+function playerCamp(state){ return state.card.route === "rogue" ? "" : campOfSect(state.card.sect); }
+function campsOpposed(a, b){ return (a === "正道" && b === "魔道") || (a === "魔道" && b === "正道"); }
+
+/* ═══════════ v14：属性影响判定表（代码判定，公式汇总见 BUILD_NOTES 第 46 条） ═══════════
+十维里没有独立的「体魄 / 神识 / 气运」三项，按下述代行口径执行（判定表注已写明）：
+体魄 := 体态（体格） / 神识 := 敏感（感知） / 气运 := 道心（心境澄明则气运自生）。 */
+const attrOf = (state, n)=> state.card.attrs[n] != null ? state.card.attrs[n] : 50;
+/* 资质 → 修炼收益倍率：修为正向收益 ×(0.7 + 资质/100)，资质 10→×0.80 / 50→×1.20 / 99→×1.69 */
+function expGainMult(state){ return 0.7 + attrOf(state, "资质") / 100; }
+/* 资质 → 大境界突破成功率%：60 + (资质-50)/2，钳制 [35, 90]；小阶进阶仍自动 */
+function breakthroughChance(state){ return clamp(60 + (attrOf(state, "资质") - 50) / 2, 35, 90); }
+/* 修为落账统一入口：正向收益先过资质倍率，再走进阶/突破判定；notes 收集玩家可见的结算行 */
+function grantExp(state, base, notes){
+  const push = s => { if(notes) notes.push(s); };
+  let d = base, mult = 1;
+  if(d > 0){ mult = expGainMult(state); d = Math.round(d * mult); }
+  state.exp += d;
+  if(d) push(`修为${d > 0 ? "+" : ""}${d}${d > 0 && mult !== 1 ? `（资质收益 ×${mult.toFixed(2)}）` : ""}`);
+  let guard = 0;
+  while(state.exp >= expMaxFor(state.realmIdx, state.stageIdx) && guard++ < 9){
+    if(state.stageIdx < 2){
+      state.exp -= expMaxFor(state.realmIdx, state.stageIdx);
+      state.stageIdx++;
+      const msg = `境界提升至 ${REALMS[state.realmIdx]}${REALM_STAGES[state.stageIdx]}！`;
+      push(msg); state.memory.long.push(msg);
+    } else if(state.realmIdx < REALMS.length - 1){
+      /* 大境界突破要过成功率关（资质定）；失败不掉境界、不伤道基——无死局：
+         修为停在六成，攒满再试；突破计数只在成功时 +1（主线触发读它） */
+      const ch = breakthroughChance(state);
+      if(Math.random() * 100 < ch){
+        state.exp -= expMaxFor(state.realmIdx, state.stageIdx);
+        state.realmIdx++; state.stageIdx = 0;
+        if(state.stats) state.stats.breakthroughs++;
+        const msg = `突破成功，境界提升至 ${REALMS[state.realmIdx]}${REALM_STAGES[state.stageIdx]}！`;
+        push(msg); state.memory.long.push(msg);
+      } else {
+        state.exp = Math.floor(expMaxFor(state.realmIdx, state.stageIdx) * 0.6);
+        push(`冲击${REALMS[state.realmIdx + 1]}未成（成功率约 ${Math.round(ch)}%，由资质决定），修为停在六成，根基未损，攒满可再试。`);
+        state.memory.long.push(`冲击${REALMS[state.realmIdx + 1]}未成，根基未损。`);
+        break;
+      }
+    } else { state.exp = expMaxFor(state.realmIdx, state.stageIdx); break; }
+  }
+  if(state.exp < 0) state.exp = 0;
+  return d;
+}
+/* 时间流逝的被动结算（由 state.advanceTime 在推进后调用）：
+灵力 → 修炼效率：每流逝 1 天积累修为 floor(灵力/12)（灵力 30→2 / 60→5 / 92→7），走 grantExp；
+气运（道心代行）→ 奇遇：每次时间推进至多触发一次，概率 clamp(3 + (道心-50)/10, 1, 8)%。 */
+function onTimeAdvanced(state, days, notes){
+  const per = Math.floor(attrOf(state, "灵力") / 12);
+  if(per > 0 && days > 0){
+    const at = notes.length;
+    grantExp(state, per * days, notes);
+    for(let i = at; i < notes.length; i++) if(/^修为/.test(notes[i])) notes[i] = notes[i].replace(/^修为/, "静修积累，修为");
+  }
+  const ch = clamp(3 + (attrOf(state, "道心") - 50) / 10, 1, 8);
+  if(Math.random() * 100 < ch){
+    const roll = Math.random();
+    if(roll < 0.4){ const g = rnd(20, 80); state.stone += g; notes.push(`奇遇：途中拾得前人遗落的灵石 +${g}。`); }
+    else if(roll < 0.75){ const g = rnd(10, 40); state.joy += g; state.joyTotal += g; notes.push(`奇遇：偶遇一场风月雅事，欢愉值 +${g}。`); }
+    else { const nm = pickOne(Object.keys(ITEM_CATALOG)); addItem(state, { name: nm }, "奇遇所得"); notes.push(`奇遇：偶得「${nm}」，已入背包。`); }
+    state.eventLog.push(`${fmtTime(state.time)}：奇遇触发。`);
+  }
+}
+/* 声望 → 坊市价格：≥80 ×0.85 / ≥50 ×0.92 / ≥30 ×0.97 / <10 ×1.05（生客价）/ 其余 ×1。
+   （声望的主线门槛 50/80 为既有触发规则，未动。） */
+function shopPrice(state, item){
+  const rep = attrOf(state, "声望");
+  const factor = rep >= 80 ? 0.85 : rep >= 50 ? 0.92 : rep >= 30 ? 0.97 : rep < 10 ? 1.05 : 1;
+  return { price: Math.max(1, Math.ceil(item.price * factor)), factor };
+}
+/* 抽奖概率（气运微调）：基表 LOTTERY_RATES 的 R55/SR28/SSR12/UR5，
+   气运（道心代行）偏移 adj=(道心-50)/25（道心 10→-1.6 / 99→+1.96）：
+   UR = clamp(5+adj, 2, 9)，SSR = clamp(12+adj/2, 8, 16)，SR 固定 28，R 取余数。 */
+function lotteryWeights(state){
+  const adj = (attrOf(state, "道心") - 50) / 25;
+  const ur = clamp(5 + adj, 2, 9), ssr = clamp(12 + adj / 2, 8, 16), sr = 28;
+  return [["R", 100 - ur - ssr - sr], ["SR", sr], ["SSR", ssr], ["UR", ur]];
+}
+
+/* ═══════════ v14：地点——动态本宗家园 + 动态登记 ═══════════
+地图列表 = 本宗家园（按路线/宗门动态生成）→ 固定地点 → 本存档注册表。
+注册表只存当前存档（state.locRegistry），绝不写回 LOCATIONS 默认数据；
+快照只注入当前地点一处（见 buildStateSnapshot）。 */
+function homeLocation(state){
+  const c = state.card;
+  if(c.route === "rogue" || !c.sect) return null;  // 散修旧档无宗门家园，落霞坊市即落脚处（在固定表内）
+  if(c.route === "master")
+    return { id:"home", name: c.sect + " · " + (c.peak || "师尊峰"), desc:"你坐镇的峰头，洞府、药圃与门下弟子都在此处。", img:"loc_yunmeng", cat:"山", home:true };
+  return { id:"home", name: c.sect + " · 山门", desc:"你拜入的宗门山门所在，石阶通云，晨钟暮鼓。", img:"loc_qingyun", cat:"山", home:true };
+}
+function allLocations(state){
+  const out = [];
+  const home = homeLocation(state);
+  if(home) out.push(home);
+  out.push(...LOCATIONS);
+  if(Array.isArray(state.locRegistry)) out.push(...state.locRegistry);
+  return out;
+}
+function findLocation(state, name){
+  if(!name) return null;
+  const all = allLocations(state);
+  return all.find(l => l.name === name)
+    || all.find(l => name.startsWith(l.name.split(" ")[0]))
+    || null;
+}
+/* 新地点登记（结算协议「新地点」行经此校验）：重名不重复登记、上限 40 条防膨胀、
+   分类必须在 LOC_CATS 内（不合规落「山」）、介绍截断 60 字。 */
+function registerLocation(state, name, cat, desc){
+  name = String(name || "").trim().slice(0, 16);
+  if(!name) return null;
+  if(!Array.isArray(state.locRegistry)) state.locRegistry = [];
+  if(allLocations(state).some(l => l.name === name)) return null;
+  if(state.locRegistry.length >= 40) return null;
+  const loc = { id:"reg" + Date.now().toString(36) + Math.floor(Math.random() * 999),
+    name, cat: LOC_CATS.includes(cat) ? cat : "山",
+    desc: String(desc || "").trim().slice(0, 60) || "剧情中抵达的新去处，已记入舆图。" };
+  state.locRegistry.push(loc);
+  state.memory.long.push(`舆图新增地点：${name}。`);
+  return loc;
+}
+
 /* ═══════════ 物品分类：四层（定版5） ═══════════
 ① 内置目录查表 → ② AI 申报验词（类别/标签必须在固定小表内） →
 ③ 关键词词典按名认类 → ④ 杂物兜底。判断只在入池时发生一次。 */
@@ -66,9 +191,13 @@ function createNPC(state, name, identity, sect){
 const exist = findNPC(state, name);
 if(exist) return exist;
 const pick = (arr,n)=>{ const c=[...arr], o=[]; while(o.length<n && c.length) o.push(c.splice(Math.floor(Math.random()*c.length),1)[0]); return o;};
+/* 初始好感 50（原设定好感表）；v14 阵营初始修正：与主控同营 +5，正魔互斥 -15，中立/无营不变 */
+let startAff = 50;
+const pc = playerCamp(state), nc = campOfSect(sect || "");
+if(pc && nc){ if(pc === nc) startAff = 55; else if(campsOpposed(pc, nc)) startAff = 35; }
 const npc = {
 id:"npc"+(++state.npcSeq), name, identity: identity || "新识", sect: sect || "",
-affection: 50, // 定版：好感初始 50（原设定好感表）
+affection: startAff,
 prefs: { likeCat: pick(NPC_PREF_POOL.likeCat,2), likeTag: pick(NPC_PREF_POOL.likeTag,2),
 dislikeCat: pick(NPC_PREF_POOL.dislikeCat,1), tabooCat: pick(NPC_PREF_POOL.tabooCat,1)},
 prefsKnown:false, // 喜好档案：建卡时只有代码知道，玩家需在剧情中「发现」
@@ -87,8 +216,10 @@ return npc.affection - before;
 }
 
 /* ═══════════ 通用好感模块（清单第九节）：赠送结算 ═══════════
-公式：基础分（品阶） × 喜好系数 × 场景修正，全程代码算，AI 只演反应。
-系数：忌讳 ×-1.5 / 讨厌 ×-0.5 / 命中喜欢 ×2 / 无感 ×1。场景修正：节日 ×1.2，其余 ×1。 */
+公式：基础分（品阶） × 喜好系数 × 场景修正 × 社交修正，全程代码算，AI 只演反应。
+系数：忌讳 ×-1.5 / 讨厌 ×-0.5 / 命中喜欢 ×2 / 无感 ×1。场景修正：节日 ×1.2，其余 ×1。
+社交修正（v14，容貌+媚骨）：1 + ((容貌-50)+(媚骨-50))/200，钳制 [0.6, 1.5]——
+容貌媚骨俱佳时同一件礼更动人（约 ×1.47），俱低时约 ×0.73。 */
 function giftAffection(state, npc, item){
 const base = GRADE_BASE[item.grade]?? 8;
 let coef = 1, why = "无感";
@@ -97,7 +228,8 @@ else if(npc.prefs.dislikeCat.includes(item.cat)){ coef = -0.5; why = "讨厌";}
 else if(npc.prefs.likeCat.includes(item.cat) || item.tags.some(t => npc.prefs.likeTag.includes(t))){ coef = 2; why = "喜欢";}
 const fest = FESTIVALS.some(f => f.month === state.time.month && f.day === state.time.day);
 const scene = fest? 1.2: 1;
-const raw = Math.round(base * coef * scene);
+const social = clamp(1 + ((attrOf(state, "容貌") - 50) + (attrOf(state, "媚骨") - 50)) / 200, 0.6, 1.5);
+const raw = Math.round(base * coef * scene * (coef > 0 ? social : 1));  // 社交修正只放大正向心意，不加重送错礼的惩罚
 const delta = clamp(raw, -20, 40);
 const real = applyAffection(state, npc, delta);
 let discovered = false;
@@ -106,7 +238,7 @@ npc.memories.push(`${fmtTime(state.time)}：收到赠礼「${item.name}」，反
 item.history.push(`${fmtTime(state.time)} · 赠予${npc.name}（好感${real>=0?"+":""}${real}）`);
 state.eventLog.push(`赠予${npc.name}「${item.name}」：好感${real>=0?"+":""}${real}（${why}）`);
 state.memory.long.push(`将「${item.name}」赠予${npc.name}，对方${why === "喜欢"? "十分欢喜": why === "无感"? "平平收下": "面露不悦"}。`);
-return { delta: real, why, discovered, festival: fest};
+return { delta: real, why, discovered, festival: fest, social };
 }
 
 /* ═══════════ 世界书（酒馆规格，审计结论照此实现） ═══════════
@@ -145,6 +277,14 @@ return { before, after, depth};
 function buildStateSnapshot(state){
 const c = state.card;
 const attrs = ATTR_NAMES.map(n => `${n}${c.attrs[n]}`).join(" ");
+const camp = playerCamp(state);
+const identity = c.route === "rogue" ? "散修（无门无派）"
+: c.route === "master" ? `师尊 · ${c.sect}（${camp}阵营，坐镇${c.peak || "师尊峰"}，宗门长老，可收徒授业）`
+: `弟子 · ${c.sect}（${camp}阵营）`;
+const repNature = camp === "魔道" ? "魔道中人，声望即凶名，越高越令人忌惮"
+: camp === "正道" ? "正道中人，声望即美名，越高越受敬重" : "";
+const curLoc = findLocation(state, state.location);
+const locTxt = state.location + (curLoc && curLoc.desc ? `（${curLoc.desc}）` : "");  // 快照只注入当前地点一处
 const npcs = Object.values(state.npcs).map(n => `${n.name}(${n.identity},好感${n.affection})`).join("、") || "暂无";
 const sts = state.statuses.map(s => s.name).join("、") || "无";
 const bag = state.inventory.map(i => `${i.name}×${i.count}`).join("、") || "空";
@@ -152,11 +292,11 @@ const qs = state.quests && state.quests.active.length
 ? state.quests.active.map(q => `${q.qid}《${q.title}》`).join("；") : "无";
 const sr = state.secretRun ? `正在探索秘境「${state.secretRun.name}」（剩 ${state.secretRun.turnsLeft} 回合）` : "无";
 return `${LB}主控与当前状态 · 代码快照${RB}
-姓名：${c.name}｜路线：${c.route === "rogue"? "散修": "弟子 · " + c.sect}｜种族：${c.race}｜灵根：${c.rootGrade}（${c.rootAttr.join("、")}）｜体质：${c.physique}
+姓名：${c.name}｜身份：${identity}｜种族：${c.race}｜灵根：${c.rootGrade}（${c.rootAttr.join("、")}）｜体质：${c.physique}
 外貌：${c.appearance || "未填"}｜触发偏好：${c.triggers || "未填"}
 境界：${REALMS[state.realmIdx]}${REALM_STAGES[state.stageIdx]}（修为 ${state.exp}/${expMaxFor(state.realmIdx, state.stageIdx)}）
-灵石：${state.stone}｜欢愉值：${state.joy}｜时间：${fmtTime(state.time)}｜地点：${state.location}
-十维：${attrs}
+灵石：${state.stone}｜欢愉值：${state.joy}｜时间：${fmtTime(state.time)}｜地点：${locTxt}
+十维：${attrs}${repNature ? `\n声望性质：${repNature}` : ""}
 在场/已结识：${npcs}
 当前状态：${sts}
 进行中任务：${qs}
@@ -279,19 +419,7 @@ let m;
 const push = s => result.applied.push(s);
 if(m = line.match(/^修为\s*([+-]?\d+)/)){
 const d = clamp(parseInt(m[1]), LIM.expMin, LIM.expMax);
-state.exp += d;
-if(d) push(`修为${d>0?"+":""}${d}`);
-/* 境界进阶（基础版）：修为满格自动进阶一小阶，渡劫等复杂规则二期 */
-let guard = 0;
-while(state.exp >= expMaxFor(state.realmIdx, state.stageIdx) && guard++ < 9){
-state.exp -= expMaxFor(state.realmIdx, state.stageIdx);
-if(state.stageIdx < 2) state.stageIdx++;
-else if(state.realmIdx < REALMS.length - 1){ state.realmIdx++; state.stageIdx = 0; if(state.stats) state.stats.breakthroughs++;}
-else { state.exp = expMaxFor(state.realmIdx, state.stageIdx); break;}
-const msg = `境界提升至 ${REALMS[state.realmIdx]}${REALM_STAGES[state.stageIdx]}！`;
-push(msg); state.memory.long.push(msg);
-}
-if(state.exp < 0) state.exp = 0;
+grantExp(state, d, result.applied);   // v14：正向收益过资质倍率，大境界突破过成功率判定（见 grantExp）
 return;
 }
 if(m = line.match(/^欢愉值\s*([+-]?\d+)/)){
@@ -343,6 +471,12 @@ return;
 if(m = line.match(/^新NPC[:：]\s*(.+?)\|(.+?)(?:\|(.+))?$/)){
 createNPC(state, m[1].trim(), m[2].trim(), (m[3] || "").trim());
 push(`结识 ${m[1].trim()}`);
+return;
+}
+if(m = line.match(/^新地点[:：]\s*(.+?)\|(.+?)(?:\|(.+))?$/)){
+/* 动态地点登记：AI 申报 → 代码校验（重名/分类/上限）→ 存入本存档注册表，地图多出一张卡 */
+const loc = registerLocation(state, m[1].trim(), m[2].trim(), (m[3] || "").trim());
+if(loc) push(`舆图新增地点「${loc.name}」`);
 return;
 }
 if(m = line.match(/^地点[:：]\s*(.+)$/)){
@@ -506,8 +640,9 @@ function buyShopItem(state, name){
   const it = shopItem(name);
   if(!it) return { ok:false, msg:"无此商品" };
   if(it.kind === "gongfa" && state.learned.includes(it.name)) return { ok:false, msg:"已领悟，不可重复购买" };
-  if(state.stone < it.price) return { ok:false, msg:`灵石不足（需 ${it.price}，现有 ${state.stone}）` };
-  state.stone -= it.price;
+  const sp = shopPrice(state, it);   // v14：实际成交价 = 原价 × 声望系数
+  if(state.stone < sp.price) return { ok:false, msg:`灵石不足（需 ${sp.price}，现有 ${state.stone}）` };
+  state.stone -= sp.price;
   state.shopBought[it.name] = (state.shopBought[it.name] || 0) + 1;
   let msg = "";
   if(it.name === "随机福袋"){
@@ -524,15 +659,15 @@ function buyShopItem(state, name){
     addItem(state, { name: it.name, cat: it.gameCat, tags: it.tags, grade: it.grade, desc: it.desc }, "商城购买");
     msg = `「${it.name}」已入背包`;
   }
-  state.eventLog.push(`商城购买「${it.name}」：-${it.price} 灵石`);
+  state.eventLog.push(`商城购买「${it.name}」：-${sp.price} 灵石${sp.factor !== 1 ? `（声望价 ×${sp.factor}）` : ""}`);
   return { ok:true, msg };
 }
 
 /* ─────────── 抽奖 ───────────
-概率按原设定 R55/SR28/SSR12/UR5 代码掷骰；奖池内容亦按原设定表。 */
-function rollRarity(){
+基概率按原设定 R55/SR28/SSR12/UR5，v14 起经气运（道心）微调权重（见 lotteryWeights）；奖池内容照原设定表。 */
+function rollRarity(state){
   let r = Math.random() * 100;
-  for(const [k, w] of LOTTERY_RATES){ if(r < w) return k; r -= w; }
+  for(const [k, w] of lotteryWeights(state)){ if(r < w) return k; r -= w; }
   return "R";
 }
 function applyLotteryPrize(state, rarity){
@@ -579,7 +714,7 @@ function drawLottery(state){
   if(ticket) removeItem(state, "抽奖券", 1);
   else if(state.stone >= LOTTERY_COST_STONE) state.stone -= LOTTERY_COST_STONE;
   else return { ok:false, msg:`抽奖需要 1 张抽奖券或 ${LOTTERY_COST_STONE} 灵石` };
-  const rarity = rollRarity();
+  const rarity = rollRarity(state);
   const prize = applyLotteryPrize(state, rarity);
   state.eventLog.push(`抽奖：${rarity} · ${prize}`);
   return { ok:true, rarity, prize };
@@ -587,7 +722,8 @@ function drawLottery(state){
 
 /* ─────────── 炼丹（简版） ───────────
 成功率 = 50 + 灵力/4（封顶 92），药灵体 +10；极品 6%（双倍产出）；
-偏差 15%（产出随机其他丹方成品）；其余失败，失败时小概率沾染丹气状态。 */
+偏差 15%（产出随机其他丹方成品）；其余失败，失败时小概率沾染丹气状态。
+v14 统一口径：「灵力」一源两用——此处定成丹率，时间流逝的修炼积累亦按灵力定（见 onTimeAdvanced）。 */
 function alchemyRate(state){
   let r = 50 + Math.floor((state.card.attrs["灵力"] || 50) / 4);
   if(state.card.physique === "药灵体") r += 10;
@@ -633,11 +769,21 @@ function tickSecretRealm(state){
   state.secretRun = null;
   let joy = rnd(run.joy[0], run.joy[1]);
   if(run.modded) joy = Math.round(joy * 1.5);
+  /* v14 属性判定（公式见 BUILD_NOTES 第 46 条）：
+     道心 → 心魔抗性：心魔劫类秘境且道心 ≥70 时奖励 +10%，且沾染率再减；
+     体魄（体态代行）→ 掉落率 clamp(45+(体态-55)/5, 30, 65)%、沾染率 30-(体态-50)/4；
+     神识（敏感代行）→ 额外发现率 clamp(20+(敏感-50)/2, 5, 45)%。 */
+  const ti = attrOf(state, "体态"), sen = attrOf(state, "敏感"), dx = attrOf(state, "道心");
+  const isXinmo = run.name.includes("心魔");
+  if(isXinmo && dx >= 70){ const bonus = Math.round(joy * 0.1); joy += bonus; }
   state.joy += joy; state.joyTotal += joy;
   state.stats.realmsDone++;
-  const notes = [`秘境「${run.name}」探索完成：欢愉值 +${joy}`];
-  if(Math.random() < 0.45){ const drop = pickOne(Object.keys(ITEM_CATALOG).filter(n => ["花草","材料","丹药"].includes(ITEM_CATALOG[n].cat))); addItem(state, { name: drop }, "秘境所得"); notes.push(`秘境所得：「${drop}」已入背包`); }
-  if(Math.random() < 0.30){ state.statuses.push({ id:"st"+Date.now().toString(36), name: pickOne(["灵气紊乱","瘴气侵体","心神微荡"]), source:"秘境", expiresDay: absDay(state.time) + 2, note:"持续约 2 天" }); notes.push("秘境余威未消，身上多了一道限时状态（2 天）"); }
+  const notes = [`秘境「${run.name}」探索完成：欢愉值 +${joy}${isXinmo && dx >= 70 ? "（道心稳固，心魔难侵，另有进益）" : ""}`];
+  const dropPool = Object.keys(ITEM_CATALOG).filter(n => ["花草","材料","丹药"].includes(ITEM_CATALOG[n].cat));
+  if(Math.random() * 100 < clamp(45 + (ti - 55) / 5, 30, 65)){ const drop = pickOne(dropPool); addItem(state, { name: drop }, "秘境所得"); notes.push(`秘境所得：「${drop}」已入背包`); }
+  if(Math.random() * 100 < clamp(20 + (sen - 50) / 2, 5, 45)){ const extra = pickOne(dropPool); addItem(state, { name: extra }, "秘境所得"); notes.push(`神识敏锐，另有所获：「${extra}」已入背包`); }
+  let stainCh = 30 - (ti - 50) / 4; if(isXinmo) stainCh -= (dx - 50) / 4;
+  if(Math.random() * 100 < clamp(stainCh, 5, 50)){ state.statuses.push({ id:"st"+Date.now().toString(36), name: pickOne(["灵气紊乱","瘴气侵体","心神微荡"]), source:"秘境", expiresDay: absDay(state.time) + 2, note:"持续约 2 天" }); notes.push("秘境余威未消，身上多了一道限时状态（2 天）"); }
   state.memory.long.push(`完整探索了秘境「${run.name}」。`);
   checkMainTriggers(state, notes);
   return notes;

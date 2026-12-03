@@ -1,19 +1,42 @@
 /* ════════════════ 环境粒子层（轻量 canvas） ════════════════
-签名动效：灵光微粒上浮 + 偶发流光（主界面）/ 极淡浮尘（剧情页）。
-v11 新增：莲花粉花瓣缓落（主界面 7 / 其他 4 / 剧情页 0——剧情页只留灵光，不抢阅读）。
-结算落账时在飘字处迸开一小簇——动效挂在状态变化上。
-开关在系统面板（settings.fx）；默认遵循 prefers-reduced-motion。 */
+签名动效：灵光微粒 + 花瓣 + 偶发流光（主界面）/ 克制浮尘（剧情页）。
+v11：莲花粉花瓣缓落（剧情页不落花瓣，只留灵光）。
+v14 特效升级（圆圆把特效菜单 1–6 全点）：
+  ① 花瓣拉丝——正弦波浪轨迹 + 边落边翻面打旋 + 渐淡流光拖尾；
+  ② 萤火灵光——不规则游走 + 忽明忽暗脉动 + 偶尔快速窜一下；
+  ③ 灵气丝缕——极淡光丝如绸带横向缓飘，低频出现；
+  ④ 仙鹤掠影——很低频的鹤剪影彩蛋，慢掠画面上方（仅主页）；
+  ⑤ 水面涟漪——主页下方莲池区域偶尔漾开淡波纹圈；
+  ⑥ 按地点换氛围 FX.setMood：flora 万花谷花瓣加强 / nether 幽冥秘境幽光孢子+雾 /
+     market 落霞坊市暖色灯火 / rain 云梦山细雨丝 / gate 山门与默认灵光微尘。
+     剧情页一律克制：氛围只保留最轻一档（花瓣仍为 0、雨丝/孢子减量、丝缕/鹤/涟漪不进剧情页）。
+约束：全部受 settings.fx 开关与 prefers-reduced-motion 管辖（开关即 setEnabled）；
+粒子总量设上限；帧率持续偏低时自动降密度（densityScale 四档）。 */
 "use strict";
 (function(){
   let canvas = null, ctx = null, raf = 0, running = false;
-  let parts = [], petals = [], streak = null, nextStreakAt = 0;
-  let scene = "home", enabled = true, W = 0, H = 0;
+  let parts = [], petals = [], drops = [], ripples = [], ribbons = [], fogs = [];
+  let streak = null, crane = null;
+  let nextStreakAt = 0, nextCraneAt = 0, nextRippleAt = 0, nextRibbonAt = 0;
+  let scene = "home", mood = "gate", enabled = true, W = 0, H = 0;
+  /* 帧率自适应：EMA 帧间隔，每 90 帧评估一次，密度四档 1 / .7 / .45 / .25 */
+  let emaDt = 16.7, frameCount = 0, densityScale = 1, lastT = 0;
+  const SCALES = [1, 0.7, 0.45, 0.25];
 
   const DENSITY = { home: 46, story: 15, other: 24 };
-  const COLORS = ["94,125,100", "176,141,62", "51,86,91", "217,188,114"]; // 竹青 / 古金 / 黛青 / 浅金
-  /* 花瓣（v11）：莲花粉缓落，数量克制；剧情页只留灵光、不落花瓣 */
   const PETALS = { home: 7, story: 0, other: 4 };
-  const PETAL_COLORS = ["232,185,172", "219,158,146"]; // 莲花粉 / 深一号粉
+  const CAPS = { parts: 64, petals: 16, drops: 80, ripples: 4, ribbons: 2, fogs: 3 };
+  const PALETTES = {
+    gate:   ["94,125,100", "176,141,62", "51,86,91", "217,188,114"],
+    flora:  ["232,185,172", "176,141,62", "150,175,140", "217,188,114"],
+    nether: ["150,205,175", "120,185,165", "175,225,195", "105,160,150"],
+    market: ["255,196,116", "255,168,88", "255,216,150", "240,150,90"],
+    rain:   ["150,175,185", "120,155,170", "180,200,205"]
+  };
+  const PETAL_COLORS = {
+    gate: ["232,185,172", "219,158,146"],
+    flora: ["232,185,172", "219,158,146", "244,214,205", "226,170,190"]
+  };
 
   function resize(){
     if(!canvas) return;
@@ -21,55 +44,159 @@ v11 新增：莲花粉花瓣缓落（主界面 7 / 其他 4 / 剧情页 0——�
     W = canvas.width = Math.max(1, Math.floor(r.width));
     H = canvas.height = Math.max(1, Math.floor(r.height));
   }
+  function palette(){ return PALETTES[mood] || PALETTES.gate; }
   function spawn(init){
-    const c = COLORS[Math.floor(Math.random() * COLORS.length)];
+    const c = palette()[Math.floor(Math.random() * palette().length)];
+    const spore = mood === "nether";
     return {
       x: Math.random() * W,
-      y: init ? Math.random() * H : H + 6,
-      r: 0.8 + Math.random() * 2.1,
-      vy: 0.12 + Math.random() * 0.35,
+      y: init ? Math.random() * H : (mood === "market" ? Math.random() * H : H + 6),
+      r: spore ? 1.6 + Math.random() * 2.6 : 0.8 + Math.random() * 2.1,
+      vy: spore ? 0.03 + Math.random() * 0.08 : mood === "market" ? 0.01 + Math.random() * 0.04 : 0.12 + Math.random() * 0.35,
       vx: (Math.random() - 0.5) * 0.16,
       ph: Math.random() * Math.PI * 2,
       ps: 0.004 + Math.random() * 0.01,
+      wph: Math.random() * Math.PI * 2,          // 游走相位（②不规则游走）
+      ws: 0.5 + Math.random() * 0.9,             // 游走频率
       a: 0.25 + Math.random() * 0.5,
+      dashIn: 200 + Math.random() * 420,         // ②偶尔窜一下：倒计时（帧）
+      dash: 0, dvx: 0, dvy: 0,
       c
     };
   }
   function spawnPetal(init){
+    const cols = PETAL_COLORS[mood] || PETAL_COLORS.gate;
     return {
       x: Math.random() * W,
       y: init ? Math.random() * H : -12,
-      r: 3 + Math.random() * 3.4,               // 瓣长（半轴）
-      vy: 0.16 + Math.random() * 0.26,          // 缓落
-      vx: (Math.random() - 0.5) * 0.12,
+      baseX: 0,                                   // 正弦轨迹基准（spawn 后校准）
+      r: 3 + Math.random() * 3.4,                 // 瓣长（半轴）
+      vy: 0.16 + Math.random() * 0.26,            // 缓落
       ph: Math.random() * Math.PI * 2,
-      ps: 0.006 + Math.random() * 0.012,        // 摆动/翻转相位
+      ps: 0.006 + Math.random() * 0.012,          // 摆动/翻转相位
+      amp: 16 + Math.random() * 20,               // ①波浪轨迹振幅
       rot: Math.random() * Math.PI * 2,
-      rs: (Math.random() - 0.5) * 0.008,        // 自转（慢）
+      rs: (Math.random() - 0.5) * 0.02,           // ①打旋（比 v11 快一档，仍克制）
       a: 0.32 + Math.random() * 0.36,
-      c: PETAL_COLORS[Math.floor(Math.random() * PETAL_COLORS.length)]
+      trail: [],                                  // ①拖尾：最近数帧位置
+      c: cols[Math.floor(Math.random() * cols.length)]
     };
   }
+  function spawnDrop(init){
+    return { x: Math.random() * (W + 40) - 20, y: init ? Math.random() * H : -14,
+      len: 9 + Math.random() * 9, spd: 5.5 + Math.random() * 3.5, a: 0.10 + Math.random() * 0.13 };
+  }
+  function targets(){
+    const ds = densityScale;
+    let part = enabled ? Math.round((DENSITY[scene] || 24) * ds) : 0;
+    if(mood === "rain") part = Math.round(part * 0.5);
+    let pet = enabled ? Math.round((PETALS[scene] || 0) * ds) : 0;
+    if(mood === "flora") pet = Math.min(CAPS.petals, Math.round(pet * 1.8) + (scene === "story" ? 0 : 2));
+    if(mood === "nether" || mood === "market" || mood === "rain") pet = 0;
+    if(scene === "story") pet = 0;                                   // 剧情页永不落花瓣
+    let drop = 0;
+    if(enabled && mood === "rain") drop = Math.round((scene === "story" ? 22 : 52) * ds);
+    return { part: Math.min(part, CAPS.parts), pet, drop };
+  }
   function refill(){
-    const target = enabled ? (DENSITY[scene] || 24) : 0;
-    while(parts.length < target) parts.push(spawn(true));
-    if(parts.length > target) parts.length = target;
-    const pTarget = enabled ? (PETALS[scene] || 0) : 0;
-    while(petals.length < pTarget) petals.push(spawnPetal(true));
-    if(petals.length > pTarget) petals.length = pTarget;
+    const tg = targets();
+    while(parts.length < tg.part) parts.push(spawn(true));
+    if(parts.length > tg.part) parts.length = tg.part;
+    while(petals.length < tg.pet){ const p = spawnPetal(true); p.baseX = p.x; petals.push(p); }
+    if(petals.length > tg.pet) petals.length = tg.pet;
+    while(drops.length < tg.drop) drops.push(spawnDrop(true));
+    if(drops.length > tg.drop) drops.length = tg.drop;
+    /* 幽冥雾团：固定 3 团，随氛围进出 */
+    const wantFog = enabled && mood === "nether" ? CAPS.fogs : 0;
+    while(fogs.length < wantFog) fogs.push({ x: Math.random() * W, y: H * (0.25 + Math.random() * 0.6),
+      r: 90 + Math.random() * 130, vx: (Math.random() - 0.5) * 0.07, ph: Math.random() * Math.PI * 2 });
+    if(fogs.length > wantFog) fogs.length = wantFog;
   }
   function burst(x, y){
     if(!enabled || !canvas) return;
     for(let i = 0; i < 14; i++){
       const ang = Math.random() * Math.PI * 2, sp = 0.6 + Math.random() * 1.9;
       parts.push({ x, y, r: 1 + Math.random() * 1.8, vx: Math.cos(ang) * sp, vy: Math.sin(ang) * sp - 0.4,
-        ph: 0, ps: 0, a: 0.9, c: COLORS[1 + Math.floor(Math.random() * 3)], burst: 46 });
+        ph: 0, ps: 0, wph: 0, ws: 1, dashIn: 1e9, dash: 0, dvx: 0, dvy: 0,
+        a: 0.9, c: palette()[1 + Math.floor(Math.random() * 3)], burst: 46 });
     }
+  }
+  function drawCrane(c, t){
+    /* 仙鹤剪影：极简路径（身/颈/喙/尾羽/双翅扇动/垂腿），黛青半透明 */
+    const flap = Math.sin(t * 0.006 + c.ph) * 0.55;
+    ctx.save();
+    ctx.translate(c.x, c.y);
+    ctx.scale(c.dir, 1);
+    ctx.fillStyle = "rgba(38,54,58,0.38)";
+    ctx.strokeStyle = "rgba(38,54,58,0.38)";
+    /* 翅膀（后） */
+    ctx.save(); ctx.rotate(-0.5 - flap * 0.5);
+    ctx.beginPath(); ctx.moveTo(-2, -2); ctx.quadraticCurveTo(-16, -13, -30, -10); ctx.quadraticCurveTo(-15, -4, -2, 1); ctx.closePath(); ctx.fill(); ctx.restore();
+    /* 身体 */
+    ctx.beginPath(); ctx.ellipse(0, 0, 17, 5.5, -0.06, 0, Math.PI * 2); ctx.fill();
+    /* 尾羽 */
+    ctx.beginPath(); ctx.moveTo(-15, -1); ctx.lineTo(-27, -5); ctx.lineTo(-24, 1); ctx.lineTo(-27, 5); ctx.closePath(); ctx.fill();
+    /* 颈 + 头 + 喙 */
+    ctx.lineWidth = 3; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.moveTo(13, -2); ctx.quadraticCurveTo(21, -6, 23, -12); ctx.stroke();
+    ctx.beginPath(); ctx.arc(23.5, -12.5, 2.6, 0, Math.PI * 2); ctx.fill();
+    ctx.lineWidth = 1.4;
+    ctx.beginPath(); ctx.moveTo(26, -12.5); ctx.lineTo(32, -11.5); ctx.stroke();
+    /* 垂腿 */
+    ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.moveTo(-10, 4); ctx.lineTo(-19, 9); ctx.moveTo(-7, 4.5); ctx.lineTo(-15, 11); ctx.stroke();
+    /* 翅膀（前） */
+    ctx.save(); ctx.rotate(-0.25 - flap * 0.65);
+    ctx.beginPath(); ctx.moveTo(0, -3); ctx.quadraticCurveTo(-10, -17, -26, -15); ctx.quadraticCurveTo(-12, -6, 1, 0); ctx.closePath(); ctx.fill(); ctx.restore();
+    ctx.restore();
   }
   function frame(t){
     if(!running) return;
+    /* 帧率自适应 */
+    if(lastT){ emaDt = emaDt * 0.95 + Math.min(100, t - lastT) * 0.05; }
+    lastT = t;
+    if(++frameCount % 90 === 0){
+      const fps = 1000 / Math.max(1, emaDt);
+      const idx = SCALES.indexOf(densityScale);
+      if(fps < 42 && idx < SCALES.length - 1){ densityScale = SCALES[idx + 1]; refill(); }
+      else if(fps > 57 && idx > 0){ densityScale = SCALES[idx - 1]; refill(); }
+    }
     ctx.clearRect(0, 0, W, H);
-    /* 偶发流光（仅主界面）：一道斜划而过的金色细光 */
+    /* ⑥ 幽冥雾团（最底层） */
+    for(const f of fogs){
+      f.x += f.vx; f.ph += 0.002;
+      if(f.x < -f.r) f.x = W + f.r; if(f.x > W + f.r) f.x = -f.r;
+      const g = ctx.createRadialGradient(f.x, f.y, 0, f.x, f.y, f.r);
+      const al = 0.05 + 0.02 * Math.sin(f.ph);
+      g.addColorStop(0, `rgba(168,205,180,${al.toFixed(3)})`);
+      g.addColorStop(1, "rgba(168,205,180,0)");
+      ctx.fillStyle = g;
+      ctx.fillRect(f.x - f.r, f.y - f.r, f.r * 2, f.r * 2);
+    }
+    /* ③ 灵气丝缕：低频，横向缓飘的绸带光丝（主页/其他页；剧情页不进） */
+    if(enabled && scene !== "story"){
+      if(!ribbons.length && t > nextRibbonAt && Math.random() < 0.5){
+        ribbons.push({ y: H * (0.2 + Math.random() * 0.45), x: -W * 0.3, vx: 0.22 + Math.random() * 0.18,
+          ph: Math.random() * Math.PI * 2, life: 1, decay: 0.00045 + Math.random() * 0.0003, w: 120 + Math.random() * 130 });
+      }
+      ribbons = ribbons.filter(r => r.life > 0 && r.x - r.w < W + 60);
+      for(const r of ribbons){
+        r.x += r.vx; r.life -= r.decay;
+        const fade = Math.min(1, r.life * 2.4) * 0.16;
+        for(let k = 0; k < 3; k++){
+          ctx.beginPath();
+          const off = (k - 1) * 5, amp = 7 + k * 2.5;
+          for(let sx = -r.w; sx <= r.w; sx += 14){
+            const px = r.x + sx, py = r.y + off + Math.sin(sx * 0.02 + r.ph + k) * amp;
+            if(sx === -r.w) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+          }
+          ctx.strokeStyle = `rgba(226,240,225,${(fade * (1 - k * 0.28)).toFixed(3)})`;
+          ctx.lineWidth = 2.6 - k * 0.7;
+          ctx.stroke();
+        }
+      }
+    } else ribbons = [];
+    /* 偶发流光（仅主界面） */
     if(scene === "home" && enabled){
       if(!streak && t > nextStreakAt){
         streak = { x: -40, y: H * (0.15 + Math.random() * 0.4), vx: 5.2, vy: 1.15, life: 1 };
@@ -84,31 +211,96 @@ v11 新增：莲花粉花瓣缓落（主界面 7 / 其他 4 / 剧情页 0——�
         s.x += s.vx; s.y += s.vy;
         if(s.x - 90 > W){ streak = null; nextStreakAt = t + 6000 + Math.random() * 9000; }
       }
+      /* ④ 仙鹤掠影（主页彩蛋，40~85 秒一只） */
+      if(!crane && t > nextCraneAt){
+        const dir = Math.random() < 0.5 ? 1 : -1;
+        crane = { x: dir > 0 ? -46 : W + 46, y: H * (0.10 + Math.random() * 0.13), dir, vx: (W + 120) / 1050, ph: Math.random() * 6 };
+      }
+      if(crane){
+        crane.x += crane.vx * crane.dir;
+        drawCrane(crane, t);
+        if(crane.x < -60 || crane.x > W + 60){ crane = null; nextCraneAt = t + 40000 + Math.random() * 45000; }
+      }
+      /* ⑤ 水面涟漪（主页下方莲池） */
+      if(t > nextRippleAt){
+        ripples.push({ x: W * (0.1 + Math.random() * 0.8), y: H * (0.80 + Math.random() * 0.15), r: 2, a: 0.30 });
+        nextRippleAt = t + 4200 + Math.random() * 5200;
+      }
     }
+    ripples = ripples.filter(r => r.a > 0.01);
+    for(const r of ripples){
+      r.r += 0.55; r.a *= 0.965;
+      for(let k = 0; k < 2; k++){
+        const rr = r.r - k * 7; if(rr <= 1) continue;
+        ctx.beginPath();
+        ctx.ellipse(r.x, r.y, rr, rr * 0.30, 0, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(240,246,238,${(r.a * (1 - k * 0.4)).toFixed(3)})`;
+        ctx.lineWidth = 1.1;
+        ctx.stroke();
+      }
+    }
+    /* ⑥ 云梦细雨丝 */
+    for(const d of drops){
+      d.y += d.spd; d.x -= d.spd * 0.16;
+      if(d.y > H + 16){ Object.assign(d, spawnDrop(false)); }
+      ctx.beginPath();
+      ctx.moveTo(d.x, d.y);
+      ctx.lineTo(d.x - d.len * 0.16, d.y + d.len);
+      ctx.strokeStyle = `rgba(168,198,205,${d.a.toFixed(3)})`;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+    /* ② 萤火灵光：游走 + 脉动 + 偶窜 */
     parts = parts.filter(p => p.burst ? --p.burst > 0 : true);
     for(const p of parts){
       if(p.burst){
         p.x += p.vx; p.y += p.vy; p.vy += 0.012; p.vx *= 0.985; p.vy *= 0.985;
       } else {
         p.ph += p.ps * 16;
-        p.y -= p.vy; p.x += p.vx + Math.sin(p.ph) * 0.14;
-        if(p.y < -8 || p.x < -8 || p.x > W + 8) Object.assign(p, spawn(false));
+        p.wph += 0.016 * p.ws;
+        let mx = p.vx + Math.sin(p.wph) * 0.22 + Math.sin(p.ph) * 0.10;
+        let my = -p.vy + Math.cos(p.wph * 0.8) * 0.10;
+        if(p.dash > 0){ p.dash--; mx += p.dvx * (p.dash / 12); my += p.dvy * (p.dash / 12); }
+        else if(--p.dashIn <= 0){
+          const ang = Math.random() * Math.PI * 2, sp = 1.5 + Math.random() * 1.6;
+          p.dvx = Math.cos(ang) * sp; p.dvy = Math.sin(ang) * sp; p.dash = 12;
+          p.dashIn = 260 + Math.random() * 480;
+        }
+        p.x += mx; p.y += my;
+        if(p.y < -8 || p.y > H + 8 || p.x < -8 || p.x > W + 8) Object.assign(p, spawn(false));
       }
-      const tw = p.burst ? Math.min(1, p.burst / 30) : 0.55 + 0.45 * Math.sin(p.ph * 2);
+      const tw = p.burst ? Math.min(1, p.burst / 30)
+        : mood === "market" ? 0.35 + 0.65 * Math.abs(Math.sin(p.ph * 1.6))       // 灯火忽明忽暗更明显
+        : 0.45 + 0.55 * Math.sin(p.ph * 2);                                       // 脉动
+      const alpha = Math.max(0, p.a * tw);
+      if(mood === "nether" && !p.burst){                                          // 孢子带柔光晕
+        ctx.beginPath(); ctx.arc(p.x, p.y, p.r * 2.6, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(${p.c},${(alpha * 0.16).toFixed(3)})`; ctx.fill();
+      }
       ctx.beginPath();
       ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-      ctx.fillStyle = `rgba(${p.c},${(p.a * tw).toFixed(3)})`;
+      ctx.fillStyle = `rgba(${p.c},${alpha.toFixed(3)})`;
       ctx.fill();
     }
-    /* 花瓣：缓落 + 横摆 + 翻转（椭圆纵轴随相位收放，伪造翻面感） */
+    /* ① 花瓣拉丝：正弦轨迹 + 翻面打旋 + 渐淡拖尾 */
     for(const p of petals){
       p.ph += p.ps * 16;
       p.rot += p.rs * 16;
       p.y += p.vy;
-      p.x += p.vx + Math.sin(p.ph) * 0.32;
-      if(p.y > H + 14 || p.x < -14 || p.x > W + 14) Object.assign(p, spawnPetal(false));
-      const fl = 0.35 + 0.65 * Math.abs(Math.sin(p.ph));   // 翻转收放
+      p.baseX += (mood === "flora" ? 0.05 : 0.02) * Math.sin(p.ph * 0.5);
+      p.x = p.baseX + Math.sin(p.ph) * p.amp;
+      if(p.y > H + 14 || p.baseX < -40 || p.baseX > W + 40){ Object.assign(p, spawnPetal(false)); p.baseX = p.x; p.trail = []; }
+      const fl = 0.35 + 0.65 * Math.abs(Math.sin(p.ph));   // 翻面收放
       const tw = 0.6 + 0.4 * Math.sin(p.ph * 1.7);
+      /* 拖尾：旧位置以递减透明度重绘（流光拉丝） */
+      p.trail.push({ x: p.x, y: p.y, rot: p.rot, fl });
+      if(p.trail.length > 5) p.trail.shift();
+      for(let k = 0; k < p.trail.length - 1; k++){
+        const g = p.trail[k], ga = (k + 1) / p.trail.length * 0.13;
+        ctx.save(); ctx.translate(g.x, g.y); ctx.rotate(g.rot);
+        ctx.beginPath(); ctx.ellipse(0, 0, p.r, p.r * 0.58 * g.fl, 0, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(${p.c},${ga.toFixed(3)})`; ctx.fill(); ctx.restore();
+      }
       ctx.save();
       ctx.translate(p.x, p.y);
       ctx.rotate(p.rot);
@@ -135,17 +327,31 @@ v11 新增：莲花粉花瓣缓落（主界面 7 / 其他 4 / 剧情页 0——�
       canvas.style.display = enabled ? "" : "none";
       resize();
       window.addEventListener("resize", resize);
+      const now = performance.now();
+      nextCraneAt = now + 25000 + Math.random() * 30000;   // 首只鹤稍早，让她能撞见
+      nextRippleAt = now + 2500;
+      nextRibbonAt = now + 6000;
       refill();
       if(enabled) start();
     },
     setScene(s){ scene = s; refill(); },
+    /* ⑥ 按地点换氛围：gate 山门/默认 / flora 万花谷 / nether 幽冥秘境 / market 落霞坊市 / rain 云梦山 */
+    setMood(m){
+      if(!PALETTES[m] || m === mood) { if(m === mood) return; }
+      mood = PALETTES[m] ? m : "gate";
+      /* 换氛围即换血：现有粒子按新色板/新行为重生，避免旧色残留 */
+      parts = parts.filter(p => p.burst);
+      petals = []; drops = []; ripples = []; ribbons = []; fogs = [];
+      refill();
+    },
     setEnabled(on){
       enabled = !!on;
       if(!canvas) return;
       canvas.style.display = enabled ? "" : "none";
-      if(enabled){ refill(); start(); } else { parts = parts.filter(p => p.burst); petals = []; stop(); }
+      if(enabled){ refill(); start(); } else { parts = parts.filter(p => p.burst); petals = []; drops = []; ripples = []; ribbons = []; fogs = []; crane = null; stop(); }
     },
     burstAt(cxRatio, cyRatio){ if(canvas) burst(W * (cxRatio || 0.5), H * (cyRatio || 0.42)); },
-    resize
+    resize,
+    _debug(){ return { scene, mood, densityScale, parts: parts.length, petals: petals.length, drops: drops.length, ripples: ripples.length, ribbons: ribbons.length, fogs: fogs.length, crane: !!crane }; }
   };
 })();

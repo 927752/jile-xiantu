@@ -27,6 +27,8 @@ function loadSettings(){
     try{ reduced = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); }catch(e){}
     s.fx = !reduced;
   }
+  /* 系统000 气泡开关：默认开（关掉后点光球不出台词，光球与拖动不受影响） */
+  if(typeof s.orbTalk !== "boolean") s.orbTalk = true;
   /* 锁定条目（结算协议）由代码持有：每次加载都刷新为当前版本 */
   if(Array.isArray(s.preset)){
     const locked = s.preset.find(p => p.locked);
@@ -53,14 +55,21 @@ function saveSettings(s){ try{ localStorage.setItem(LS_SETTINGS, JSON.stringify(
 
 /* ── 游戏状态 ── */
 function newGameState(card){
+  const isMaster = card.route === "master";
+  if(!card.portrait) card.portrait = nextPortrait("", card.sex, card.name);   // v14：主角肖像按性别从头像池定（存进卡，随存档走）
   return {
     version: 1,
     createdAt: Date.now(),
     card: card,                                   // 玩家建角原样（含 attrs 十维）
-    realmIdx: 0, stageIdx: 0, exp: 0,             // 境界修为（代码托管）
-    stone: 100, joy: 0, joyTotal: 0,              // 灵石 / 欢愉值（当前 / 累计）
+    realmIdx: isMaster ? 2 : 0, stageIdx: 0, exp: 0,  // 境界修为（代码托管）；师尊线金丹初期起（原设定路线B：已是宗门师尊）
+    stone: isMaster ? 5000 : 100,                 // 灵石：师尊按宗门长老身家给 / 欢愉值（当前 / 累计）
+    joy: 0, joyTotal: 0,
     time: {year:1, month:1, day:1},               // 仙历
-    location: card.route === "rogue" ? "落霞坊市" : (card.sect + " · 山门"),
+    /* 开局落点：师尊回自己的峰头；弟子在本宗山门；散修（仅旧存档）落落霞坊市 */
+    location: card.route === "rogue" ? "落霞坊市"
+      : isMaster ? (card.sect + " · " + (card.peak || "师尊峰"))
+      : (card.sect + " · 山门"),
+    locRegistry: [],                              // 动态地点注册表（本存档专属，见 engine.registerLocation）
     inventory: [],                                // 物品实例 {iid,name,cat,tags,grade,desc,origin,count,history[]}
     npcs: {},                                     // id -> NPC 档案
     npcSeq: 0,
@@ -95,6 +104,14 @@ function ensureState(st){
   if(!Array.isArray(st.titles)) st.titles = [];
   if(!st.shopBought) st.shopBought = {};
   if(!st.stats) st.stats = { breakthroughs: 0, realmsDone: 0 };
+  if(!Array.isArray(st.locRegistry)) st.locRegistry = [];   // v14：动态地点注册表
+  if(st.card && !st.card.portrait) st.card.portrait = nextPortrait("", st.card.sex, st.card.name);   // v14：旧档补主角肖像（按性别）
+  /* v14 地点兼容：旧版写死的「青云宗 · 山门」已改为按宗门动态生成——
+     旧档若正停在那里，按其本人宗门改名（青云宗弟子同名不变）；散修旧档回落霞坊市。 */
+  if(st.location === "青云宗 · 山门" && st.card){
+    if(st.card.route === "rogue") st.location = "落霞坊市";
+    else if(st.card.sect && st.card.sect !== "青云宗") st.location = st.card.sect + " · 山门";
+  }
   /* 旧存档物品来源文案迁移（统一为「造化」） */
   if(Array.isArray(st.inventory)) for(const it of st.inventory){ if(it.origin === "导演造物") it.origin = "造化"; }
   /* 旧存档 NPC 补分配头像（不重复优先） */
@@ -131,6 +148,9 @@ function advanceTime(state, days){
     if(f.month === state.time.month && f.day === state.time.day)
       notes.push(`今日是${f.name}，九州上下张灯结彩。`);
   }
+  /* v14：时间流逝的被动结算（修炼积累 + 奇遇）在 engine.onTimeAdvanced，
+     公式见 BUILD_NOTES 第 46 条；typeof 守卫保证单独加载 state.js 时不报错 */
+  if(typeof onTimeAdvanced === "function") onTimeAdvanced(state, days, notes);
   if(after !== before) state.eventLog.push(`${fmtTime(state.time)}：时间推进 ${days} 天。`);
   return notes;
 }
@@ -165,7 +185,10 @@ function popSnapshot(state){
 /* ── 梗概（核心记忆）生成：一期用事件流水摘要（二期改 AI 总结，接口不变） ── */
 function refreshCoreMemory(state){
   const lines = [];
-  lines.push(`${state.card.name}，${state.card.route === "rogue" ? "散修" : state.card.sect + "弟子"}，${state.card.rootGrade}（${state.card.rootAttr.join("、")}），现为${REALMS[state.realmIdx]}${REALM_STAGES[state.stageIdx]}，身在${state.location}。`);
+  const who = state.card.route === "rogue" ? "散修"
+    : state.card.route === "master" ? state.card.sect + "师尊（坐镇" + (state.card.peak || "师尊峰") + "）"
+    : state.card.sect + "弟子";
+  lines.push(`${state.card.name}，${who}，${state.card.rootGrade}（${state.card.rootAttr.join("、")}），现为${REALMS[state.realmIdx]}${REALM_STAGES[state.stageIdx]}，身在${state.location}。`);
   const npcNames = Object.values(state.npcs).map(n => `${n.name}（${n.identity}，好感${n.affection}）`);
   if(npcNames.length) lines.push(`已结识：${npcNames.join("；")}。`);
   const key = state.memory.long.slice(-4);

@@ -6,11 +6,20 @@
 /* 【 】标记：源文件不直写该字符（会被工具链吞掉），统一用 LB/RB 转义常量生成 */
 const LB = "\u3010", RB = "\u3011";
 
-/* ── 门派：路线A 十五门派（散修为独立路线，不在此列） ── */
+/* ── 门派：路线A/B 共用十五门派（散修为旧存档路线，不再新建） ── */
 const SECTS = [
 "青云宗","万花谷","太虚门","合欢宗","蜀山剑派","蓬莱仙岛","幽冥殿","烈阳宗",
 "寒月宫","丹霞谷","御兽山庄","天机阁","血煞宗","无极道宗","碧波水府"
 ];
+
+/* ── 宗门阵营（v14）：拜入即定营，判别只看宗门，不设个人善恶轴 ──
+正道 7 / 魔道 2 / 中立 6，归属理由见 BUILD_NOTES 第 45 条阵营表。 */
+const SECT_CAMP = {
+"青云宗":"正道","万花谷":"正道","太虚门":"正道","蜀山剑派":"正道","烈阳宗":"正道","丹霞谷":"正道","无极道宗":"正道",
+"幽冥殿":"魔道","血煞宗":"魔道",
+"合欢宗":"中立","蓬莱仙岛":"中立","天机阁":"中立","寒月宫":"中立","御兽山庄":"中立","碧波水府":"中立"
+};
+function campOfSect(sect){ return SECT_CAMP[sect] || ""; }
 
 /* ── 境界：九境三阶 ── */
 const REALMS = ["炼气","筑基","金丹","元婴","化神","炼虚","合体","大乘","渡劫"];
@@ -42,14 +51,31 @@ return {
 };
 }
 
-/* ── 地点（地图面板；地点是舞台不是剧本，抵达后发生什么由 AI 演） ── */
+/* ── 地点（地图面板；地点是舞台不是剧本，抵达后发生什么由 AI 演） ──
+v14：固定地点扩至 11 个；「本宗山门 / 师尊峰头」不在此表，由 engine.allLocations()
+按玩家宗门动态生成并置于列表首位（旧版写死的「青云宗 · 山门」条目已移除）。
+img = assets/locations/ 下的文件名（不带扩展名）；无专属图的地点给 cat，
+取图走 LOC_CAT_IMG 分类兜底（分类图正图待补，暂借同类现有地点图）。 */
+const LOC_CATS = ["山","水","城","秘境","荒原","林","谷"];
+const LOC_CAT_IMG = {"山":"loc_yunmeng","水":"loc_yunmeng","城":"loc_fangshi","秘境":"loc_youming","荒原":"loc_youming","林":"loc_wanhua","谷":"loc_wanhua"};
 const LOCATIONS = [
-{id:"qingyun", name:"青云宗 · 山门", desc:"云海之上的正道大宗，石阶九千级，晨钟暮鼓。", img:"loc_qingyun"},
-{id:"fangshi", name:"落霞坊市", desc:"散修与宗门弟子混杂的坊市，五店林立，消息最灵通的地方。", img:"loc_fangshi"},
-{id:"wanhua", name:"万花谷", desc:"四季花开不败，谷中多医修与花灵，香气有安神之效。", img:"loc_wanhua"},
-{id:"youming", name:"幽冥秘境", desc:"雾锁深渊，机缘与凶险并存。没有把握，不要轻易踏入。", img:"loc_youming"},
-{id:"yunmeng", name:"云梦山", desc:"清修之地，瀑布与竹海之间散落着几间草庐。", img:"loc_yunmeng"}
+{id:"fangshi", name:"落霞坊市", desc:"散修与宗门弟子混杂的坊市，五店林立，消息最灵通的地方。", img:"loc_fangshi", cat:"城"},
+{id:"wanhua", name:"万花谷", desc:"四季花开不败，谷中多医修与花灵，香气有安神之效。", img:"loc_wanhua", cat:"谷"},
+{id:"youming", name:"幽冥秘境", desc:"雾锁深渊，机缘与凶险并存。没有把握，不要轻易踏入。", img:"loc_youming", cat:"秘境"},
+{id:"yunmeng", name:"云梦山", desc:"清修之地，瀑布与竹海之间散落着几间草庐。", img:"loc_yunmeng", cat:"山"},
+{id:"haishi", name:"沧澜海市", desc:"东海之滨的海上集市，楼船千帆，鲛人夜市卖的都是水里的宝贝。", cat:"水"},
+{id:"huangyuan", name:"无回荒原", desc:"万里黄沙埋着旧日的战场与洞府，进去的人十个里总有一两个没回来。", cat:"荒原"},
+{id:"xueling", name:"寒渊雪岭", desc:"极北苦寒之地，雪莲与寒玉皆出于此，罡风能把低阶修士吹下山去。", cat:"山"},
+{id:"qifeng", name:"栖凤林", desc:"梧桐蔽日的古林，传说有凤裔栖居，林深处常有灵禽异兽出没。", cat:"林"},
+{id:"linyuan", name:"临渊城", desc:"依灵脉而建的修士大城，散修云集，拍卖行与任务堂都在此城。", cat:"城"},
+{id:"guzhanchang", name:"古战场遗迹", desc:"上古正魔大战的旧址，残兵断旗半埋土中，夜里偶有金铁之声。", cat:"荒原"}
 ];
+/* 地点取图：专属图优先，无专属图按分类兜底（返回文件名，不带扩展名） */
+function locImgFile(loc){
+  if(!loc) return "";
+  if(loc.img) return loc.img;
+  return LOC_CAT_IMG[loc.cat] || "loc_yunmeng";
+}
 
 /* ── 物品分类体系（清单第九节） ──
 大类固定小表 + 风格标签池：任何物品入池时贴 1 个大类 + 1~3 个标签，
@@ -205,6 +231,19 @@ function assignPortrait(npc, used){
   return best ? portraitPath(best.file) : "";
 }
 
+/* 主角肖像（v14）：与 NPC 共用同一头像池——按性别过滤（池中性别为空者不限），
+   首次按姓名哈希定一张（同名稳定），「换一张」沿池顺序轮换下一张。 */
+function portraitPoolFor(sex){ return PORTRAIT_POOL.filter(p => !sex || !p.sex || p.sex === sex); }
+function nextPortrait(currentPath, sex, name){
+  const pool = portraitPoolFor(sex);
+  if(!pool.length) return currentPath || "";
+  const cur = pool.findIndex(p => portraitPath(p.file) === currentPath);
+  if(cur >= 0) return portraitPath(pool[(cur + 1) % pool.length].file);
+  let seed = 0; const nm = name || "";
+  for(let i = 0; i < nm.length; i++) seed = (seed * 31 + nm.charCodeAt(i)) >>> 0;
+  return portraitPath(pool[seed % pool.length].file);
+}
+
 /* ── 分类第三层：关键词词典（AI 未申报/申报不合规时，代码按名认类） ──
 顺序敏感：先饰品后材料，避免「玉佩」被「玉」误判。 */
 const KEYWORD_CAT = [
@@ -242,7 +281,7 @@ tabooCat:["酒食","法器"]
 const MAIN_QUEST_STEPS = [
 {id:"bind", title:"绑定系统000", desc:"与系统000完成绑定，听它把规矩讲完。"},
 {id:"enter", title:"入门 · 测灵根", desc:"前往山门，通过入门测试，测出你的灵根。"},
-{id:"master", title:"拜师 / 立足", desc:"弟子路线完成拜师礼；散修则在坊市找到自己的立足之地。"},
+{id:"master", title:"拜师 / 立峰", desc:"弟子路线完成拜师礼；师尊路线办一场收徒大典，正式立峰。"},
 {id:"daily", title:"日常修行", desc:"修炼、历练、结交同道——仙途自此徐徐展开。（一期自由游玩区）"}
 ];
 
@@ -272,7 +311,7 @@ constant:false, disable:false, position:1, depth:4, insertion_order:30, probabil
 
 /* ── 结算协议（锁定条目：不可编辑、不可停用、不可移位；清单第八节） ── */
 const SETTLEMENT_PROTOCOL =
-LB+"输出协议 · 结算"+RB+"\n正文之后，先另起一段输出心声块（在场 NPC 此刻没有说出口的心里话，每人至多一句，没有合适的就不写）：\n"+LB+"心声"+RB+"\nNPC姓名：心声内容\n"+LB+"/心声"+RB+"\n再另起一段输出结算块，格式严格如下（没有发生的项不要写）：\n"+LB+"结算"+RB+"\n修为+30\n欢愉值+15\n灵石+50\n好感：NPC姓名+6\n好感：NPC姓名-10（重大）\n物品+物品名（大类·标签1·标签2，品阶）\n物品-物品名\n新NPC：姓名|身份|所属\n地点：地点名\n时间+1天\n状态+状态名（持续天数）\n任务完成：任务编号\n"+LB+"/结算"+RB+"\n再另起一段给出 2~4 个行动选项：\n"+LB+"选项"+RB+"\n选项一文本\n选项二文本\n"+LB+"/选项"+RB+"\n规则：好感日常变动幅度不超过±5；只有重大事件才可超过，且必须在该行末尾标注（重大），上限±20。修为单回合不超过200。主控名下有进行中的任务（见状态快照）时，若本回合剧情确实完成了某条任务，在结算块写「任务完成：任务编号」。心声与结算块都不要在正文中提及。";
+LB+"输出协议 · 结算"+RB+"\n正文之后，先另起一段输出心声块（在场 NPC 此刻没有说出口的心里话，每人至多一句，没有合适的就不写）：\n"+LB+"心声"+RB+"\nNPC姓名：心声内容\n"+LB+"/心声"+RB+"\n再另起一段输出结算块，格式严格如下（没有发生的项不要写）：\n"+LB+"结算"+RB+"\n修为+30\n欢愉值+15\n灵石+50\n好感：NPC姓名+6\n好感：NPC姓名-10（重大）\n物品+物品名（大类·标签1·标签2，品阶）\n物品-物品名\n新NPC：姓名|身份|所属\n新地点：地点名|分类|一句话介绍（剧情中首次抵达一个有名有姓的新去处时申报一行，分类只能填山/水/城/秘境/荒原/林/谷之一；已在舆图上的地点不要重复申报）\n地点：地点名\n时间+1天\n状态+状态名（持续天数）\n任务完成：任务编号\n"+LB+"/结算"+RB+"\n再另起一段给出 2~4 个行动选项：\n"+LB+"选项"+RB+"\n选项一文本\n选项二文本\n"+LB+"/选项"+RB+"\n规则：好感日常变动幅度不超过±5；只有重大事件才可超过，且必须在该行末尾标注（重大），上限±20。修为单回合不超过200。主控名下有进行中的任务（见状态快照）时，若本回合剧情确实完成了某条任务，在结算块写「任务完成：任务编号」。心声与结算块都不要在正文中提及。";
 
 /* ── 默认预设（酒馆式条目列表；marker 条目在组装时展开为对应槽位） ── */
 function defaultPreset(){
@@ -330,7 +369,7 @@ const QUEST_MODIFIERS = [
 ];
 /* 主线触发点（原设定主线表；cond 由代码检查，达成即由系统000 发放奖励并记档） */
 const MAIN_TRIGGERS = [
-{id:"mt-master", title:"师门初聚", desc:"完成拜师 / 在坊市立足后，与最亲近的人完成一次系统指定的深度互动。", joy:100, cond:"stage-daily"},
+{id:"mt-master", title:"师门初聚", desc:"完成拜师 / 立峰后，与最亲近的人完成一次系统指定的深度互动。", joy:100, cond:"stage-daily"},
 {id:"mt-break", title:"破境之喜", desc:"首次突破大境界后，系统000 发布庆祝任务。", joy:150, cond:"breakthrough"},
 {id:"mt-realm", title:"秘境初探", desc:"首次完整探索一处秘境并活着出来。", joy:250, cond:"realm-done"},
 {id:"mt-rep50", title:"声名鹊起", desc:"声望达到 50，解锁社交挑战。", joy:200, cond:"rep50"},
