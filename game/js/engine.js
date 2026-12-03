@@ -301,10 +301,14 @@ const repNature = camp === "魔道" ? "魔道中人，声望即凶名，越高�
 : camp === "正道" ? "正道中人，声望即美名，越高越受敬重" : "";
 const curLoc = findLocation(state, state.location);
 const locTxt = state.location + (curLoc && curLoc.desc ? `（${curLoc.desc}）` : "");  // 快照只注入当前地点一处
-const npcs = Object.values(state.npcs).map(n => `${n.name}(${n.identity},好感${n.affection})`).join("、") || "暂无";
+const recentCtx = state.story.slice(-8).filter(t => t.role === "player" || t.role === "story").map(t => t.text).join("\n");
+/* v33 名单收窄（审查 P1-5）：只注入「最近 8 条剧情里出现过的」与「好感 ≥60 的」并集——
+   早就不在场的旧相识不再每回合占额度；核心记忆里的已结识名单另有 1800 字总封顶管着，不在此列 */
+const npcs = Object.values(state.npcs)
+.filter(n => n.affection >= 60 || recentCtx.includes(n.name))
+.map(n => `${n.name}(${n.identity},好感${n.affection})`).join("、") || "暂无";
 /* v17 人设小传注入：只带「近来在场者」（名字出现在最近 8 条玩家言行/剧情正文里）的小传，
    单条截断 220 字——不在场的人不注入，省额度也防串味 */
-const recentCtx = state.story.slice(-8).filter(t => t.role === "player" || t.role === "story").map(t => t.text).join("\n");
 const personaLines = Object.values(state.npcs)
 .filter(n => n.persona && recentCtx.includes(n.name))
 .map(n => `- ${n.name}：${n.persona.length > 220 ? n.persona.slice(0, 220) : n.persona}`);
@@ -314,7 +318,10 @@ const allRumors = Array.isArray(state.rumors) ? state.rumors : [];
 const unreadRumors = allRumors.filter(r => !r.read);
 const rumorPick = (unreadRumors.length ? unreadRumors : allRumors).slice(-2);
 const sts = state.statuses.map(s => s.name).join("、") || "无";
-const bag = state.inventory.map(i => `${i.name}×${i.count}`).join("、") || "空";
+/* v33 背包收窄（审查 P1-5）：只列前 20 件，其余以总数带过——全量清单在背包面板里，prompt 不必每回合全抄 */
+const bag = state.inventory.length
+? state.inventory.slice(0, 20).map(i => `${i.name}×${i.count}`).join("、") + (state.inventory.length > 20 ? `（等共 ${state.inventory.length} 件）` : "")
+: "空";
 const qs = state.quests && state.quests.active.length
 ? state.quests.active.map(q => `${q.qid}《${q.title}》`).join("；") : "无";
 const sr = state.secretRun ? `正在探索秘境「${state.secretRun.name}」（剩 ${state.secretRun.turnsLeft} 回合）` : "无";
@@ -394,6 +401,25 @@ function hasSubApi(settings){
 const p = pickApi(settings, "sub");
 return!!(p && p.base && p.key);
 }
+/* v33（审查 P0-3）：单次请求拆出 callLLMOnce，套 60 秒超时（AbortController）——
+   此前 fetch 无超时，接口卡住时玩家只能干等浏览器自己的超时（可能数分钟） */
+async function callLLMOnce(url, p, body){
+const ctrl = new AbortController();
+const timer = setTimeout(() => ctrl.abort(), 60000);
+try{
+const res = await fetch(url, {
+method:"POST",
+headers:{ "Content-Type":"application/json", "Authorization":"Bearer " + p.key},
+body: JSON.stringify(body),
+signal: ctrl.signal
+});
+if(!res.ok){ const e = new Error("API 请求失败：" + res.status); e.status = res.status; throw e; }
+const data = await res.json();
+const txt = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
+if(!txt) throw new Error("API 返回为空");
+return txt;
+}finally{ clearTimeout(timer); }
+}
 async function callLLM(settings, messages, role, opts){
 const p = pickApi(settings, role || "main");
 if(!p) throw new Error("未配置 API");
@@ -402,16 +428,22 @@ const url = p.base.replace(/\/+$/,"") + "/chat/completions";
 const body = { model: p.model || "gpt-4o-mini", messages,
 temperature: (opts && typeof opts.temperature === "number") ? opts.temperature : 0.85 };
 if(opts && opts.maxTokens) body.max_tokens = opts.maxTokens;
-const res = await fetch(url, {
-method:"POST",
-headers:{ "Content-Type":"application/json", "Authorization":"Bearer " + p.key},
-body: JSON.stringify(body)
-});
-if(!res.ok) throw new Error("API 请求失败：" + res.status);
-const data = await res.json();
-const txt = data && data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
-if(!txt) throw new Error("API 返回为空");
-return txt;
+/* v33：429 / 503 / 网络错误 / 超时自动重试 1 次（退避 2 秒），再失败才抛错走回滚。
+   主回合与全部副 API 杂活（摘要/小传/传闻/来信/灵感）共用此封装，一处修全员受益；
+   其余 HTTP 错误与「返回为空」不重试（重试也不会变好，只白等） */
+try{
+return await callLLMOnce(url, p, body);
+}catch(e){
+const retryable = (e && (e.status === 429 || e.status === 503)) || (e && e.name === "AbortError") || (e instanceof TypeError);
+if(!retryable) throw e;
+await new Promise(r => setTimeout(r, 2000));
+try{ return await callLLMOnce(url, p, body); }
+catch(e2){
+if(e2 && e2.name === "AbortError") throw new Error("API 请求超时（60 秒无响应），请稍后重试");
+if(e2 instanceof TypeError) throw new Error("网络请求失败，请检查网络或接口地址");
+throw e2;
+}
+}
 }
 
 /* ═══════════ 结算解析与落账 ═══════════
@@ -438,14 +470,32 @@ state.heartVoices.push({ npc: h.npc, text: h.text, when: fmtTime(state.time), tu
 }
 if(state.heartVoices.length > 60) state.heartVoices = state.heartVoices.slice(-60);
 }
-/* 摘结算块 */
-const setM = result.text.match(new RegExp(LB + "结算" + RB + "([\\s\\S]*?)(?:" + LB + "/结算" + RB + "|$)"));
+/* 摘结算块（v33 末尾锚定，审查 P2-9）：只认「位于输出末尾」的结算块——
+   取最后一个结算开始标记，其后只允许结算行、结束标记与空白；正文里 NPC 台词
+   提到的同名标记（不在末尾、或其后跟的不是结算行）一律不认，防正文被误吞。
+   候选内容还须：不含任何方头括号标记、且至少一行长得像结算行（或整块为空），
+   否则视同没有结算块——正文一字不动，只记一条未找到的日志。
+   （选项块按协议排在结算块之后、已在本函数开头先行剥离，故此处末尾即真末尾。） */
+const SETTLE_LINE_RE = /^(修为|欢愉值|灵石|好感[:：]|物品[+-]|新NPC[:：]|新地点[:：]|地点[:：]|时间\+|状态[+-]|推进[:：]|任务完成[:：])/;
+let setM = null;
+{
+const openTag = LB + "结算" + RB, closeTag = LB + "/结算" + RB;
+const sIdx = result.text.lastIndexOf(openTag);
+if(sIdx >= 0){
+let tail = result.text.slice(sIdx + openTag.length).replace(/\s+$/, "");
+if(tail.endsWith(closeTag)) tail = tail.slice(0, tail.length - closeTag.length).replace(/\s+$/, "");
+const candLines = tail.split("\n").map(s => s.trim()).filter(Boolean);
+if(!tail.includes(LB) && (candLines.length === 0 || candLines.some(l => SETTLE_LINE_RE.test(l)))){
+setM = [null, tail];
+result.text = result.text.slice(0, sIdx).trim();
+}
+}
+}
 if(!setM){
 result.errors.push("未找到" + LB + "结算" + RB + "块，已跳过结算（正文保留）");
 state.settleLog.push({ turn: state.turn + 1, ok:false, msg: result.errors[0]});
 return result;
 }
-result.text = result.text.replace(new RegExp(LB + "结算" + RB + "[\\s\\S]*?(?:" + LB + "/结算" + RB + "|$)"), "").trim();
 const lines = setM[1].split("\n").map(s => s.trim()).filter(Boolean);
 for(const line of lines){
 try{ applySettleLine(state, line, result);}
@@ -454,6 +504,7 @@ catch(e){ result.errors.push(`结算行解析失败：「${line}」`);}
 checkMainTriggers(state, result.applied);
 state.settleLog.push({ turn: state.turn + 1, ok: result.errors.length === 0,
 msg: result.applied.join("；") || result.errors.join("；") || "无变动"});
+if(typeof capLogs === "function") capLogs(state);   /* v33：settleLog 随手封顶（审查 P2-11） */
 return result;
 }
 
