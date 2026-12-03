@@ -81,6 +81,16 @@ function loadSettings(){
     const styleGuide = s.preset.find(p => p.id === "p-style-guide");
     if(styleGuide && styleGuide.content === "（待填写）") styleGuide.content = STYLE_YUNZHUAN;
   }
+  /* v73：世界书 wb-qingyun 触发词存量迁移——旧默认 key「青云宗,山门,入门」
+     里的「山门/入门」是通用词，对任何宗门的剧情都会触发、把青云宗档案喂给
+     别宗主笔诱导串宗（详见 data.defaultWorldBook 的 v73 注）。老设置里该条目
+     的 key 若仍是旧默认原样（拆分归一后逐字相等），收窄为只认「青云宗」；
+     玩家自己改过的 key 一字不动。每次加载结果一致，天然幂等 */
+  if(Array.isArray(s.worldbook)){
+    const qy = s.worldbook.find(e => e && e.uid === "wb-qingyun");
+    if(qy && String(qy.key || "").split(",").map(k => k.trim()).filter(Boolean).join(",") === "青云宗,山门,入门")
+      qy.key = "青云宗";
+  }
   return s;
 }
 function saveSettings(s){ try{ localStorage.setItem(LS_SETTINGS, JSON.stringify(s)); }catch(e){} }
@@ -227,6 +237,17 @@ function ensureState(st){
   if(st.location === "青云宗 · 山门" && st.card){
     if(st.card.route === "rogue") st.location = "落霞坊市";
     else if(st.card.sect && st.card.sect !== "青云宗") st.location = st.card.sect + " · 山门";
+  }
+  /* v73 山门名前缀纠偏（v14 兼容的推广）：location 若呈本宗家园名的形状——
+     「<某宗> · 山门」（弟子）或「<某宗> · 自家峰名」（师尊）——而宗门前缀与
+     card.sect 对不上（旧版写死值、或模型结算串宗落下的他宗山门名），只把
+     前缀换回本人宗门，后缀原样不动；舆图注册的其它地点、固定地点、他宗
+     的非家园去处一律不碰。card.sect 是玩家宗门的唯一真相 */
+  if(st.card && st.card.sect && st.card.route !== "rogue" && typeof st.location === "string"){
+    const hm = st.location.match(/^(.+?) · (.+)$/);
+    if(hm && SECTS.includes(hm[1]) && hm[1] !== st.card.sect
+       && (hm[2] === "山门" || hm[2] === (st.card.peak || "师尊峰")))
+      st.location = st.card.sect + " · " + hm[2];
   }
   /* 旧存档物品来源文案迁移（统一为「造化」） */
   if(Array.isArray(st.inventory)) for(const it of st.inventory){ if(it.origin === "导演造物") it.origin = "造化"; }
