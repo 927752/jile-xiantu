@@ -114,7 +114,6 @@ body.fx-off .sys-orb,body.fx-off .sys-orb::before{animation:none}
 .story-meta{flex:1;min-width:0}
 .story-loc{font-weight:700;font-size:.98rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .story-time{font-size:.72rem;color:var(--ink2)}
-.story-banner{width:100%;height:86px;object-fit:cover;border-bottom:1px solid var(--gold);flex:none}
 .story-feed{flex:1;overflow-y:auto;padding:16px 18px 8px;line-height:1.95;font-size:.99rem}
 .story-feed .turn{margin-bottom:20px;animation:fadein .4s;background:linear-gradient(rgba(251,247,234,.87),rgba(251,247,234,.91)),var(--skin-panel) center/cover;border:1px solid var(--gold-l);border-radius:14px;padding:15px 17px 11px;box-shadow:var(--shadow-made)}
 .story-feed .turn p{margin-bottom:.65em;text-indent:2em;text-align:justify;text-shadow:0 1px 0 rgba(255,253,244,.8)}
@@ -510,9 +509,8 @@ body.fx-off .amb-mist{animation:none}
   opacity:0;transition:opacity 1.1s ease}
 .story-bg-wrap.blurred .story-bg{filter:blur(16px) brightness(1.06)}
 .story-bg-wrap.blurred .story-veil{opacity:.82}
-#view-story .story-head,#view-story .story-banner,#view-story .story-feed,
+#view-story .story-head,#view-story .story-feed,
 #view-story .choice-bar,#view-story .input-bar,#view-story .director-bar{position:relative;z-index:1}
-.story-banner{cursor:pointer}
 @media (prefers-reduced-motion: reduce){.story-bg,.story-veil{transition:none}}
 /* ── ③ 主角头像可点（v14 追加）：点主页左上角头像开角色面板 ── */
 .tb-avatar{cursor:pointer}
@@ -808,6 +806,121 @@ body.fx-off .amb-mist{animation:none}
   box-shadow:0 8px 18px rgba(35,64,70,.38),inset 0 1px 0 rgba(232,209,154,.30),inset 0 -8px 14px rgba(20,40,44,.35)}
 .btn-enter::before{content:none}
 .btn-enter-txt{font-size:1.06rem;letter-spacing:.12em;padding-left:.12em}
-.rail-label{background:none;border:none;border-radius:0;padding:0 2px;line-height:1.5;
+.rail-label{background:
+  linear-gradient(rgba(232,209,154,.9),rgba(232,209,154,.9)) left 2px top 2px/5px 1.5px no-repeat,
+  linear-gradient(rgba(232,209,154,.9),rgba(232,209,154,.9)) left 2px top 2px/1.5px 5px no-repeat,
+  linear-gradient(rgba(232,209,154,.9),rgba(232,209,154,.9)) right 2px top 2px/5px 1.5px no-repeat,
+  linear-gradient(rgba(232,209,154,.9),rgba(232,209,154,.9)) right 2px top 2px/1.5px 5px no-repeat,
+  linear-gradient(rgba(232,209,154,.9),rgba(232,209,154,.9)) left 2px bottom 2px/5px 1.5px no-repeat,
+  linear-gradient(rgba(232,209,154,.9),rgba(232,209,154,.9)) left 2px bottom 2px/1.5px 5px no-repeat,
+  linear-gradient(rgba(232,209,154,.9),rgba(232,209,154,.9)) right 2px bottom 2px/5px 1.5px no-repeat,
+  linear-gradient(rgba(232,209,154,.9),rgba(232,209,154,.9)) right 2px bottom 2px/1.5px 5px no-repeat,
+  linear-gradient(rgba(41,76,80,.78),rgba(41,76,80,.78));
+  border:1px solid rgba(212,175,55,.8);border-radius:7px;padding:2px 9px;line-height:1.55;
   font-family:var(--body);font-size:.68rem;letter-spacing:.16em;color:#FAF7EF;
-  text-shadow:0 1px 3px rgba(10,30,34,.9),0 0 7px rgba(10,30,34,.55)}
+  text-shadow:0 1px 2px rgba(10,30,34,.45)}
+
+/* ═══════════ v27 主页按概念图对齐（2026-12-03，圆圆 15:07 概念图 + 15:09/15:10 两条追加）═══════════
+   精致度按自家 StyleDNA：锁定色板、左上光、低饱和；本轮不新增生图，全用 CSS 与
+   现有素材（icon_lotus / panel_bg / 图标池）。
+   ① 顶部晕染收窄（圆圆评 v25「最上面一大块都是雾」）：整幅宽的 .top-wash::before
+      雾带撤除，晕染改由 .tb-user::before 承载——只贴头像+姓名这一段：高度与头像
+      齐平（本体 72px + 上下各扩 5px），横向左实右透、约 55% 处已淡到近无、78%
+      完全收尾（360px 屏上约落在姓名行右缘），下沿再叠一层 mask 渐隐；整体浓度
+      较 v25 下调，像画上一笔晕染而非一团雾。日期条、资源牌各有自己的皮，不在带内。
+      头像提精致：.tb-ava-wrap::before 加一圈金色齿纹环（repeating-conic 刻齿，
+      mask 只留外圈 3px，近似回纹环），::after 在框顶正中加一枚小金菱冠饰；
+      头像本体的 v15 双环金边不动。
+   ② 资源牌：108×34 → 116×36，圆角由胶囊 999px 改 11px（贴概念图的圆角矩形牌），
+      补四角 L 形金线（8 层 linear-gradient 细线段压在牌面四角，牌身填充在其下）。
+   ③ 日期地点条：改 CSS 近似卷轴——深玉牌身 + 古金描边 + 内细线，两端 ::before/
+      ::after 作轴头（比牌身高出一截的金头小圆柱）。不用 banner_scroll_a 实图的
+      取舍：该图是浅宣纸面 + 高饱和红流苏（出色板），且宽高比约 2.4:1，拉到日期条
+      的约 11:1 必把两端滚轴压变形（犯「九宫格不断相」），压暗滤镜又会连纸面一起
+      糊；CSS 版色板精确、任意宽度不变形。浅金字居中压在深玉面上（对比 ≥4.5:1）。
+   ④ 左侧栏标签：已在 v25 段的 .rail-label 规则上原行收细（深玉底加深到 .78、
+      描边提亮、四角补 5px 小金角），不另叠新规则（见该规则本体）。
+   ⑤ 主线卷轴：.qt-tag 由素面深玉小签改为 CSS 朱印——沉朱砂 #A6402D 量级
+      （不用正红）、两道径向渐变作印面斑驳、内白线框、竖排「主线」白字（--brush）；
+      卷轴本体改 align-items:center 让印与文字中线对齐。系统000 球不在卷轴边上
+      （独立定位于左下 bottom:118px，且位置可由玩家拖动保存），本轮不碰其定位。
+   ⑥ 进入剧情：概念图式大玉牌 160×56 → 190×64：古金双描边（外 1px 边 + 内
+      3px 深玉隔圈 + 4px 处一道金细线，由 inset 阴影叠成）、右上角与左下角各
+      一朵 icon_lotus 角花（16/18px，透明度克制）、.btn-enter-txt::after 在牌右
+      侧加一方「极乐」小朱印（与主线印同色系）；金字 1.22rem、字距 .18em；
+      :active 的 scale(.96) 按压反馈是 v20 既有规则（第 644 行一带），原样保留。
+   ⑦ 底部小方钮（圆圆 15:09 定案）：.home-quick 定位左下 bottom:20px，两枚
+      44×44 方玉牌（深玉渐变 + 金细边 + 内隔圈金线，金字单字「新」「存」走
+      --brush）。与系统000 球的避让：球默认位 bottom:118px（球体下沿距底
+      118px），方钮顶沿距底 64px，默认位下间隔约 54px 不重叠；球被玩家拖到
+      左下角时以玩家自己的摆位为准（方钮是固定 UI、球可拖走），不做强制避让。
+      绑定在 main.js：「新」走原新游戏确认流，「存」开系统抽屉并滚到存档管理区。
+   ⑧ 剧情页：#story-banner 元素与 CSS 旧规则已删（index / 本文件前段），文字区
+      flex:1 自动上移吃满；全屏地点背景（虚化 + 纸罩）与 peek（点背景层 / 点流
+      内空白处）保持不变，ui27 的 renderStory 已把 peek 绑定迁到背景层。 */
+.top-wash::before{content:none}
+.tb-user{position:relative;z-index:0}
+.tb-user::before{content:"";position:absolute;inset:-5px -16px -5px -8px;z-index:-1;pointer-events:none;border-radius:18px;
+  background:linear-gradient(95deg,rgba(35,64,68,.90) 0%,rgba(41,76,80,.80) 30%,rgba(49,95,93,.42) 55%,rgba(49,95,93,.12) 68%,rgba(49,95,93,0) 78%);
+  -webkit-mask-image:linear-gradient(180deg,#000 72%,transparent 100%);
+  mask-image:linear-gradient(180deg,#000 72%,transparent 100%)}
+.tb-ava-wrap::before{content:"";position:absolute;inset:-7px;border-radius:50%;pointer-events:none;
+  background:repeating-conic-gradient(from 0deg,rgba(212,175,55,.9) 0deg 5deg,rgba(146,116,44,.9) 5deg 10deg);
+  -webkit-mask:radial-gradient(farthest-side,transparent calc(100% - 3.5px),#000 calc(100% - 3px));
+  mask:radial-gradient(farthest-side,transparent calc(100% - 3.5px),#000 calc(100% - 3px))}
+.tb-ava-wrap::after{content:"";position:absolute;top:-12px;left:50%;width:9px;height:9px;pointer-events:none;
+  transform:translateX(-50%) rotate(45deg);
+  background:linear-gradient(135deg,#E8D19A,#D4AF37);
+  border:1px solid rgba(146,116,44,.85);box-shadow:0 1px 3px rgba(35,64,70,.4)}
+.res-chip{width:116px;height:36px;border-radius:11px;
+  background:
+  linear-gradient(rgba(232,209,154,.95),rgba(232,209,154,.95)) left 4px top 4px/7px 1.5px no-repeat,
+  linear-gradient(rgba(232,209,154,.95),rgba(232,209,154,.95)) left 4px top 4px/1.5px 7px no-repeat,
+  linear-gradient(rgba(232,209,154,.95),rgba(232,209,154,.95)) right 4px top 4px/7px 1.5px no-repeat,
+  linear-gradient(rgba(232,209,154,.95),rgba(232,209,154,.95)) right 4px top 4px/1.5px 7px no-repeat,
+  linear-gradient(rgba(232,209,154,.95),rgba(232,209,154,.95)) left 4px bottom 4px/7px 1.5px no-repeat,
+  linear-gradient(rgba(232,209,154,.95),rgba(232,209,154,.95)) left 4px bottom 4px/1.5px 7px no-repeat,
+  linear-gradient(rgba(232,209,154,.95),rgba(232,209,154,.95)) right 4px bottom 4px/7px 1.5px no-repeat,
+  linear-gradient(rgba(232,209,154,.95),rgba(232,209,154,.95)) right 4px bottom 4px/1.5px 7px no-repeat,
+  linear-gradient(160deg,rgba(41,76,80,.88),rgba(49,95,93,.80))}
+.home-date{margin:9px 14px 4px;height:30px;display:flex;align-items:center;justify-content:center;
+  background:linear-gradient(180deg,#35655F,#294C50);
+  border:1px solid rgba(212,175,55,.75);border-radius:7px;
+  box-shadow:0 3px 8px rgba(20,40,44,.28),inset 0 0 0 3px rgba(41,76,80,.55),inset 0 0 0 4px rgba(212,175,55,.35),inset 0 1px 0 rgba(232,209,154,.25);
+  font-size:.7rem;letter-spacing:.14em;padding-left:.14em;color:#E8D19A;text-shadow:0 1px 2px rgba(10,30,34,.5)}
+.home-date::before,.home-date::after{content:"";position:absolute;top:50%;width:7px;height:40px;border-radius:4px;
+  transform:translateY(-50%);
+  background:linear-gradient(90deg,#8A6D2F,#D4AF37 45%,#8A6D2F);
+  box-shadow:0 2px 5px rgba(20,40,44,.35),inset 0 0 0 1px rgba(122,95,32,.6)}
+.home-date::before{left:-5px}
+.home-date::after{right:-5px}
+.quest-tracker{align-items:center}
+.qt-tag{width:42px;height:46px;padding:0;border-radius:6px;
+  background:
+  radial-gradient(circle at 30% 18%,rgba(255,255,255,.16),transparent 42%),
+  radial-gradient(circle at 76% 82%,rgba(60,10,0,.16),transparent 46%),
+  linear-gradient(160deg,#AE4630,#96402C);
+  border:1px solid rgba(122,44,28,.9);
+  box-shadow:inset 0 0 0 2px rgba(250,240,220,.30),inset 0 0 0 3.5px rgba(164,64,45,.95),0 2px 5px rgba(70,30,20,.30);
+  color:#FBF3E4;font-family:var(--brush);font-size:.84rem;letter-spacing:.24em;
+  writing-mode:vertical-rl;text-shadow:none}
+.btn-enter{width:190px;height:64px;border-radius:14px;border:1px solid rgba(212,175,55,.95);
+  box-shadow:0 10px 22px rgba(35,64,70,.40),inset 0 0 0 3px #2C5855,inset 0 0 0 4px rgba(212,175,55,.55),inset 0 1px 0 rgba(232,209,154,.30),inset 0 -8px 14px rgba(20,40,44,.35)}
+.btn-enter::before{content:"";position:absolute;inset:auto;top:5px;right:7px;width:16px;height:16px;border:none;border-radius:0;
+  background:url("../assets/ui/icon_lotus.png") center/contain no-repeat;opacity:.85;pointer-events:none}
+.btn-enter::after{content:"";position:absolute;left:8px;bottom:6px;width:18px;height:18px;
+  background:url("../assets/ui/icon_lotus.png") center/contain no-repeat;opacity:.85;pointer-events:none}
+.btn-enter-txt{position:static;font-size:1.22rem;letter-spacing:.18em;padding-left:.18em}
+.btn-enter-txt::after{content:"极乐";position:absolute;right:13px;top:50%;transform:translateY(-50%);
+  width:14px;padding:3px 0;text-align:center;
+  font-family:var(--brush);font-size:.52rem;line-height:1.2;letter-spacing:0;color:#FBF3E4;
+  background:linear-gradient(160deg,#AE4630,#96402C);border-radius:3px;
+  box-shadow:inset 0 0 0 1.5px rgba(250,240,220,.30)}
+.home-quick{position:absolute;z-index:6;left:12px;bottom:20px;display:flex;gap:9px}
+.quick-sq{width:44px;height:44px;padding:0;border-radius:10px;cursor:pointer;
+  border:1px solid rgba(212,175,55,.85);
+  background:linear-gradient(155deg,#35655F,#294C50);
+  box-shadow:0 5px 12px rgba(35,64,70,.35),inset 0 0 0 2.5px rgba(41,76,80,.9),inset 0 0 0 3.5px rgba(212,175,55,.45),inset 0 1px 0 rgba(232,209,154,.30);
+  color:#E8D19A;font-family:var(--brush);font-size:1.08rem;line-height:1;
+  display:flex;align-items:center;justify-content:center;text-shadow:0 1px 2px rgba(10,30,34,.5)}
+.quick-sq:active{transform:scale(.94)}
