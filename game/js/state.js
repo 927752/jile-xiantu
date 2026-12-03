@@ -160,6 +160,9 @@ function ensureState(st){
       if(!n.portrait){ n.portrait = assignPortrait(n, used); if(n.portrait) used.add(n.portrait); }
       if(typeof n.persona !== "string") n.persona = "";   // v17：老档 NPC 小传字段迁移（空 = 尚未生成）
       if(typeof n.lastLetterDay !== "number") n.lastLetterDay = -999999;   // v23：老档 NPC 来信冷却迁移（极小值 = 从未写过信）
+      /* v42：老档 NPC 宗门补分配——无宗门/不在十五宗内者按权重随机分配一宗
+         （pickNpcSect，与新建 NPC 同一口径），使门风注入/小传种子/赠礼关联对老档同样生效 */
+      if(!SECTS.includes(n.sect)) n.sect = pickNpcSect(st.card && st.card.route !== "rogue" ? st.card.sect : "");
     }
   }
   /* v33：快照字段兜底——v33 起存档不再序列化快照（见 saveToSlot），读回的档

@@ -168,6 +168,10 @@ for(const rule of KEYWORD_TAG){ if(rule.keys.some(k => name.includes(k))) out.ta
 out.tags = out.tags.slice(0,2);
 }
 }
+/* v42：宗门标签是特产的档案身份，不许被申报/词典层洗掉——查表命中且
+   目录标签带宗门名时强制保留（好感模块的宗门关联靠它识别，见 giftAffection） */
+const catSect = catHit ? sectOfTags(catHit.tags) : "";
+if(catSect && !out.tags.includes(catSect)) out.tags.push(catSect);
 if(!out.desc) out.desc = `一件${out.cat}，来历见档案记录。`;
 return out;
 }
@@ -198,6 +202,10 @@ function createNPC(state, name, identity, sect){
 const exist = findNPC(state, name);
 if(exist) return exist;
 const pick = (arr,n)=>{ const c=[...arr], o=[]; while(o.length<n && c.length) o.push(c.splice(Math.floor(Math.random()*c.length),1)[0]); return o;};
+/* v42：宗门归一——结算申报的宗门合规（在十五宗内）则从申报；未申报或
+   不合规时按权重随机分配一宗（pickNpcSect：十五宗皆可、与玩家同宗略高）。
+   自此新建 NPC 必有宗门，门风/小传种子/赠礼关联都有据可依。 */
+if(!SECTS.includes(sect)) sect = pickNpcSect(state.card && state.card.route !== "rogue" ? state.card.sect : "");
 /* 初始好感 50（原设定好感表）；v14 阵营初始修正：与主控同营 +5，正魔互斥 -15，中立/无营不变 */
 let startAff = 50;
 const pc = playerCamp(state), nc = campOfSect(sect || "");
@@ -235,13 +243,28 @@ return npc.affection - before;
 公式：基础分（品阶） × 喜好系数 × 场景修正 × 社交修正，全程代码算，AI 只演反应。
 系数：忌讳 ×-1.5 / 讨厌 ×-0.5 / 命中喜欢 ×2 / 无感 ×1。场景修正：节日 ×1.2，其余 ×1。
 社交修正（v14，容貌+媚骨）：1 + ((容貌-50)+(媚骨-50))/200，钳制 [0.6, 1.5]——
-容貌媚骨俱佳时同一件礼更动人（约 ×1.47），俱低时约 ×0.73。 */
+容貌媚骨俱佳时同一件礼更动人（约 ×1.47），俱低时约 ×0.73。
+v42 宗门关联层（在个人喜好之后、场景/社交修正之前）：物品带宗门标签且
+收礼人有宗门时——本宗特产 ×2（高档口径）；档案对头（SECT_FOES）正向
+收益 ×0.5，只降收益不倒扣为负；个人负系数（忌讳/讨厌）优先、不叠加。 */
 function giftAffection(state, npc, item){
 const base = GRADE_BASE[item.grade]?? 8;
 let coef = 1, why = "无感";
 if(npc.prefs.tabooCat.includes(item.cat)){ coef = -1.5; why = "忌讳";}
 else if(npc.prefs.dislikeCat.includes(item.cat)){ coef = -0.5; why = "讨厌";}
 else if(npc.prefs.likeCat.includes(item.cat) || item.tags.some(t => npc.prefs.likeTag.includes(t))){ coef = 2; why = "喜欢";}
+/* v42 宗门关联层（档案落活，SECT_LORE/SECT_FOES）：物品带宗门标签时——
+   收礼人正是该宗门人，按高档口径 ×2，理由记「本宗特产」；收礼人宗门与
+   物品宗门是档案对头，正向收益减半，理由带「对头宗门之物」。个人忌讳/
+   讨厌优先于宗门层（系数已为负时不叠加）；对头减分只降收益、绝不把正向
+   心意倒扣成负数——沿 v14「社交修正只放大正向、不加重惩罚」的同一先例。 */
+let sectNote = "";
+const itemSect = itemSectOf(item);
+if(coef >= 0 && itemSect && npc.sect){
+if(npc.sect === itemSect){ coef = 2; why = "本宗特产"; sectNote = "own"; }
+else if(sectDislike(npc.sect, itemSect)){ coef = coef * 0.5; sectNote = "foe"; }
+}
+const whyTxt = sectNote === "foe" ? `${why}·对头宗门之物` : why;
 const fest = FESTIVALS.some(f => f.month === state.time.month && f.day === state.time.day);
 const scene = fest? 1.2: 1;
 const social = clamp(1 + ((attrOf(state, "容貌") - 50) + (attrOf(state, "媚骨") - 50)) / 200, 0.6, 1.5);
@@ -250,11 +273,11 @@ const delta = clamp(raw, -20, 40);
 const real = applyAffection(state, npc, delta);
 let discovered = false;
 if(coef!== 1 &&!npc.prefsKnown){ npc.prefsKnown = true; discovered = true;}
-npc.memories.push(`${fmtTime(state.time)}：收到赠礼「${item.name}」，反应：${why}。`);
+npc.memories.push(`${fmtTime(state.time)}：收到赠礼「${item.name}」，反应：${whyTxt}。`);
 item.history.push(`${fmtTime(state.time)} · 赠予${npc.name}（好感${real>=0?"+":""}${real}）`);
-state.eventLog.push(`赠予${npc.name}「${item.name}」：好感${real>=0?"+":""}${real}（${why}）`);
-state.memory.long.push(`将「${item.name}」赠予${npc.name}，对方${why === "喜欢"? "十分欢喜": why === "无感"? "平平收下": "面露不悦"}。`);
-return { delta: real, why, discovered, festival: fest, social };
+state.eventLog.push(`赠予${npc.name}「${item.name}」：好感${real>=0?"+":""}${real}（${whyTxt}）`);
+state.memory.long.push(`将「${item.name}」赠予${npc.name}，对方${why === "本宗特产"? "十分欢喜": sectNote === "foe"? "收是收了，只是碍于宗门恩怨，喜色淡了几分": why === "喜欢"? "十分欢喜": why === "无感"? "平平收下": "面露不悦"}。`);
+return { delta: real, why: whyTxt, discovered, festival: fest, social, sect: sectNote };
 }
 
 /* ═══════════ 世界书（酒馆规格，审计结论照此实现） ═══════════
@@ -299,6 +322,9 @@ const identity = c.route === "rogue" ? "散修（无门无派）"
 : `弟子 · ${c.sect}（${camp}阵营）`;
 const repNature = camp === "魔道" ? "魔道中人，声望即凶名，越高越令人忌惮"
 : camp === "正道" ? "正道中人，声望即美名，越高越受敬重" : "";
+/* v42：玩家本宗档案摘要常驻注入（简介要点+门风+功法，≤180 字，sectLoreDigest）——
+   AI 写剧情时知道主角师门的底细与体面；散修旧档无宗门，不注入 */
+const loreDigest = c.route === "rogue" ? "" : sectLoreDigest(c.sect);
 const curLoc = findLocation(state, state.location);
 const locTxt = state.location + (curLoc && curLoc.desc ? `（${curLoc.desc}）` : "");  // 快照只注入当前地点一处
 const recentCtx = state.story.slice(-8).filter(t => t.role === "player" || t.role === "story").map(t => t.text).join("\n");
@@ -312,6 +338,11 @@ const npcs = Object.values(state.npcs)
 const personaLines = Object.values(state.npcs)
 .filter(n => n.persona && recentCtx.includes(n.name))
 .map(n => `- ${n.name}：${n.persona.length > 220 ? n.persona.slice(0, 220) : n.persona}`);
+/* v42 人物门风注入：与上方名单同一批人（好感 ≥60 或近来在场）、有宗门者，
+   带其宗门门风一句（原文截断 40 字）——AI 演此人时照门风立骨，与小传互补 */
+const sectStyleLines = Object.values(state.npcs)
+.filter(n => n.sect && SECT_LORE[n.sect] && (n.affection >= 60 || recentCtx.includes(n.name)))
+.map(n => { const w = SECT_LORE[n.sect].门风; return `- ${n.name}（${n.sect}）：${w.length > 40 ? w.slice(0, 40) : w}`; });
 /* v21 江湖传闻注入：最近 2 条一行一条——有未读时优先带未读的，否则带最新的；
    主 AI 可在剧情里自然提及，不必逐条播报 */
 const allRumors = Array.isArray(state.rumors) ? state.rumors : [];
@@ -330,8 +361,8 @@ return `${LB}主控与当前状态 · 代码快照${RB}
 外貌：${c.appearance || "未填"}｜触发偏好：${c.triggers || "未填"}
 境界：${REALMS[state.realmIdx]}${REALM_STAGES[state.stageIdx]}（修为 ${state.exp}/${expMaxFor(state.realmIdx, state.stageIdx)}）
 灵石：${state.stone}｜欢愉值：${state.joy}｜时间：${fmtTime(state.time)}｜地点：${locTxt}
-十维：${attrs}${repNature ? `\n声望性质：${repNature}` : ""}
-在场/已结识：${npcs}${personaLines.length ? `\n人物小传（近来在场者，演绎时照此立人，不要写变样）：\n${personaLines.join("\n")}` : ""}${rumorPick.length ? `\n江湖近闻（茶楼酒肆间流传的风声，可在剧情里自然提及一二，不要生硬播报）：\n${rumorPick.map(r => "- " + r.text).join("\n")}` : ""}
+十维：${attrs}${repNature ? `\n声望性质：${repNature}` : ""}${loreDigest ? `\n宗门档案：${loreDigest}` : ""}
+在场/已结识：${npcs}${personaLines.length ? `\n人物小传（近来在场者，演绎时照此立人，不要写变样）：\n${personaLines.join("\n")}` : ""}${sectStyleLines.length ? `\n人物门风（下列人物的出身宗门与门风，演绎其言行时照此立骨）：\n${sectStyleLines.join("\n")}` : ""}${rumorPick.length ? `\n江湖近闻（茶楼酒肆间流传的风声，可在剧情里自然提及一二，不要生硬播报）：\n${rumorPick.map(r => "- " + r.text).join("\n")}` : ""}
 当前状态：${sts}
 进行中任务：${qs}
 秘境：${sr}
