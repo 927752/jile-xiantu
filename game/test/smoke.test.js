@@ -427,7 +427,7 @@ function assertTurnSucceeded(snap, label) {
     ok(!css.includes("--band:23vh") && !css.includes("--band:32vh"), "v66：veil 的 --band 晕染层已删（纸面渐变全撤）");
     ok(!css.includes("mask-image:linear-gradient(180deg,transparent 0,#000 3.5vh"), "v66：feed 上下渐隐 mask 已连源头一并删除（不再靠后置覆盖摘除）");
     ok(ui.includes('classList.toggle("paper-on"') && ui.includes('classList.toggle("pf2"'), "v63：renderStory 给 view/feed 打 paper-on/pf2 标（心魔劫中不打）");
-    ok(html.includes("?v=72") && !html.includes("?v=71"), "v72：index.html 引用统一 ?v=72");
+    ok(html.includes("?v=73") && !html.includes("?v=72"), "v73：index.html 引用统一 ?v=73");
   }
 
   /* ── 8) v65 真机热修：纸面不糊 / 拖得动 / 墨色接管 ── */
@@ -977,8 +977,99 @@ function assertTurnSucceeded(snap, label) {
     ok(document.querySelector("#modal-body").innerHTML.includes("尚未接入模型"), "v72 未配 API：走现行缺 API 引导弹窗（openApiMissingPrompt）");
   }
 
-  /* ── 17) 游离异步异常清点 ── */
-  console.log("17) 游离异步异常");
+  /* ── 17) v73 宗门显示纠偏 ── */
+  console.log("17) v73 宗门纠偏（世界书触发词收窄+存量迁移 / 结算地点纠偏 / ensureState 前缀纠偏 / 建角落点与顶栏 / 快照防串宗）");
+  {
+    const { sandbox, document } = boot();
+    await arrange(sandbox, { stream: false });
+    const ev = s => vm.runInContext(s, sandbox);
+    const ATTRS = `{ "容貌":50,"体态":50,"灵力":50,"资质":50,"柔韧":50,"敏感":50,"承欢":50,"媚骨":50,"道心":50,"声望":10 }`;
+    const mkCard = (sect, route) => `{ name:"测宗弟子", route:"${route || "disciple"}", sect:"${sect}", sex:"女", rootGrade:"双灵根", rootAttr:["金"], physique:"凡体", attrs:${ATTRS} }`;
+
+    /* 建角落点：选哪宗，初始地点就是哪宗的山门；师尊线落自家峰头 */
+    ok(ev(`newGameState(${mkCard("蜀山剑派")}).location`) === "蜀山剑派 · 山门", "v73 建角：蜀山弟子初始地点 = 蜀山剑派 · 山门");
+    ok(ev(`newGameState(${mkCard("万花谷")}).location`) === "万花谷 · 山门", "v73 建角：万花谷弟子初始地点 = 万花谷 · 山门");
+    ok(ev(`homeLocation(newGameState(${mkCard("蜀山剑派")})).name`) === "蜀山剑派 · 山门", "v73 家园：地图本宗山门卡名随 card.sect 生成");
+    const mLoc = ev(`(() => { const c = ${mkCard("万花谷", "master")}; c.peak = "听雨峰"; return newGameState(c).location; })()`);
+    ok(mLoc === "万花谷 · 听雨峰", `v73 建角：师尊线初始地点 = 本宗自家峰（实际 ${mLoc}）`);
+
+    /* 顶栏：renderStory 把 state.location 写上 #story-loc——非青云宗建角后顶栏必须是本宗山门 */
+    {
+      ev(`state = newGameState(${mkCard("蜀山剑派")}); renderStory();`);
+      const t = document.querySelector("#story-loc").textContent;
+      ok(t === "蜀山剑派 · 山门" && !t.includes("青云宗"), `v73 顶栏：蜀山建角后顶栏地点名 = 蜀山剑派 · 山门（实际 ${t}）`);
+    }
+
+    /* ensureState 前缀纠偏：他宗山门名按 card.sect 改回；其它地点一律不动 */
+    {
+      const f1 = ev(`(() => { const st = newGameState(${mkCard("蜀山剑派")}); st.location = "青云宗 · 山门"; ensureState(st); return st.location; })()`);
+      ok(f1 === "蜀山剑派 · 山门", `v73 纠偏：存档地点串成「青云宗 · 山门」→ 改回本宗（实际 ${f1}）`);
+      const f2 = ev(`(() => { const st = newGameState(${mkCard("太虚门")}); st.location = "幽冥殿 · 山门"; ensureState(st); return st.location; })()`);
+      ok(f2 === "太虚门 · 山门", "v73 纠偏：任意他宗山门名前缀都纠（不止青云宗一例）");
+      const f3 = ev(`(() => { const st = newGameState(${mkCard("万花谷", "master")}); st.card.peak = "听雨峰"; st.location = "青云宗 · 听雨峰"; ensureState(st); return st.location; })()`);
+      ok(f3 === "万花谷 · 听雨峰", `v73 纠偏：师尊线峰名只换宗门前缀、峰名后缀不动（实际 ${f3}）`);
+      const k1 = ev(`(() => { const st = newGameState(${mkCard("蜀山剑派")}); st.location = "落霞坊市"; ensureState(st); return st.location; })()`);
+      ok(k1 === "落霞坊市", "v73 纠偏：固定地点（落霞坊市）不动");
+      const k2 = ev(`(() => { const st = newGameState(${mkCard("蜀山剑派")}); st.location = "青云宗别院"; ensureState(st); return st.location; })()`);
+      ok(k2 === "青云宗别院", "v73 纠偏：非家园形状的他宗去处（舆图注册地点）不动");
+      const k3 = ev(`(() => { const st = newGameState(${mkCard("青云宗")}); ensureState(st); return st.location; })()`);
+      ok(k3 === "青云宗 · 山门", "v73 纠偏：青云宗本人停在自家山门，同名不变");
+    }
+
+    /* 结算地点纠偏：模型结算写他宗山门 → 落自家；写正经去处照落（复现玩家第 2 回合顶栏变青云宗的路径） */
+    {
+      const settleTo = loc => ev(`(() => { const st = newGameState(${mkCard("蜀山剑派")}); parseAndApplySettlement(st, "正文一句。" + LB + "结算" + RB + "\\n地点：" + "${loc}" + "\\n" + LB + "/结算" + RB); return st.location; })()`);
+      ok(settleTo("青云宗 · 山门") === "蜀山剑派 · 山门", "v73 结算：模型写「青云宗 · 山门」→ 纠回本宗山门落账");
+      ok(settleTo("幽冥殿 · 山门") === "蜀山剑派 · 山门", "v73 结算：任意他宗山门名都纠回本宗");
+      ok(settleTo("落霞坊市") === "落霞坊市", "v73 结算：正经旅行（落霞坊市）照常落账");
+      ok(settleTo("青云宗别院") === "青云宗别院", "v73 结算：非家园形状的他宗去处照常落账（串宗纠偏不误伤真旅行）");
+    }
+
+    /* 世界书：默认触发词收窄 + 老设置存量迁移（只收旧默认原样，玩家自改的不动） */
+    {
+      ok(ev(`defaultWorldBook().find(e => e.uid === "wb-qingyun").key`) === "青云宗", "v73 世界书：wb-qingyun 默认触发词只剩本名「青云宗」");
+      const generic = ev(`(() => { const r = activateWorldbook(defaultWorldBook(), "回到山门，入门第一课，师兄正在扫地"); return [...r.before, ...r.after, ...r.depth].some(e => e.uid === "wb-qingyun"); })()`);
+      ok(!generic, "v73 世界书：只有「山门/入门」字样的上下文不再触发青云宗档案（串宗源头已断）");
+      const named = ev(`(() => { const r = activateWorldbook(defaultWorldBook(), "青云宗的使者到了山门外"); return [...r.before, ...r.after, ...r.depth].some(e => e.uid === "wb-qingyun"); })()`);
+      ok(named, "v73 世界书：真正写到青云宗时照常触发");
+      const mig = ev(`(() => {
+        const s0 = { apiProfiles: [], worldbook: defaultWorldBook(), preset: defaultPreset() };
+        s0.worldbook.find(e => e.uid === "wb-qingyun").key = "青云宗,山门,入门";
+        localStorage.setItem("jlt_settings_v1", JSON.stringify(s0));
+        const narrowed = loadSettings().worldbook.find(e => e.uid === "wb-qingyun").key;
+        const s1 = { apiProfiles: [], worldbook: defaultWorldBook(), preset: defaultPreset() };
+        s1.worldbook.find(e => e.uid === "wb-qingyun").key = "青云宗,青云别院";
+        localStorage.setItem("jlt_settings_v1", JSON.stringify(s1));
+        const kept = loadSettings().worldbook.find(e => e.uid === "wb-qingyun").key;
+        return { narrowed, kept };
+      })()`);
+      ok(mig.narrowed === "青云宗", "v73 迁移：老设置里 wb-qingyun 的旧默认触发词被收窄");
+      ok(mig.kept === "青云宗,青云别院", "v73 迁移：玩家自改过的触发词一字不动");
+    }
+
+    /* 快照：身份/地点/节拍三处都对齐所选宗门 + 防串宗行在位 */
+    {
+      const snap = ev(`(() => { const st = newGameState(${mkCard("蜀山剑派")}); st.stage = "enter"; return buildStateSnapshot(st); })()`);
+      const lines = snap.split("\n");
+      ok(lines.some(l => l.includes("弟子 · 蜀山剑派")), "v73 快照：身份行宗门 = card.sect（蜀山剑派）");
+      ok(lines.some(l => l.startsWith("灵石：") && l.includes("地点：蜀山剑派 · 山门")), "v73 快照：地点行 = 本宗山门");
+      const beatLine = lines.find(l => l.includes("当前节拍")) || "";
+      ok(beatLine.includes("叩关险峰") && !beatLine.includes("青云宗"), "v73 快照：节拍提示走本宗节拍链（蜀山「叩关险峰」）、不带青云宗");
+      ok(snap.includes("宗门归属：主角是蜀山剑派的人") && snap.includes("勿串成其他宗门"), "v73 快照：防串宗行在位且点名本宗");
+      const snapQ = ev(`buildStateSnapshot(newGameState(${mkCard("青云宗")}))`);
+      ok(snapQ.includes("宗门归属：主角是青云宗的人"), "v73 快照：青云宗玩家本人的防串宗行照常点名青云宗");
+    }
+
+    /* index.html 源码：顶栏占位不再写死青云宗、版本统一 ?v=73 */
+    {
+      const html = fs.readFileSync(__dirname + "/../index.html", "utf8");
+      ok(!html.includes('id="story-loc">青云宗'), "v73 源码：剧情顶栏占位文本不再写死青云宗");
+      ok(!html.includes("?v=72") && (html.match(/\?v=73/g) || []).length === 7, "v73 源码：index.html 全部引用统一 ?v=73");
+    }
+  }
+
+  /* ── 18) 游离异步异常清点 ── */
+  console.log("18) 游离异步异常");
   await new Promise(r => setTimeout(r, 30));
   ok(!strayErrors.some(e => e.includes("is not defined")), `无游离 ReferenceError（收集到 ${strayErrors.length} 条游离异常，均非未定义引用）`);
 
