@@ -1133,3 +1133,40 @@ button .ic{pointer-events:none}
 .res-chip .res-ico-img{width:16px;height:16px}
 .res-chip .res-lab{font-size:.64rem}
 .res-chip b{font-size:.78rem}
+
+/* ═══════════ v35 三件套实图接入（2026-12-03，圆圆自生总表：时间长条卷轴 / 进入剧情宽玉牌 / 方形玉钮）═══════════
+   三图同出自一张总表（2048×1536），按物件连通域分裁，v18/v22/v30 管线加工
+   （近白掩膜连通域清透 + 边缘带最近核心色去污染 + alpha 侵蚀 1px），三背景
+   QA 存档 assets/ui/audit/{time_scroll,btn_enter_img,btn_square}_audit.png
+   （纯白 / 深黑 #12141E / 宣纸 #F5EEDC，深底无白边、纸底无灰边）。几何均为
+   原图 2048 口径实测，详见 BUILD_NOTES 的 v35 条目。
+   ① 日期条：v27 的 CSS 近似卷轴（深玉底 + ::before/::after 金轴头）退役，
+      换 time_scroll.png 实图作底、按图自然比例（1024×152）定高；条宽与左右
+      边距维持 v29 的 12px 口径；文字仍 flex 居中——条身带（y 18.4%–82.4%）
+      的中心与整图中心几乎重合，居中即落在底面正中。
+   ② 进入剧情：换 btn_enter_img.png 实图作底，宽 196px、按图自然比例
+      （1024×279）定高；v27 的两朵 CSS 莲花角花（::before/::after）与
+      「极乐」小印（.btn-enter-txt::after 旧职）退役——图自带四角莲花与右端
+      红印。红印实测（产物口径）：中心 (95.2%, 52.1%)、占牌面 4.0%×14.4%；
+      按圆圆指定在印上叠白色「仙」字：.btn-enter-txt::after 改职承载，定位
+      印心、字号 .30rem（≈ 印面 60%——牌显示 196px 时印面仅约 7.8px 见方，
+      此字更近印面肌理而非可读大字，口径如实记录）、轻微旋转 −2° 拟手盖感。
+      字号与牌宽绑定：牌宽若再改，此字号须按印面比例同步重算。
+   ③ 新/存方钮：换 btn_square.png 实图作底（两枚同图复用），宽 46px、按图
+      自然比例（420×409）定高；方钮组右距随牌宽更新：12 + 196 + 8 = 216px，
+      与进入剧情同线（bottom:20px）的 v30 排位不变。 */
+.home-date{background:url("../assets/ui/time_scroll.png") center/100% 100% no-repeat;
+  border:none;border-radius:0;box-shadow:none;height:auto;aspect-ratio:1024/152}
+.home-date::before,.home-date::after{content:none}
+.btn-enter{width:196px;height:auto;aspect-ratio:1024/279;border:none;border-radius:0;
+  background:url("../assets/ui/btn_enter_img.png") center/100% 100% no-repeat;
+  box-shadow:0 10px 22px rgba(35,64,70,.38)}
+.btn-enter::before,.btn-enter::after{content:none}
+.btn-enter-txt::after{content:"仙";left:95.2%;top:52.1%;right:auto;
+  transform:translate(-50%,-50%) rotate(-2deg);
+  width:auto;padding:0;background:none;border-radius:0;box-shadow:none;
+  color:#FBF3E4;font-family:var(--brush);font-size:.30rem;line-height:1;letter-spacing:0}
+.home-quick{right:216px}
+.quick-sq{width:46px;height:auto;aspect-ratio:420/409;border:none;border-radius:0;
+  background:url("../assets/ui/btn_square.png") center/100% 100% no-repeat;
+  box-shadow:0 5px 12px rgba(35,64,70,.35)}
