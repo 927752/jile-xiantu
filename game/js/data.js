@@ -160,9 +160,10 @@ const ITEM_ICONS = {
 "结界·外人勿扰":"sheet_faqi-05","阵法·春色满园":"sheet_faqi-05","情趣法衣":"sheet_life-11"
 };
 /* 大类代表图（名称未命中时的兜底图）：v18 起用圆圆自生 P2 九宫格裁片（assets/ui/cat_*.png），
+   v28 起改指边缘去污染版 cat_*_a.png（原图留盘），
    分不清类别时返回空串，界面层再退到 emoji 兜底（ui 的 ITEM_ICON） */
-const CAT_ICONS = {"丹药":"cat_danyao","食物":"cat_food","酒食":"cat_wine","饰品":"cat_jewel",
-"法器":"cat_weapon","书籍":"cat_book","花草":"cat_herb","材料":"cat_material","杂物":"cat_misc"};
+const CAT_ICONS = {"丹药":"cat_danyao_a","食物":"cat_food_a","酒食":"cat_wine_a","饰品":"cat_jewel_a",
+"法器":"cat_weapon_a","书籍":"cat_book_a","花草":"cat_herb_a","材料":"cat_material_a","杂物":"cat_misc_a"};
 function itemIconPath(name, cat){
   const named = ITEM_ICONS[name];
   if(named) return "../assets/icons/cells/" + named + ".webp";
