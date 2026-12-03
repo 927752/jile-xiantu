@@ -507,8 +507,8 @@ body.fx-off .amb-mist{animation:none}
   transition:filter 1.1s ease}
 .story-veil{position:absolute;inset:0;background:linear-gradient(180deg,rgba(245,238,220,.88),rgba(245,238,220,.94));
   opacity:0;transition:opacity 1.1s ease}
-.story-bg-wrap.blurred .story-bg{filter:blur(16px) brightness(1.06)}
-.story-bg-wrap.blurred .story-veil{opacity:.82}
+.story-bg-wrap.blurred:not(.paper) .story-bg{filter:blur(16px) brightness(1.06)}
+.story-bg-wrap.blurred:not(.paper) .story-veil{opacity:.82}
 #view-story .story-head,#view-story .story-feed,
 #view-story .choice-bar,#view-story .input-bar,#view-story .director-bar{position:relative;z-index:1}
 @media (prefers-reduced-motion: reduce){.story-bg,.story-veil{transition:none}}
@@ -1635,3 +1635,51 @@ button .ic{pointer-events:none}
 .story-bg-wrap.paper1{--band:23vh}
 .story-bg-wrap.paper2{--band:32vh}
 .story-bg-wrap.paper .story-veil{background:linear-gradient(180deg,rgba(250,247,239,0) calc(var(--band,23vh) - 8vh),rgba(250,247,239,.40) var(--band,23vh),rgba(250,247,239,0) calc(var(--band,23vh) + 9vh)),linear-gradient(180deg,rgba(250,247,239,0) 42%,rgba(250,247,239,.38) 80%,rgba(250,247,239,.66))}
+
+/* ═══════════════ v65 · 真机热修三宗罪（圆圆 vivo + 百度壳真机截图实证，云端桌面验收没复现） ═══════════════
+   ① 纸面底图被糊：纸面模式下旧 blurred 路径在真机上没退干净（截图里纸面图顶部
+      花区被放大加模糊糊满屏）。双保险钉死——旧 blurred 两条规则已就地改成
+      .blurred:not(.paper) 作用域（纸面类在场时选择器根本不匹配，不靠文件先后）；
+      本段再以 ID 级作用域 + !important 把纸面底图的 filter/transform/inset 归零，
+      任何层叠意外都压不过。renderStory 侧：toggle("blurred") 全文只剩心魔分支
+      一处，纸面分支先 remove("blurred") 再 add("paper")（ui.js 原地，未改逻辑）。
+   ② 拖不动：feed 本人摘掉 mask——滚动容器挂 -webkit-mask-image 在部分安卓
+      WebView（百度壳内核）上会坏滚动/合成，真机表现为剧情流拖不动。上下渐隐改
+      由独立渐变罩条（.story-fade，index.html 里住在 #story-feed-wrap 内、贴 feed
+      上下沿）实现；花带避让的 margin-top 随之从 feed 移到包裹层（数值不变：
+      纸面一 23vh / 纸面二 32vh，pf2w 标由 renderStory 打在包裹层上）。所有覆盖
+      层（.story-bg / .story-veil / .story-fade）一律 pointer-events:none——
+      bgWrap 本体的偷看点击靠事件穿透到 wrap 自身，不受影响；心魔劫不打
+      paper-on 标，渐隐条不显、包裹层无 margin，老口径原样。
+   ③ 上半截字看不清：纸面模式下注记/玩家行/赠礼行曾被旧口径的浅色字压在深色
+      花区上。本段以 #view-story.paper-on 高作用域把这几行的颜色钉回 v62 定版
+      墨色系并摘掉浅色光晕 text-shadow；题头浮字（地点名/时间）一并复核钉死。 */
+
+/* ② 包裹层：接过 feed 的 flex 份额与花带 margin；渐隐条只在纸面模式显形 */
+.story-feed-wrap{position:relative;z-index:1;flex:1;display:flex;min-height:0}
+.story-feed-wrap .story-feed{flex:1;min-height:0}
+.story-fade{position:absolute;left:0;right:0;height:3.5vh;pointer-events:none;z-index:2;opacity:0}
+.story-fade-top{top:0;background:linear-gradient(180deg,rgba(250,247,239,.92),rgba(250,247,239,0))}
+.story-fade-bottom{bottom:0;background:linear-gradient(0deg,rgba(250,247,239,.92),rgba(250,247,239,0))}
+#view-story.paper-on .story-fade{opacity:1}
+#view-story.paper-on .story-feed-wrap{margin-top:23vh}
+#view-story.paper-on .story-feed-wrap.pf2w{margin-top:32vh}
+/* ② feed 本人摘 mask、花带 margin 归零（后置覆盖 v63 同名规则；pf2 的更高
+   作用域规则另起一条同级覆盖，margin 与 mask 一并摘净） */
+#view-story.paper-on .story-feed{margin-top:0;-webkit-mask-image:none;mask-image:none}
+#view-story.paper-on .story-feed.pf2{margin-top:0;-webkit-mask-image:none;mask-image:none}
+
+/* ①+② 背景层子层永不拦截触摸；纸面底图变换以 ID 级作用域 + !important 归零 */
+.story-bg,.story-veil{pointer-events:none}
+#story-bg-wrap.paper .story-bg{filter:none !important;transform:none !important;inset:0}
+
+/* ③ 纸面墨色接管：注记/玩家行/赠礼/契约/等待行钉回 v62 定版墨色，摘浅色光晕 */
+#view-story.paper-on .story-feed .turn{color:#3B3A36}
+#view-story.paper-on .story-feed .turn p.sys-line{color:#6B6A63;text-shadow:none}
+#view-story.paper-on .story-feed .turn p.player-line{color:#6B6A63;text-shadow:none;background:none}
+#view-story.paper-on .story-feed .turn p.gift-line{color:#8A6D2F;text-shadow:none;background:none}
+#view-story.paper-on .story-feed .turn p.contract-line{color:#3B3A36;text-shadow:none}
+#view-story.paper-on .story-feed .turn.wait-turn{color:#6B6A63;text-shadow:none}
+/* ③ 题头浮字在纸面模式下的可读性复核（地点名黛青墨、时间灰黛，纸色晕影保留托字） */
+#view-story.paper-on .story-loc{color:#22332F}
+#view-story.paper-on .story-time{color:rgba(34,51,47,.82)}
