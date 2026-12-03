@@ -1264,3 +1264,81 @@ button .ic{pointer-events:none}
 .char-ava-cell{display:flex;align-items:center;gap:10px}
 .char-ava-btns{display:flex;flex-direction:column;gap:6px}
 .char-ava-btns .mini-btn{width:100%;text-align:center;white-space:nowrap}
+
+/* ═══════════ v38 全站「矩形薄膜」扫尾 + 三项真机追加（2026-12-03，圆圆 v37 真机验收后指认）═══════════
+   ① 薄膜扫尾：病根与 v37 ② 同——整幅不规则轮廓 PNG（带透明边）作背景的
+      元素还挂着 box-shadow，阴影画在矩形盒上、图本身是莲花/流苏/尖角轮廓，
+      盒外即浮一圈淡矩形框；v37 只处理了 .res-chip / .quest-tracker 两处，
+      本轮全站 grep 盘点后逐个扫尾（清单与口径见 BUILD_NOTES 的 v38 条目）。
+      处理通则：box-shadow 退役 → filter:drop-shadow 跟随贴图 alpha 轮廓；
+      drop-shadow 的 blur 是高斯标准差、扩散约为 box-shadow blur 的一半，
+      取值按原 blur 的约 2/3 取整，偏移与色值沿原参数。
+      · .story-feed .turn（01 对话框皮）：有 fadein 动画（opacity/位移，
+        与 filter 不同属性、不冲突）；.turn 本就是 position:relative，
+        filter 新增的包含块语义对绝对定位的 .fav-btn 无影响（它原本就以
+        .turn 为锚）；.turn.note-turn（06 提示皮）是同一元素、同一规则，
+        随之一并生效，不另立规则。
+      · .choice-btn（03/04/05b 选项皮）：:disabled 本就 box-shadow:none；
+        :active 的 filter:none 保留——按下时阴影暂隐，作按压反馈。
+      · .btn-enter / .quick-sq 是 v35 生效规则里的两处（v18 旧 .btn-enter
+        早已是 drop-shadow，被 v35 规则覆盖后阴影回归矩形盒，本轮再退役）。
+      已达标不动：.modal（v10 已 drop-shadow）、.res-chip / .quest-tracker
+      （v37 已改，本轮复核保持）、.speak .sp-name / .qt-tag / .home-date /
+      .tb-ava-wrap::after（box-shadow:none）、.quest-done-pop /
+      .nameplate-banner / .guide-banner / .scroll-banner / .seg-btn /
+      .tb-namebox::before（本就无 box-shadow）、.rail-ico-img /
+      .qt-hangtag / .wheel-pointer（img/SVG 已用 drop-shadow）。
+      不在范围（矩形或 CSS 形状，盒阴影即轮廓阴影）：.turn.guide-card、
+      .sys-bubble-txt、.drawer、.toast、.fav-btn、.wheel-draw、.btn-big、
+      border-image 药丸钮旧规则与 v32 实色钮、.item-ico-img 等矩形图。
+      本轮未动任何 PNG 素材（v37 已全量清零；本轮未做素材层复测）。
+   ② 头像框再左上移：.tb-ava-wrap 的 translate 由 v37 的 (−4,−4) 加到
+      (−7,−7)。复核（沿 v37 实测口径）：avatar_frame 不透明左缘在图宽
+      39/1024 处（88px 显示 ≈3.4px）、上缘 19/1024（≈1.6px）；v37 移后
+      不透明左缘距视口左 ≈15px、上 ≈13px，本轮再 −3px 后 ≈12px / ≈10px，
+      均 >0 不裁切；框不透明右缘与名字文字起点的间隙由 ≈10.2px 增至
+      ≈13px（且 ③ 的文字居中后短名起点更靠右，间隙只增不减）。
+   ③ 姓名牌文字居中：.tb-namebox 改 align-items:center，两行（.tb-name /
+      .tb-realm）撤 v34 的 margin-left:−6px（那是左对齐贴写字区起点的
+      对位量，居中后留着只会把中心左拉 6px）、加 text-align:center 兜底。
+      居中基准核对：铭牌图 ::before 左探 −19px、宽 =(盒宽+19)×1.18（未封顶
+      时），写字区为牌宽的 11%–90%、区心在牌宽 50.5% 处，换算到盒坐标
+      = −19 + .505×1.18×(盒宽+19) ≈ 盒宽×.596 − 7.7，盒心在盒宽×.5——
+      两心偏差随盒宽变化：360px 档（牌宽 103.8、盒宽 ≈69）区心 ≈ 盒左 +33.4、
+      盒心 34.5，偏 −1.1px；393px 档（牌宽 122.2、盒宽 ≈84.6）区心 ≈
+      +42.7、盒心 42.3，偏 +0.4px——均在 1px 量级，肉眼即落在写字区中心。
+      垂直：.tb-namebox 本就是 flex 纵列 + justify-content:center、铭牌图
+      又以盒中心（top:50%）对位，两行整体在牌高内居中，原样成立。
+      不溢出复核（v34 口径）：最长串「渡劫后期 · 御兽山庄」≈81.1px；
+      360px 档写字区宽 = 103.8×79% ≈ 82.0px，居中后两侧各余 ≈0.45px，
+      不出区右界（牌宽 90%），不被右尖吃字；393px 档区宽 ≈96.5px，两侧
+      各余 ≈7.7px。且居中相对原左对齐（自区左界起排、余量全压右侧）只会
+      让右端余量更大，右尖溢出口径不劣化；左端余量落在头像框压住的牌头
+      区，即使长名左溢也藏在框后，不露丑。
+   ④ 资源条内容居中：.res-chip 改 justify-content:center、数字 b 撤
+      margin-left:auto——图标+标签+数字作一组在框内整体居中；左右内边距
+      由 10%/9% 均齐为 9.5%/9.5%（内容盒中心与盒中心重合；内腔垫
+      ::before 的左右 inset 8%/8.5%、腔心在盒宽 49.75% 处，与内容组中心
+      差 ≈0.4px，忽略不计），两条（灵石/欢愉）同一规则、一致生效。
+   ⑤ 剧情页「重试本回合」（JS 在 ui38.js）：钮皮与收藏星同族——纸色圆角
+      药丸 + 金边 + 小投影（实色形状、非贴图皮，盒阴影即轮廓阴影，不在
+      ① 的扫尾范围）；挂钮的回合 .has-reroll 顶部内边距 24→46px，钮排
+      （top:10、高 30）落在加高的留白带里，不压第一行正文。 */
+.story-feed .turn{box-shadow:none;filter:drop-shadow(0 10px 16px rgba(70,60,30,.18))}
+.choice-btn{box-shadow:none;filter:drop-shadow(0 5px 9px rgba(70,60,30,.18))}
+.btn-ok{box-shadow:none;filter:drop-shadow(0 4px 7px rgba(35,64,70,.30))}
+.btn-cancel{box-shadow:none;filter:drop-shadow(0 4px 7px rgba(70,60,30,.18))}
+.btn-enter{box-shadow:none;filter:drop-shadow(0 10px 15px rgba(35,64,70,.38))}
+.quick-sq{box-shadow:none;filter:drop-shadow(0 5px 8px rgba(35,64,70,.35))}
+.tb-ava-wrap{transform:translate(-7px,-7px)}
+.tb-namebox{align-items:center}
+.tb-name,.tb-realm{margin-left:0;text-align:center}
+.res-chip{justify-content:center;padding:1px 9.5% 1px 9.5%}
+.res-chip b{margin-left:0}
+.story-feed .turn.has-reroll{padding-top:46px}
+.reroll-btn{position:absolute;top:10px;right:51px;z-index:2;height:30px;padding:0 11px;
+  border-radius:999px;border:1px solid var(--gold-l);background:rgba(251,247,234,.88);
+  color:var(--gold);font-family:var(--body);font-size:.72rem;letter-spacing:.08em;line-height:1;
+  display:flex;align-items:center;gap:4px;cursor:pointer;box-shadow:0 2px 6px rgba(70,60,30,.16)}
+.reroll-btn .ic{width:14px;height:14px}
+.reroll-btn:disabled{opacity:.45;cursor:default}
