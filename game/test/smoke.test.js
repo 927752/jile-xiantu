@@ -145,6 +145,7 @@ function boot() {
       addEventListener() {}, removeEventListener() {},
       innerWidth: 390, innerHeight: 844, devicePixelRatio: 2,
       location: { href: "https://example.com/game/", reload() {} },
+      scrollTo() {},
       requestAnimationFrame: () => 0,
       getComputedStyle: () => ({}),
     },
@@ -427,7 +428,7 @@ function assertTurnSucceeded(snap, label) {
     ok(!css.includes("--band:23vh") && !css.includes("--band:32vh"), "v66：veil 的 --band 晕染层已删（纸面渐变全撤）");
     ok(!css.includes("mask-image:linear-gradient(180deg,transparent 0,#000 3.5vh"), "v66：feed 上下渐隐 mask 已连源头一并删除（不再靠后置覆盖摘除）");
     ok(ui.includes('classList.toggle("paper-on"') && ui.includes('classList.toggle("pf2"'), "v63：renderStory 给 view/feed 打 paper-on/pf2 标（心魔劫中不打）");
-    ok(html.includes("?v=75") && !html.includes("?v=74"), "v75：index.html 引用统一 ?v=75");
+    ok(html.includes("?v=76") && !html.includes("?v=75"), "v76：index.html 引用统一 ?v=76");
   }
 
   /* ── 8) v65 真机热修：纸面不糊 / 拖得动 / 墨色接管 ── */
@@ -1060,11 +1061,11 @@ function assertTurnSucceeded(snap, label) {
       ok(snapQ.includes("宗门归属：主角是青云宗的人"), "v73 快照：青云宗玩家本人的防串宗行照常点名青云宗");
     }
 
-    /* index.html 源码：顶栏占位不再写死青云宗、版本统一 ?v=74 */
+    /* index.html 源码：顶栏占位不再写死青云宗、版本统一 ?v=76 */
     {
       const html = fs.readFileSync(__dirname + "/../index.html", "utf8");
       ok(!html.includes('id="story-loc">青云宗'), "v73 源码：剧情顶栏占位文本不再写死青云宗");
-      ok(!html.includes("?v=74") && (html.match(/\?v=75/g) || []).length === 7, "v75 源码：index.html 全部引用统一 ?v=75");
+      ok(!html.includes("?v=75") && (html.match(/\?v=76/g) || []).length === 7, "v76 源码：index.html 全部引用统一 ?v=76");
     }
   }
 
@@ -1326,8 +1327,178 @@ function assertTurnSucceeded(snap, label) {
     }
   }
 
-  /* ── 21) 游离异步异常清点 ── */
-  console.log("21) 游离异步异常");
+  /* ── 21) v76 开局首幕：自动开场（触发一次/老档不触发/无 API 补发/师尊镜像/失败不落标记/正常落账） ── */
+  console.log("21) v76 开局首幕（新档自动发起且只一次 / 老档不触发 / 无 API 不发、配好补发 / 师尊线立峰记 / 失败不落标记可再发 / 玩家先开口则永不补演）");
+  {
+    const ev0 = (sandbox, s) => vm.runInContext(s, sandbox);
+    /* 全新存档装配（story 空、无开场标记），杂活开关全关，免异步杂活混进调用计数 */
+    async function arrangeFresh(sandbox, card, stream) {
+      await vm.runInContext("initStorage()", sandbox).catch(() => {});
+      vm.runInContext(`
+        settings.apiProfiles = [{ id: "m", name: "主", base: "https://api.example.com/v1", key: "sk-test", model: "test-model" }];
+        settings.activeProfileId = "m"; settings.mainApiId = "m"; settings.subApiId = "";
+        settings.streamStory = ${stream ? "true" : "false"};
+        settings.autoSummary = false; settings.npcPersona = false; settings.worldTurn = false; settings.letters = false;
+        state = newGameState(JSON.parse(JSON.stringify(${JSON.stringify(card)})));
+      `, sandbox);
+    }
+    const DCARD = { name: "林晚舟", route: "disciple", sect: "青云宗", sex: "女", rootGrade: "双灵根", rootAttr: ["金", "水"], physique: "匀称", attrs: { "道心": 60, "资质": 55 } };
+    const MCARD = { name: "沈既白", route: "master", sect: "蜀山剑派", sex: "男", rootGrade: "天灵根", rootAttr: ["金"], physique: "匀称", peak: "既白峰", attrs: { "道心": 70, "资质": 80, "声望": 70 } };
+
+    /* A) 弟子线新档：首次进剧情自动发起一整场入门记，且只发一次 */
+    {
+      const { sandbox, clock } = boot();
+      await arrangeFresh(sandbox, DCARD, false);
+      const ev = s => ev0(sandbox, s);
+      let openingCalls = 0, firstBody = "";
+      sandbox.fetch = async (url, opts) => { const b = (opts && opts.body) || ""; if (b.includes("开局第一幕")) { openingCalls++; if (!firstBody) firstBody = b; } return jsonResponse({ choices: [{ message: { content: FULL } }] }); };
+      ok(ev("state.openingPlayed") === false && ev("openingPending(state)") === true, "v76 触发：新档未落标记、待发判定为真");
+      await ev("enterStory()");
+      await clock.flush();
+      const snap = snapOf(sandbox);
+      ok(openingCalls === 1, `v76 触发：首次进剧情恰好发起一次开场调用（实际 ${openingCalls} 次；任务拟稿等杂活的调用不计）`);
+      ok(firstBody.includes("入门记") && firstBody.includes("青云宗") && firstBody.includes("双灵根") && firstBody.includes("内门弟子"),
+        "v76 指令：开场指令带入门记骨架——宗门/灵根/已落定等阶（双灵根→内门）都在信里");
+      ok(firstBody.includes("推进：enter") && firstBody.includes("登阶问道") && firstBody.includes("剑符试灵"),
+        "v76 指令：要求结算申报「推进：enter」，且拼入本宗节拍头三拍原文（登阶问道/剑符试灵…）");
+      ok(snap.turn === 1 && snap.stone === 150 && snap.choices.length === 2, "v76 落账：开场回合走正常结算（turn 1、灵石 150、选项 2 条）");
+      ok(!snap.story.some(t => t.role === "player"), "v76 呈现：开场指令不落玩家气泡（剧情流里没有 player 条目）");
+      ok(ev("state.openingPlayed") === true && ev("openingPending(state)") === false, "v76 标记：落账后 openingPlayed = true、待发判定转否");
+      ok(ev("state.stage") === "enter", "v76 衔接：主笔没申报推进时，代码把阶段补推到 enter");
+      ok(ev("state.entryBeat.chain") === "sect:青云宗" && ev("state.entryBeat.idx") === 3,
+        "v76 衔接：节拍链头三拍（登门/测验/入籍）记为已演，自第 4 拍续接（idx=3）");
+      await ev("enterStory()");
+      await clock.flush();
+      ok(openingCalls === 1, "v76 防重：第二次进剧情不再发起开场（开场调用仍是 1 次）");
+    }
+
+    /* A2) 流式路径（真机默认开流式）：开场同样完整落账 */
+    {
+      const { sandbox, clock } = boot();
+      await arrangeFresh(sandbox, DCARD, true);
+      const ev = s => ev0(sandbox, s);
+      let openingCalls = 0;
+      sandbox.fetch = async (url, opts) => { if (((opts && opts.body) || "").includes("开局第一幕")) openingCalls++; return sseResponse(sseTextOf(FULL, 5)); };
+      await ev("enterStory()");
+      await clock.flush();
+      ok(openingCalls === 1 && ev("state.turn") === 1 && ev("state.openingPlayed") === true && ev("state.entryBeat.idx") === 3,
+        "v76 流式：开场走流式通道同样落账、落标记、节拍续接（idx=3）");
+    }
+
+    /* B) 师尊线新档：走立峰记口径 */
+    {
+      const { sandbox, clock } = boot();
+      await arrangeFresh(sandbox, MCARD, false);
+      const ev = s => ev0(sandbox, s);
+      let openingCalls = 0, firstBody = "";
+      sandbox.fetch = async (url, opts) => { const b = (opts && opts.body) || ""; if (b.includes("开局第一幕")) { openingCalls++; if (!firstBody) firstBody = b; } return jsonResponse({ choices: [{ message: { content: FULL } }] }); };
+      await ev("enterStory()");
+      await clock.flush();
+      ok(openingCalls === 1, "v76 师尊线：首次进剧情恰好发起一次开场调用");
+      ok(firstBody.includes("立峰记") && firstBody.includes("既白峰") && firstBody.includes("推进：master"),
+        "v76 师尊线：开场指令走立峰记——峰名在信里、要求申报「推进：master」");
+      ok(ev("state.openingPlayed") === true && ev("state.stage") === "master", "v76 师尊线：落账后标记已落、阶段补推到 master");
+      ok(ev("state.entryBeat.chain") === "master" && ev("state.entryBeat.idx") === 3, "v76 师尊线：立峰链头三拍记为已演（idx=3）");
+    }
+
+    /* C) 老存档（已有剧情、无开场标记字段）：迁移直接置 true，永不触发 */
+    {
+      const { sandbox, clock } = boot();
+      await arrange(sandbox, { stream: false });   /* arrange 的档里已有一条剧情正文 */
+      const ev = s => ev0(sandbox, s);
+      ev("delete state.openingPlayed");            /* 模拟 v76 之前的老档：字段根本不存在 */
+      ev("state = ensureState(state)");
+      let calls = 0;
+      sandbox.fetch = async () => { calls++; return jsonResponse({ choices: [{ message: { content: FULL } }] }); };
+      ok(ev("state.openingPlayed") === true, "v76 迁移：已有剧情的老档 ensureState 直接把 openingPlayed 置 true");
+      await ev("enterStory()");
+      await clock.flush();
+      ok(calls === 0, "v76 老档：进剧情零调用，开场永不补演");
+    }
+
+    /* D) 没配 API：不触发、标记不落；配好后第一次进剧情补发 */
+    {
+      const { sandbox, clock } = boot();
+      await arrangeFresh(sandbox, DCARD, false);
+      const ev = s => ev0(sandbox, s);
+      ev('settings.apiProfiles = []; settings.mainApiId = ""; settings.activeProfileId = "";');
+      let calls = 0;
+      sandbox.fetch = async () => { calls++; return jsonResponse({ choices: [{ message: { content: FULL } }] }); };
+      await ev("enterStory()");
+      await clock.flush();
+      ok(calls === 0 && ev("state.openingPlayed") === false && ev("openingPending(state)") === true,
+        "v76 无 API：零调用、标记不落、待发判定仍为真（只出引导卡）");
+      ev('settings.apiProfiles = [{ id: "m", name: "主", base: "https://api.example.com/v1", key: "sk-test", model: "test-model" }]; settings.activeProfileId = "m"; settings.mainApiId = "m";');
+      await ev("enterStory()");
+      await clock.flush();
+      ok(ev("state.openingPlayed") === true && ev("state.turn") === 1, "v76 无 API：配好后第一次进剧情即补发开场并落账");
+    }
+
+    /* E) 开场失败：回滚、标记不落；再进剧情自动补发并成功 */
+    {
+      const { sandbox, clock } = boot();
+      await arrangeFresh(sandbox, DCARD, false);
+      const ev = s => ev0(sandbox, s);
+      let openingCalls = 0;
+      const countOpening = opts => { if (((opts && opts.body) || "").includes("开局第一幕")) openingCalls++; };
+      sandbox.fetch = async (url, opts) => { countOpening(opts); return jsonResponse({ error: { message: "Invalid API key" } }, 401); };
+      await ev("enterStory()");
+      await clock.flush();
+      ok(openingCalls === 1 && ev("state.turn") === 0 && ev("state.openingPlayed") === false && ev("openingPending(state)") === true,
+        "v76 失败：开场调用失败 → 回合回滚、标记不落、待发判定仍为真（不死锁）");
+      sandbox.fetch = async (url, opts) => { countOpening(opts); return jsonResponse({ choices: [{ message: { content: FULL } }] }); };
+      await ev("enterStory()");
+      await clock.flush();
+      ok(openingCalls === 2 && ev("state.turn") === 1 && ev("state.openingPlayed") === true, "v76 失败：再进剧情自动补发开场、成功落账并落标记");
+    }
+
+    /* F) 玩家先自己开口：有了真实回合后，开场永不补演 */
+    {
+      const { sandbox, clock } = boot();
+      await arrangeFresh(sandbox, DCARD, false);
+      const ev = s => ev0(sandbox, s);
+      let openingCalls = 0;
+      sandbox.fetch = async (url, opts) => { if (((opts && opts.body) || "").includes("开局第一幕")) openingCalls++; return jsonResponse({ choices: [{ message: { content: FULL } }] }); };
+      await ev("doTurn('我自己先开了口')");
+      await clock.flush();
+      ok(ev("state.turn") === 1 && ev("openingPending(state)") === false, "v76 手动开局：玩家先发一回合后，待发判定转否");
+      await ev("enterStory()");
+      await clock.flush();
+      ok(openingCalls === 0, "v76 手动开局：进剧情不再补发开场（开场调用 0 次）");
+    }
+
+    /* G) 纯函数层：指令分路线、落账衔接可重复调用不回退 */
+    {
+      const { sandbox } = boot();
+      await arrangeFresh(sandbox, DCARD, false);
+      const ev = s => ev0(sandbox, s);
+      const d = ev("openingDirectiveFor(state)");
+      ok(d.includes("入门记") && d.includes("内门弟子") && !d.includes("亲传弟子"), "v76 指令函数：弟子线出入门记、等阶口径随卡（内门，不串亲传）");
+      ev("settleOpeningTurn(state)");
+      ok(ev("state.openingPlayed") === true && ev("state.stage") === "enter" && ev("state.entryBeat.idx") === 3,
+        "v76 衔接函数：直调 settleOpeningTurn —— 标记/阶段/节拍三件一次到位");
+      ev("settleOpeningTurn(state)");
+      ok(ev("state.entryBeat.idx") === 3 && ev("state.stage") === "enter", "v76 衔接函数：重复调用不回退、不重复推进");
+      const rogue = ev(`openingDirectiveFor(newGameState({ name:"旧人", route:"rogue", sect:"", sex:"女", rootGrade:"三灵根", rootAttr:["水"], physique:"匀称", attrs:{} }))`);
+      ok(rogue === "", "v76 指令函数：无节拍链的路线（散修旧档）不出开场指令");
+    }
+
+    /* 源码断言：新档字段、触发链与落账挂钩在位 */
+    {
+      const ui = fs.readFileSync(__dirname + "/../js/ui.js", "utf8");
+      const st = fs.readFileSync(__dirname + "/../js/state.js", "utf8");
+      const eng = fs.readFileSync(__dirname + "/../js/engine.js", "utf8");
+      ok(st.includes("openingPlayed: false"), "v76 源码：newGameState 带 openingPlayed 字段（默认 false）");
+      ok(ui.includes("function maybePlayOpening()") && ui.includes("function openingPending(st)") && ui.includes("openingDirectiveFor(state)"),
+        "v76 源码：ui 触发链（openingPending / maybePlayOpening / openingDirectiveFor）在位");
+      ok(ui.includes("if(isOpening) settleOpeningTurn(st)"), "v76 源码：doTurn 成功落账后挂 settleOpeningTurn（仅开场回合）");
+      ok(eng.includes("function openingDirectiveFor(state)") && eng.includes("function settleOpeningTurn(state)"), "v76 源码：engine 两件（指令拼装/落账衔接）在位");
+      ok(!ui.includes('"开局：我睁开眼，环顾四周。"') && !ui.includes("开局：我端坐于峰顶洞府之中"), "v76 源码：旧一句式开场调用已退役（头注里的沿革提及不算）");
+    }
+  }
+
+  /* ── 22) 游离异步异常清点 ── */
+  console.log("22) 游离异步异常");
   await new Promise(r => setTimeout(r, 30));
   ok(!strayErrors.some(e => e.includes("is not defined")), `无游离 ReferenceError（收集到 ${strayErrors.length} 条游离异常，均非未定义引用）`);
 
