@@ -56,7 +56,7 @@ input,select,textarea{font-family:var(--serif);font-size:.95rem;color:var(--ink)
 /* 系统000：小光球本体裸出，无描框；呼吸浮动 + 光晕；整体可拖拽 */
 .sys-orb-wrap{position:absolute;z-index:6;left:12px;bottom:118px;display:flex;gap:9px;align-items:flex-end;max-width:min(78%,340px);touch-action:none;cursor:grab;-webkit-touch-callout:none;user-select:none;-webkit-user-select:none}
 .sys-orb-wrap.dragging{cursor:grabbing}
-.sys-orb{position:relative;flex:none;width:58px;height:58px;background:url("../../assets/system000-cutout-512.png") center/contain no-repeat;animation:orbFloat 4.2s ease-in-out infinite}
+.sys-orb{position:relative;flex:none;width:58px;height:58px;background:url("../../assets/system000-cutout-512_a.png") center/contain no-repeat;animation:orbFloat 4.2s ease-in-out infinite}
 .sys-orb::before{content:"";position:absolute;inset:-13px;border-radius:50%;
   background:radial-gradient(circle,rgba(217,188,114,.5),rgba(94,125,100,.22) 55%,transparent 72%);
   animation:orbGlow 3.4s ease-in-out infinite}
@@ -366,7 +366,7 @@ body,button,input,select,textarea{font-family:var(--body)}
 .btn-cancel{background:url("../assets/ui/btn_cancel_a.png") center/100% 100% no-repeat;border:none;box-shadow:0 4px 10px rgba(70,60,30,.18);min-height:47px;padding:8px 10px 8px 56px;color:var(--dai-d)}
 
 /* ── 任务完成提示 = 08 整幅横幅（图 973×473，宽高比锁定；两端卷轴杆 x<9%/x>90%）── */
-.quest-done-pop{position:absolute;left:50%;top:32%;transform:translateX(-50%);width:min(86%,340px);aspect-ratio:973/473;background:url("../assets/ui/08_quest_completed_popup.png") center/100% 100% no-repeat;display:flex;align-items:center;justify-content:center;text-align:center;padding:30px 42px;font-family:var(--brush);font-size:1.02rem;letter-spacing:.04em;color:var(--dai-d);text-shadow:0 1px 0 rgba(255,253,244,.8);animation:questpop 2.7s ease forwards;pointer-events:none}
+.quest-done-pop{position:absolute;left:50%;top:32%;transform:translateX(-50%);width:min(86%,340px);aspect-ratio:973/473;background:url("../assets/ui/08_quest_completed_popup_a.png") center/100% 100% no-repeat;display:flex;align-items:center;justify-content:center;text-align:center;padding:30px 42px;font-family:var(--brush);font-size:1.02rem;letter-spacing:.04em;color:var(--dai-d);text-shadow:0 1px 0 rgba(255,253,244,.8);animation:questpop 2.7s ease forwards;pointer-events:none}
 @keyframes questpop{0%{opacity:0;transform:translateX(-50%) scale(.92)}12%{opacity:1;transform:translateX(-50%) scale(1)}80%{opacity:1}100%{opacity:0;transform:translateX(-50%) translateY(-12px)}}
 
 /* ── 角色面板姓名牌 = batch2 02（图 986×420，两端莲花饰 x<18%/x>80%，中央横带留白）── */
@@ -924,3 +924,8 @@ body.fx-off .amb-mist{animation:none}
   color:#E8D19A;font-family:var(--brush);font-size:1.08rem;line-height:1;
   display:flex;align-items:center;justify-content:center;text-shadow:0 1px 2px rgba(10,30,34,.5)}
 .quick-sq:active{transform:scale(.94)}
+
+/* ═══ v28（2026-12-03）：全量抠图自查修复的引用切换（图内容变更、规则本身不动）═══
+   ① .sys-orb 系统000 → system000-cutout-512_a.png（底部灰白涂抹改深青灰真影版，第 59 行 url 已换）
+   ② .quest-done-pop → 08_quest_completed_popup_a.png（清 12 个游离碎点版，第 369 行 url 已换）
+   ③ 大类图标 cat_*_a 改在 data.js 的 CAT_ICONS（不在本文件）。逐件结论见 BUILD_NOTES 第 80 条。 */
