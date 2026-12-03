@@ -1693,3 +1693,33 @@ button .ic{pointer-events:none}
    两条兜底钉死，防旧规则日后被翻出来复活： */
 .story-bg-wrap.paper .story-veil{opacity:0 !important;background:none !important}
 #view-story .story-head{background:none !important}
+
+/* ═══════════════ v67 · 收藏星/重演钮回合末行内化 + 正文字重（圆圆真机反馈） ═══════════════
+   ① 星/重演钮不挡字：两钮自 v24/v38 起是回合右上角的绝对定位浮钮（金圈星 +
+      胶囊重试钮），v62 无框后靠 .has-reroll 的 padding-top 在回合顶部让位仍
+      「还有点小小的挡字」。本轮改住回合末尾的行内小行（.turn-acts，ui.js 模板
+      排在最后一段之后、右对齐）：两钮占自己的一行（哪怕那行很矮），任何情况
+      下不与正文字符重叠。星摘掉金圈底——无圆底、无边框、无阴影，只留 SVG
+      描边星形本身，淡金、18px；已收藏（.on）填实金星。重演钮同行以小字呈现
+      （摘胶囊底与边框）。has-reroll 的顶部让位 padding 一并退役。作用域只挂
+      .story-feed（全站现状仅剧情回合在用这两类，已核），别页不受影响；收藏/
+      重演的行为与 sid 绑定在 ui.js，未动。
+   ② 正文字重（圆圆：「正文字体看着累，稍微加粗一点」）：目标本是 600 一档，
+      但霞鹜文楷的 fontsource 包经实测只有 300/500/700 三档字重——600.css
+      返回 404、包内无真 600（500 是 Medium 而非 600，font-weight:600 按 CSS
+      匹配规则也会落到 700）。故按定版二选一走后者：index.html 补引同包
+      700.css，正文段 font-weight:700，同时字色由 v62 定版 #3B3A36 回退一档
+      到 #45423C，平衡 700 的粗黑感、以真机不累眼不过黑为准。作用域与 v63
+      逐行格线同口径——只挂剧情页普通正文段（台词 .pc-q、系统段 .pc-sys 是段
+      内 span，随段继承字重、各自颜色不动）与流式预览段；玩家行/注记/赠礼/
+      契约/等待行不跟粗，全站其它页面字体一律不动。 */
+.story-feed .turn.has-reroll{padding-top:0}
+.story-feed .turn-acts{display:flex;justify-content:flex-end;align-items:center;gap:16px;margin-top:8px}
+.story-feed .fav-btn{position:static;width:auto;height:auto;padding:3px;border:none;border-radius:0;background:none;box-shadow:none;color:rgba(176,141,62,.72);line-height:0}
+.story-feed .fav-btn .ic{width:18px;height:18px}
+.story-feed .fav-btn.on{background:none;border:none;color:var(--gold)}
+.story-feed .fav-btn.on .ic{fill:currentColor}
+.story-feed .reroll-btn{position:static;height:auto;padding:3px 0;border:none;border-radius:0;background:none;box-shadow:none;color:#8A6D2F;font-size:.78rem}
+.story-feed .reroll-btn .ic{width:13px;height:13px}
+.story-feed .turn:not(.guide-card) > p:not(.player-line):not(.sys-line):not(.gift-line):not(.contract-line):not(.wait-line),
+.story-feed .stream-body > p{font-weight:700;color:#45423C}
