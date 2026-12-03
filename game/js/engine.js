@@ -498,6 +498,10 @@ const masterFlavor = c.route === "master" ? (SECT_MASTER_FLAVOR[c.sect] || "") :
    待遇文案 v70 已换成 Gemini 回稿骨架提炼句（RANK_TREAT_HINT）。师尊线/散修不注入 */
 const rank = discipleRank(state);
 const rankLine = rank ? `身份：${c.sect} · ${rank}弟子${rank === "亲传" ? "，师承长老门下" : ""}（${RANK_TREAT_HINT[rank]}）` : "";
+/* v73：防串宗提醒——card.sect 是玩家宗门的唯一真相，快照里明示一遍：
+   写到主角的宗门/山门/师门时一律以本宗为准，别串成其他宗门（散修无宗门不带） */
+const sectGuard = (c.route !== "rogue" && c.sect)
+  ? `宗门归属：主角是${c.sect}的人，凡写到主角的宗门、山门、师门，一律以${c.sect}为准，勿串成其他宗门` : "";
 /* v70：当前穿戴一行（携带栏口径 wornDisplay）——行头与自选穿戴合报：
    着 X、佩 X、悬 X、饰 X、携 X，空位略过；让主笔写出门场面时有据。
    弟子线报行头、师尊/散修只报自选穿戴，无可报则整行不出现 */
@@ -563,7 +567,7 @@ return `${LB}主控与当前状态 · 代码快照${RB}
 外貌：${c.appearance || "未填"}｜触发偏好：${c.triggers || "未填"}${personaBlock}
 境界：${REALMS[state.realmIdx]}${REALM_STAGES[state.stageIdx]}（修为 ${state.exp}/${expMaxFor(state.realmIdx, state.stageIdx)}）
 灵石：${state.stone}｜欢愉值：${state.joy}｜时间：${fmtTime(state.time)}｜地点：${locTxt}
-十维：${attrs}${repNature ? `\n声望性质：${repNature}` : ""}${loreDigest ? `\n宗门档案：${loreDigest}` : ""}${masterFlavor ? `\n本宗师尊风范（你执掌此峰待人接物的气质底色）：${masterFlavor}` : ""}${rankLine ? `\n${rankLine}` : ""}${wornLine ? `\n${wornLine}` : ""}
+十维：${attrs}${repNature ? `\n声望性质：${repNature}` : ""}${loreDigest ? `\n宗门档案：${loreDigest}` : ""}${masterFlavor ? `\n本宗师尊风范（你执掌此峰待人接物的气质底色）：${masterFlavor}` : ""}${rankLine ? `\n${rankLine}` : ""}${sectGuard ? `\n${sectGuard}` : ""}${wornLine ? `\n${wornLine}` : ""}
 在场/已结识：${npcs}${personaLines.length ? `\n人物小传（近来在场者，演绎时照此立人，不要写变样）：\n${personaLines.join("\n")}` : ""}${sectStyleLines.length ? `\n人物门风（下列人物的出身宗门与门风，演绎其言行时照此立骨）：\n${sectStyleLines.join("\n")}` : ""}${rumorPick.length ? `\n江湖近闻（茶楼酒肆间流传的风声，可在剧情里自然提及一二，不要生硬播报）：\n${rumorPick.map(r => "- " + r.text).join("\n")}` : ""}
 当前状态：${sts}
 进行中任务：${qs}${contractLine ? `\n${contractLine}` : ""}${beatLine ? `\n${beatLine}` : ""}
@@ -1218,7 +1222,19 @@ if(loc) push(`舆图新增地点「${loc.name}」`);
 return;
 }
 if(m = line.match(/^地点[:：]\s*(.+)$/)){
-state.location = m[1].trim(); push(`抵达 ${state.location}`); return;
+let dest = m[1].trim();
+/* v73：他宗山门纠偏——结算若把主角写到「<他宗> · 山门」（或师尊线的
+   「<他宗> · 自家峰名」），那是模型串宗（多半受世界书旧触发词之害），不是
+   真旅行：本宗家园只有一个，改落自家山门/峰头，别让顶栏地点名跟着串。
+   他宗的其它去处（别院/分舵等非家园形状）与舆图地点一律照原样落账 */
+const home73 = homeLocation(state);
+if(home73 && dest !== home73.name && state.card && state.card.sect && state.card.route !== "rogue"){
+const hm = dest.match(/^(.+?) · (.+)$/);
+if(hm && SECTS.includes(hm[1]) && hm[1] !== state.card.sect
+&& (hm[2] === "山门" || hm[2] === (state.card.peak || "师尊峰")))
+dest = home73.name;
+}
+state.location = dest; push(`抵达 ${state.location}`); return;
 }
 if(m = line.match(/^时间\+\s*(\d+)\s*天/)){
 const d = clamp(parseInt(m[1]), 0, LIM.days);
