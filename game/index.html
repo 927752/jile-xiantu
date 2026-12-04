@@ -11,7 +11,7 @@
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/noto-serif-sc@5.2.5/index.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/lxgw-wenkai@5.2.5/index.css">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/lxgw-wenkai@5.2.5/700.css">
-<link rel="stylesheet" href="css/style.css?v=81">
+<link rel="stylesheet" href="css/style.css?v=85">
 </head>
 <body>
 <div id="app">
@@ -95,6 +95,7 @@
       <p class="form-note">以下诸项由你亲笔落定，系统原封留存，绝不经他人润改半字。</p>
       <form id="create-form" autocomplete="off">
         <div class="f-row"><label>姓名</label><input name="name" required maxlength="12" placeholder="如：林晚舟"></div>
+        <div class="f-row"><label>年龄</label><input name="age" type="number" inputmode="numeric" placeholder="可留空；填多少是多少，留空则不显示年龄"></div>
         <div class="f-row"><label>路线</label>
           <div class="seg" id="seg-route">
             <button type="button" class="seg-btn on" data-v="disciple">路线A · 弟子</button>
@@ -140,6 +141,7 @@
         <div class="attr-head"><span>十维根骨（由系统依天地定数掷就）</span>
           <button type="button" class="mini-btn" id="btn-reroll">重新随机</button><button type="button" class="mini-btn" id="btn-ai-attrs">按人设生成数值</button></div>
         <div class="attr-grid" id="attr-grid"></div>
+        <div class="hint" id="start-realm-line" style="margin-top:8px"></div>
       </div>
       <button class="btn-primary" id="btn-create-confirm">踏入仙途</button>
       <div style="height:30px"></div>
@@ -188,11 +190,11 @@
   <div id="loading" class="loading hidden"><div class="loading-ring"></div><div>系统000 正在编排剧情…</div></div>
 </div>
 
-<script src="js/data.js?v=81"></script>
-<script src="js/state.js?v=81"></script>
-<script src="js/engine.js?v=81"></script>
-<script src="js/fx.js?v=81"></script>
-<script src="js/ui.js?v=81"></script>
-<script src="js/main.js?v=81"></script>
+<script src="js/data.js?v=85"></script>
+<script src="js/state.js?v=85"></script>
+<script src="js/engine.js?v=85"></script>
+<script src="js/fx.js?v=85"></script>
+<script src="js/ui.js?v=85"></script>
+<script src="js/main.js?v=85"></script>
 </body>
 </html>
