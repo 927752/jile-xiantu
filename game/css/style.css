@@ -1829,3 +1829,29 @@ button .ic{pointer-events:none}
 .cave-cell{overflow:hidden}
 .letter-body{overflow-wrap:anywhere}
 #letter-reply-text{box-sizing:border-box}
+
+/* ═══════════════ v86 · 对齐两修（2026-12-04） ═══════════════
+   ① 仙府引言左线：体检结论——图鉴 / 名场面 / 信匣 / 传闻四区引言与九宫
+   格下引言同为裸 <p class="hint">、同为 #drawer-body 直系子元素，代码层
+   本在同一左线（玩家录屏同框实测：四区引言左缘齐平）。此处再落一条显
+   式钉规，把「同线」从碰巧变成规矩：抽屉内 .hint 横向边距恒 0，日后任
+   何单面板规则都不许把某一区引言带偏。
+   ② 带环按钮（.btn-ok / .btn-cancel，全游戏只出现在各弹窗 .m-actions）：
+   此前整幅按钮图（432×148）以 background-size:100% 100% 拉满盒子——金
+   环随盒宽被横向拉伸（全宽单钮拉成扁椭圆、双钮拉成竖椭圆，宗门档案与
+   来信弹窗实锤）；且 .modal .m-actions button 的 padding:10px（特异性
+   0-2-1）压过 .btn-ok 的 padding-left:56px（0-1-0），标签实际只剩
+   10px 左距，金环压住首字。改走九宫格 border-image（沿 v60/v82 既有
+   口径）：切片按图实测——左 120（金环全幅，环右极 ≈118）/ 右 40（收
+   尾云纹起界），边框厚恒定 36/13：纵向缩放 47/148≈0.3176 与横向
+   36/120=0.30 相差 5.5%，环近正圆且不随钮宽变化，单钮 / 双钮同尺寸
+   同位置；文字起于边框 36 + 内距 4 = 40px，恒在环右缘（≈35.4px）之
+   外，首字不再被压。标签 nowrap 防窄钮换行撑高钮身、反过来拉歪环。
+   ③ 例外一处：API 引导弹窗的「去填 API 设置」标签过长，双钮横排在窄
+   屏下放不下——该弹窗按钮排改纵排全宽（.m-actions.stack）。 */
+.drawer-body .hint{margin-left:0;margin-right:0;padding-left:0}
+.btn-ok,.btn-cancel{background:none;border-style:solid;border-width:0 13px 0 36px;padding:8px 4px;min-height:47px;white-space:nowrap}
+.btn-ok{border-image:url("../assets/ui/btn_confirm_a.png") 0 40 0 120 fill}
+.btn-cancel{border-image:url("../assets/ui/btn_cancel_a.png") 0 40 0 120 fill}
+.modal .m-actions .btn-ok,.modal .m-actions .btn-cancel{padding:8px 4px;font-size:.9rem}
+.m-actions.stack{flex-direction:column}
