@@ -623,8 +623,26 @@ continue;
 if(!p.enabled &&!p.locked) continue; // 锁定条目（结算协议）强制在场
 if(p.content) messages.push({role: p.role || "system", content: expand(p.content)});
 }
+/* v79：每回合字数注入行——垫在整表之末（状态快照之后）、玩家输入之前，
+   每回合现拼：改滑杆/改模板，下一回合即生效；模板清空则不注入 */
+const tcLine = turnCharsLine(settings);
+if(tcLine) messages.push({role:"system", content: tcLine});
 messages.push({role:"user", content: playerInput});
 return messages;
+}
+/* v79：字数滑杆值归一（300–1600、步进 100、默认 800）——与 state.
+   loadSettings 的归一同口径，此处再兜一层（设置对象未经加载时） */
+function turnCharsOf(settings){
+const n = settings && settings.turnChars;
+return Number.isFinite(n) ? Math.max(300, Math.min(1600, Math.round(n / 100) * 100)) : 800;
+}
+/* v79：拼字数注入行——模板（settings.turnCharsTpl，缺省出厂模板）里的
+   {字数} 换成滑杆值；模板空/全空白回 ""（assembleMessages 据此不注入，
+   等于关掉字数覆盖、字数听预设的） */
+function turnCharsLine(settings){
+const tpl = settings && typeof settings.turnCharsTpl === "string" ? settings.turnCharsTpl : DEFAULT_TURNCHARS_TPL;
+if(!tpl.trim()) return "";
+return tpl.replace(/\{字数\}/g, String(turnCharsOf(settings)));
 }
 
 /* ═══════════ LLM 调用（OpenAI 兼容） ═══════════

@@ -40,9 +40,17 @@ function loadSettings(){
   /* v57 主剧情流式输出开关：默认开（开 = 剧情一边生成一边落字；关 = 主回合
      改回整段返回。只管主剧情，副 API 杂活始终非流式，与此开关无关） */
   if(typeof s.streamStory !== "boolean") s.streamStory = true;
-  /* v62 剧情底图：1 = 纸面一（默认）/ 2 = 纸面二，系统面板「剧情底图」二选一；
-     缺失或坏值一律回落 1（老存档设置没有这个字段，默认纸面一） */
+  /* v62 剧情底图：系统面板「剧情底图」二选一；缺失或坏值一律回落 1
+     v79 语义改版：1 = 纸面一（默认）/ 2 = 自选——v78 前 2 指纸面二，存量
+     storyBg=2 不改值、自动转作「自选」语义（自选槽见下两字段） */
   if(s.storyBg !== 1 && s.storyBg !== 2) s.storyBg = 1;
+  /* v79 自选底图（玩家从相册传的图，dataURL）：空 = 没传——自选槽回落
+     默认梅枝图（data.STORY_BG3）；传了以传的为准。跟配置导出走（导出
+     只剥 API 密钥，图片不是密钥、照常带，见 settingsForExport） */
+  if(typeof s.customStoryBg !== "string") s.customStoryBg = "";
+  /* v79 心魔劫底图自选（dataURL）：空 = 用默认劫境图 xinmo2；传了替它
+     当劫中底图（v78 的 xinmo-dark 深色配色照常套用） */
+  if(typeof s.customXinmoBg !== "string") s.customXinmoBg = "";
   /* v55 心魔劫基础胜率：默认 40（= v50 旧公式常数，老玩家手感不变），玩家可在
      系统面板滑杆调整；非数坏值回落 40，数值越界钳回 [10, 90]（滑杆口径） */
   if(typeof s.xinmoBase !== "number" || !Number.isFinite(s.xinmoBase)) s.xinmoBase = 40;
@@ -55,6 +63,15 @@ function loadSettings(){
      圆圆亲点 50），系统面板滑杆可调；非数坏值回落 50，越界钳回 [10, 100] */
   if(typeof s.summaryThreshold !== "number" || !Number.isFinite(s.summaryThreshold)) s.summaryThreshold = 50;
   s.summaryThreshold = Math.max(10, Math.min(100, Math.round(s.summaryThreshold)));
+  /* v79 每回合字数：滑杆 300–1600、步进 100、默认 800（API 设置区）；
+     注入模板 turnCharsTpl 可编辑（{字数} 占位、默认 data.
+     DEFAULT_TURNCHARS_TPL），清空 = 不注入。发送时由 engine.
+     turnCharsLine 拼行、assembleMessages 垫在快照之后、玩家输入之前
+     注入覆盖——内置总规则与默认文风里的 800 字本体不改，玩家自改
+     过的文风/总规则也不会被动 */
+  if(typeof s.turnChars !== "number" || !Number.isFinite(s.turnChars)) s.turnChars = 800;
+  s.turnChars = Math.max(300, Math.min(1600, Math.round(s.turnChars / 100) * 100));
+  if(typeof s.turnCharsTpl !== "string") s.turnCharsTpl = DEFAULT_TURNCHARS_TPL;
   /* v16 主/副 API 分工：老设置迁移——当前启用配置自动视为主 API，副 API 留空；
      两个字段只存配置 id，配置本体仍在 apiProfiles 里 */
   if(typeof s.mainApiId !== "string") s.mainApiId = s.activeProfileId || (s.apiProfiles[0] ? s.apiProfiles[0].id : "");

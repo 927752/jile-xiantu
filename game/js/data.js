@@ -82,11 +82,52 @@ return {
 "声望": [8, 98]
 };
 }
+/* ── v79：信号下限（玩家实测：出身高名望声望只给二十几；天灵根/灵族/
+   玲珑体/高敏感这类明确顶格信号，副 API 提议也普遍偏低——护栏区间只
+   管得住上限，模型习惯锚在中段）。于是在校验层再加一层确定性下限：
+   玩家自选的定性（灵根品级/敏感档/体质/种族）与自写文本（主控人设/
+   外貌/触发偏好——出身也写在这里面）出现顶格信号时，对应维度定一条
+   下限，提议低于下限就抬到下限，仍受各维绝对上限约束（资质 99、余
+   98）。关键词表在此，可增删。判定不认 AI 生成的任何内容；掷骰
+   rollAttributes 不走这层（其基数表本就编码了定性），只管 AI 提议。 */
+const ATTR_SIGNAL_KEYWORDS = {
+/* 体态卓绝类体质词（玲珑体单列、规则更强，见 attrSignalFloors） */
+bodyPhysique: ["先天道体", "道体", "玉骨", "仙姿", "天成之姿"],
+/* 名望信号：出身/人设带这些词 → 声望下限 55 */
+fame: ["世家", "名门", "少主", "圣女", "圣子", "焦点", "瞩目", "献殷勤", "众星捧月", "天之骄", "名动天下", "闻名遐迩", "簪缨", "将门", "皇族", "王族", "公主", "皇子"],
+/* 魅力信号：人设带这些词 → 媚骨下限 80，且不再被羞耻感反推压低 */
+charm: ["魅魔", "无意识的魅力", "吸引力", "焦点", "魅惑", "勾人", "天生媚骨", "媚骨天成", "媚态", "尤物", "祸水", "倾国倾城", "一顾倾城"]
+};
+function attrSignalFloors(card){
+card = card || {};
+const floors = {};
+/* 资质 ← 灵根品级（结构化定性） */
+if(card.rootGrade === "天灵根" || card.rootGrade === "混沌灵根") floors["资质"] = 85;
+else if(card.rootGrade === "单灵根") floors["资质"] = 76;
+/* 敏感 ← 敏感档（低档不动） */
+if(card.sensitivity === "高") floors["敏感"] = 78;
+else if(card.sensitivity === "中") floors["敏感"] = 48;
+/* 玩家自写文本（人设/外貌/触发偏好）+ 体质字段 */
+const text = [card.persona, card.appearance, card.triggers].filter(x => typeof x === "string").join("\n");
+const physiqueText = String(card.physique || "") + "\n" + text;
+/* 体态/柔韧 ← 玲珑体（体质字段或人设写明都算）；其他体态类体质词只抬体态 */
+if(physiqueText.includes("玲珑体")){ floors["体态"] = 82; floors["柔韧"] = 74; }
+else if(ATTR_SIGNAL_KEYWORDS.bodyPhysique.some(k => physiqueText.includes(k))) floors["体态"] = 78;
+/* 灵力 ← 灵族（种族字段，或体质/人设写明） */
+if(String(card.race || "").includes("灵族") || physiqueText.includes("灵族")) floors["灵力"] = 70;
+/* 声望 ← 名望信号（出身写在人设里，一并查自写文本） */
+if(ATTR_SIGNAL_KEYWORDS.fame.some(k => text.includes(k))) floors["声望"] = 55;
+/* 媚骨 ← 魅力信号 */
+if(ATTR_SIGNAL_KEYWORDS.charm.some(k => text.includes(k))) floors["媚骨"] = 80;
+return floors;
+}
+
 /* AI/外部给的数值逐项验入区间：只收十维键、只认数字（数字字符串亦可），
    四舍五入后 clamp 进 attrBandsFor 的区间；认不出的键与值一律丢弃，
    返回只含合法项的对象（可能为空对象，调用方据此判成败） */
 function clampAttrsToBands(attrs, card){
 const bands = attrBandsFor(card || {});
+const floors = attrSignalFloors(card || {});   /* v79：信号下限 */
 const out = {};
 if(!attrs || typeof attrs !== "object") return out;
 for(const n of ATTR_NAMES){
@@ -94,6 +135,10 @@ let v = attrs[n];
 if(typeof v === "string" && v.trim() !== "" && isFinite(Number(v))) v = Number(v);
 if(typeof v !== "number" || !isFinite(v)) continue;
 out[n] = Math.min(bands[n][1], Math.max(bands[n][0], Math.round(v)));
+/* v79：提议低于信号下限 → 抬到下限（仍受绝对上限约束）。媚骨有魅力
+   信号时下限 80 高于羞耻感反推的区间上限——反推只在无魅力信号时
+   生效，正是这一行实现的 */
+if(floors[n]) out[n] = Math.min(n === "资质" ? 99 : 98, Math.max(out[n], floors[n]));
 }
 return out;
 }
@@ -208,8 +253,18 @@ loc_qingyun（即其本宗图），全齐、无一借图。最终口径表见 BU
 的 v41 条目。 */
 const SECT_HOME_IMG = {"碧波水府":"loc_bibo","寒月宫":"loc_hanyue","合欢宗":"loc_hehuan","太虚门":"loc_taixu","幽冥殿":"loc_youmingdian","蜀山剑派":"loc_shushan","烈阳宗":"loc_lieyang","丹霞谷":"loc_danxia","无极道宗":"loc_wuji","血煞宗":"loc_xuesha","蓬莱仙岛":"loc_penglai","天机阁":"loc_tianji","御兽山庄":"loc_yushou","万花谷":"loc_wanhua"};
 /* v40：心魔劫场景图（圆圆自生：黑水古镜残莲）——素材已备、待心魔劫轮次
-接入；本轮只注册常量，不接任何显示出口（心魔劫玩法未建）。 */
-const XINMO_IMG = "xinmo";
+接入；本轮只注册常量，不接任何显示出口（心魔劫玩法未建）。
+v78：改指 xinmo2——圆圆自找的暗红黑肌理图（原图存 assets/locations/her/
+xinmo_dark_916.png，父级扩成 9:16 并转 webp 落 game/assets/locations/
+xinmo2.webp），渡劫改走深色阅读（见 style.css v78 段）；旧 xinmo.webp
+文件保留不删、代码不再引用。 */
+const XINMO_IMG = "xinmo2";
+/* v79：剧情底图「自选」槽的默认图——圆圆挑的梅枝图（父级转 webp 落
+   game/assets/story_bg3.webp）。自选槽没传自己的图时用它当底；传了以
+   玩家传的为准（settings.customStoryBg），「恢复梅枝图」清掉上传回落
+   到它。注意它在 assets/ 根下、不在 locations/ 里，故存整路径、不用
+   ASSET_LOC 拼。 */
+const STORY_BG3 = "../assets/story_bg3.webp";
 function sectHomeImgFile(loc){
   if(!loc || !loc.home || !loc.name) return "";
   const suffix = " · 山门";
@@ -667,6 +722,12 @@ const STYLE_YUNZHUAN =
    只增内容，能形成稳定前缀吃接口的前缀缓存；快照每回合都变，放在最后
    就只脏它自己一小段。老设置的存量顺序由 state.loadSettings 的 v74
    迁移一次性挪正（标记 ctxOrderV74，挪过不再干预玩家后续手动排序）。 */
+/* v79：每回合字数注入模板（出厂文案）——设置里可改（settings.turnCharsTpl），
+   {字数} 在发送时换成滑杆值（settings.turnChars）；模板被清空 = 不注入。
+   写成软基准而非硬上限：玩家实测剧情关键处被 800 硬卡、收不了场，故明
+   说可以超出、务必收在完整落点。内置总规则与默认文风里的「约 800 字」
+   本体不改，靠这行注入覆盖（engine.turnCharsLine / assembleMessages） */
+const DEFAULT_TURNCHARS_TPL = "本回合正文以约 {字数} 字为基准，情节需要时可以超出，务必推进到一个完整的落点再收笔，不要在关键处半途截断（覆盖预设中其他字数说法）";
 function defaultPreset(){
 return [
 {id:"p-rules", name:"游戏总规则", role:"system", enabled:true, locked:false, type:"text",

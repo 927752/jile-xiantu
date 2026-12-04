@@ -2,7 +2,9 @@
    v49（2026-12-03）约定写死：本文件自本轮起定名 ui.js，后续轮次直接改此
    文件、不再逐轮复制改名；缓存版本号靠 index.html 的统一 ?v= 每轮 +1。
    下方历轮版本头注释保留为变更沿革，不得删。 */
+/* ui79（2026-12-04）：v79 自选图包（与 v78 一起部署）——① NPC 自定义头像：NPC 档案卡加「换一张（池内轮换）/ 换成我的图 / 恢复池图」三钮，传图与主角同管线（compressNpcImage：canvas 压缩 ≤512px、存 npc.portraitCustom，跟存档与导出走）；各处头像（档案卡 / 剧情说话人行 / 契约 / 心声）统一走 npcPortrait()——自定义优先于池图。② 剧情底图自选（替纸面二）：设置「剧情底图」改 纸面一 / 自选，storyBg=2 语义转作自选（存量不改值、自动迁移）；自选槽没传图默认用梅枝图（data.STORY_BG3 = assets/story_bg3.webp），传了以 settings.customStoryBg 为准（compressBgImage：长边 ≤1440 压缩、跟配置导出走，导出照旧只剥密钥），设置里带上传口与「恢复梅枝图」；renderStory 自选时内联挂图、版式走纸面一口径（全幅 / 无糊化 / 无渐变、不打 pf2 花带标）。纸面二 story_bg2.webp 文件保留在仓库、代码不再引用。③ 心魔劫底图自选：settings.customXinmoBg 传了替 xinmo2 当劫中底图，v78 深色配色照常套用；没传用 xinmo2；设置旁一行小字提示「渡劫底图宜深色」，不做自动判断。④ 开局数值信号下限（data.attrSignalFloors + clampAttrsToBands）：顶格信号（天灵根/混沌灵根 资质≥85、单灵根 ≥76；敏感高 ≥78/中 ≥48；玲珑体 体态≥82·柔韧≥74、其他体态类体质词 体态≥78；灵族 灵力≥70；名望信号 声望≥55；魅力信号 媚骨≥80 且不再被羞耻感反推压低）——AI 提议低于下限抬到下限，仍受绝对上限约束；关键词表在 data.js 可增删，判定只认玩家自选定性与自写文本。⑤ 每回合字数可调：API 设置区加滑杆 settings.turnChars（300–1600 步进 100、默认 800）+ 可编辑注入模板 settings.turnCharsTpl（{字数} 占位、带「恢复默认」、清空 = 不注入）；发送时 engine.assembleMessages 在快照之后、玩家输入之前注入一行覆盖预设字数说法（软基准口径：可以超出、收在完整落点），内置总规则/默认文风的 800 字本体不改。其余逻辑与 ui78 一致 */
 /* ui77（2026-12-04）：v77 剧情滚动定位修正（圆圆真机反馈：每回合生成完画面坠到最后一个字、还得自己往前翻到刚生成那段的开头）——三件：① 生成中跟随改「贴底才跟」：paintStream 每块先量 feedNearBottom（距底 ≤ STREAM_FOLLOW_PX=120 才算贴底），贴底才跟随尾部滚动，玩家已往上翻走就不拽回底部；② 落账定位到新正文开头：doTurn 成功落账后 renderStory 改走 {keepScroll}（renderStory 新增 opts，默认仍落底——首次进剧情页开老存档的初始定位维持现状），再由 positionFeedAtTurn 按本回合正文条目的 sid 找到 .turn 元素、turnScrollTarget 纯函数算目标（元素顶部对齐阅读区顶部下 TURN_ANCHOR_GAP=12 处），平滑滚过去顺着往下读；正文短、开头与底部本就同屏时目标经钳制自然落底（atBottom 直落、不做无谓跳动）。普通回合/重试/重演/v68 补票回合/v76 开局首幕凡 doTurn 成功落账都走同一定位（定位点是正文开头、不是其后的选项）。③ 失败回合不定位到正文头：catch 里 renderStory 同走 keepScroll，只由 ensureFeedNoteVisible 把失败注记以最小滚动送进视口（在底部就滚到注记、已在视口内不动）。阅读区既有口径（选项在流内/虚线/首字放大等）一律未动。其余逻辑与 ui76 一致 */
+/* ui78（2026-12-04）：v78 心魔劫深色阅读（圆圆真机反馈：渡劫时旧处理「心魔图糊化 + 浅字描影」读感差、灰底白字糊成一片；她自找一张暗红黑肌理图定版）——呈现层三件，机制（FX mood/入劫结算注记/胜算行）一律不动：① 底图换 data.XINMO_IMG 指的 xinmo2.webp，清晰全幅显示——renderStory 劫中分支撤掉 blurred 糊化开关（连同其唯一消费者 hasText），wrap 改挂 xinmo 类、摘 paper 类，劫毕自动回纸面；旧 xinmo.webp 文件保留、代码不再引用。② 只翻配色不翻版式：劫中给 #view-story 打 xinmo-on 标、给 feed 打 xinmo-dark 标，style.css v78 段据此把阅读区整套色翻成深色版（正文暖白 #F5EEDC 字重仍 700、台词亮金 #FFD977、系统000 浅金 #E8D19A 靠「000：」署名与台词区分、点缀亮朱砂 #E4573D 走题头竖条与选项记号、注记/玩家行浅灰白 #D8D2C4、逐行虚线换低透明暖白版；蓝色系全弃——玩家定版），逐行虚线/段首大字/台词分色/选项入流/题头式样等版式与平时完全一致。③ 深底对比度逐项核算（xinmo2 实测亮度 p50≈11、文本区 p99≈66/255）：正文/台词/系统/注记对最亮 1% 区域仍 ≥5:1，朱砂点缀只作记号与竖条（非正文）。其余逻辑与 ui77 一致 */
 /* ui76（2026-12-04）：v76 开局首幕（自动开场）——新角色第一次进剧情时不再等玩家开口：enterStory 改走 maybePlayOpening 判定（未落开场标记 openingPlayed + 尚无任何玩家/剧情真实回合 + 已配 API + 非生成中），命中即以 engine.openingDirectiveFor 拼的代码侧开场指令走 doTurn(isOpening) 主线通道（流式/等待卡/结算/补票全套照常，指令不落玩家气泡）；弟子线写「入门记」（登门→测灵根→按已落定等阶宣布来由→被收下→第一个照面），师尊线镜像写「立峰记」（受峰/印信与仙袂来历/峰上第一个人）。开场回合成功落账后 doTurn 调 engine.settleOpeningTurn 落标记 + 补推阶段 + 节拍链头三拍记成已演（自第 4 拍续接，防后续重演登门测验）；失败照普通失败回合回滚、不落标记，之后进剧情自动补发，玩家先自己开口则 openingPending 自然判否、永不补演；没配 API 先不出（只出引导卡），配好后第一次进剧情补触发；老存档由 state.ensureState 迁移直接置 openingPlayed=true，永不触发。取代 v14 起「开局：我睁开眼，环顾四周」的旧一句式开场。其余逻辑与 ui75 一致 */
 /* ui75（2026-12-04）：v75「按人设生成数值」抢修（圆圆真机实测：每次要点好几下、提示「没读出数值」/「API 返回为空」、数值纹丝不动）——根因三层：① maxTokens 300 被推理型模型先耗在思考上、正文没出来就截断；② deepseek-flash 这类模型把输出全写进 reasoning_content、content 为空，旧取值直接报「返回为空」；③ 旧解析「首 { 到末 }」一刀切，带围栏/夹长推理必炸。本轮：maxTokens 300→1000；解析器加固在 engine.parseAiAttrs（剥围栏→配平块 parse→末块 parse→正则扫名值对）；取值经 callLLM 的 allowReasoning/returnFull 兜底——content 为空时对 reasoning_content 用同一解析器再抠一遍（只此定数线，全局取值口径不动）；第一次（副口径）无论调用失败还是解析失败，自动换另一口径（主）再试一次，只有一份可用配置时同线降温 0.2 再试，两次都失败才 toast 并写明两次各自原因；成功 toast 报「已按人设生成数值」+ 数值区短暂高亮（#attr-grid.attr-flash）。忙碌态「推演中…」+ disabled + aiAttrsBusy 同步守卫防触摸连点，finally 必放开。其余逻辑与 ui74 一致 */
 /* ui74（2026-12-04）：v74 上下文经济包（圆圆连问命中率/手动压缩/记不住事，亲点窗口 30、阈值 50）——四件：① 拼装顺序为缓存让路：易变的状态快照 marker 挪到预设整表之末（默认表在 data.js、存量迁移在 state.loadSettings），assembleMessages 的近期剧情窗口改读 settings.recentWindow（engine 侧）；世界书「角色前/角色后」锚点改以剧情区为界（口径见 engine assembleMessages 头注）。② 原文窗口可调：settings.recentWindow（默认 30，滑杆 6–60），summaryPendingCount 与拼装同口径读它，再无写死的 14。③ 摘要阈值可调 + 加长：settings.summaryThreshold（默认 50，滑杆 10–100）替代写死的 8；摘要目标 150–250 字放宽到 300–450 字，本文件单条截断 400→600，state 侧核心记忆封顶同步放宽（单条 600 / 总量 3000 / 合并体 450）。④ 手动压缩：系统面板「立即压缩」钮（#sys-compress-now）——runAutoSummary 抽出 {manual} 入口并回传收束条数：手动忽略阈值、把滑出窗口的未摘要条目一次清零，忙碌态防连点（与自动摘要共用 summarizing 守卫），完成 toast 报条数，失败不推进水位（与自动同口径）；无待压缩条目时按钮置灰、说明行实时带当前待压缩条数。两个新滑杆在自动摘要行下方（#sys-recent-window / #sys-summary-threshold，徽标显当前值），绑定照 v55 心魔滑杆口径（input 即存、change 补 toast）。另：预设页「＋ 添加条目」的插入点由「末位之前」改为「锁定条目之前」——快照 marker 垫底后，末位之前是快照，新条目须仍落在自定义区（结算协议之前）。其余逻辑与 ui72 一致 */
@@ -122,6 +124,9 @@ function showView(id){
 /* ─────────── 主界面 ─────────── */
 /* v15：主角肖像显示优先级——用户自定义图（手机选图）> 头像池图 */
 function heroPortrait(c){ return (c && (c.portraitCustom || c.portrait)) || ""; }
+/* v79：NPC 头像显示优先级——玩家传的自定义图（npc.portraitCustom）> 头像池图；
+   档案卡 / 剧情说话人行 / 契约 / 心声四处统一走这里，不再各读 n.portrait */
+function npcPortrait(n){ return (n && (n.portraitCustom || n.portrait)) || ""; }
 /* v15：手机选图 → canvas 等比压缩（最长边 512px）→ WebP/JPEG dataURL，
    逐档降质/缩尺寸把体积压进约 120KB（dataURL 字符数 ≈ 字节数 ×4/3，阈值取 160000） */
 function compressHeroImage(file){
@@ -144,6 +149,58 @@ function compressHeroImage(file){
   };
   img.onerror = () => { URL.revokeObjectURL(url); toast("这张图读不了，换一张试试"); };
   img.src = url;
+}
+/* v79：NPC 自定义头像——与主角同管线（canvas 等比压缩 ≤512px、体积压进
+   约 120KB），存 npc.portraitCustom（跟存档与导出走）；钉住选图那一刻的
+   存档与 NPC id，异步读完时若已切档或该 NPC 已不在，不往别处写 */
+function compressNpcImage(file, npcId){
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  const st = state;
+  img.onload = () => {
+    URL.revokeObjectURL(url);
+    if(state !== st || !st.npcs[npcId]) return;
+    const draw = (w, h) => { const cv = document.createElement("canvas"); cv.width = w; cv.height = h; cv.getContext("2d").drawImage(img, 0, 0, w, h); return cv; };
+    const enc = (cv, q) => { let d = cv.toDataURL("image/webp", q); if(d.slice(0, 15) !== "data:image/webp") d = cv.toDataURL("image/jpeg", q); return d; };
+    let tw = img.naturalWidth, th = img.naturalHeight;
+    const s = Math.min(1, 512 / Math.max(tw, th)); tw = Math.max(1, Math.round(tw * s)); th = Math.max(1, Math.round(th * s));
+    let cv = draw(tw, th), q = 0.85, data = enc(cv, q);
+    while(data.length > 160000 && q > 0.45){ q -= 0.15; data = enc(cv, q); }
+    while(data.length > 160000 && tw > 128 && th > 128){ tw = Math.round(tw * 0.75); th = Math.round(th * 0.75); cv = draw(tw, th); data = enc(cv, 0.8); }
+    st.npcs[npcId].portraitCustom = data;
+    saveToSlot("auto", st, "自动存档"); openPanel("char");
+    toast("已换上你选的图");
+  };
+  img.onerror = () => { URL.revokeObjectURL(url); toast("这张图读不了，换一张试试"); };
+  img.src = url;
+}
+/* v79：设置类底图传图（剧情自选 / 心魔劫自选共用一条管线）——相册选图 →
+   canvas 等比压缩（长边 ≤1440px，比头像放宽）→ WebP/JPEG dataURL；体积
+   压进约 900KB 字符（底图比头像大，但 settings 存 localStorage，不能无
+   上限）；done(dataURL) 回调由调用方落盘 */
+function compressBgImage(file, done){
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  img.onload = () => {
+    URL.revokeObjectURL(url);
+    const draw = (w, h) => { const cv = document.createElement("canvas"); cv.width = w; cv.height = h; cv.getContext("2d").drawImage(img, 0, 0, w, h); return cv; };
+    const enc = (cv, q) => { let d = cv.toDataURL("image/webp", q); if(d.slice(0, 15) !== "data:image/webp") d = cv.toDataURL("image/jpeg", q); return d; };
+    let tw = img.naturalWidth, th = img.naturalHeight;
+    const s = Math.min(1, 1440 / Math.max(tw, th)); tw = Math.max(1, Math.round(tw * s)); th = Math.max(1, Math.round(th * s));
+    let cv = draw(tw, th), q = 0.85, data = enc(cv, q);
+    while(data.length > 900000 && q > 0.4){ q -= 0.15; data = enc(cv, q); }
+    while(data.length > 900000 && tw > 360 && th > 360){ tw = Math.round(tw * 0.75); th = Math.round(th * 0.75); cv = draw(tw, th); data = enc(cv, 0.8); }
+    done(data);
+  };
+  img.onerror = () => { URL.revokeObjectURL(url); toast("这张图读不了，换一张试试"); };
+  img.src = url;
+}
+/* v79：现造一个 file 输入选一张图（用完即弃，同主角 pick-avatar 口径） */
+function pickImageFile(done){
+  const inp = document.createElement("input");
+  inp.type = "file"; inp.accept = "image/*";
+  inp.addEventListener("change", () => { const f = inp.files && inp.files[0]; if(f) done(f); });
+  inp.click();
 }
 function renderHome(){
   /* v14：主页头像 = 主角肖像（按性别自头像池，存档持久化）；点头像开角色面板（只绑一次） */
@@ -735,7 +792,7 @@ function renderStoryPara(p){
 const m = p.match(/^([^：:\n]{1,10})：(.*)$/s);
 if(m){
 const npc = Object.values(state.npcs).find(n => n.name === m[1].trim());
-if(npc && npc.portrait) return `<div class="speak"><img class="sp-ava" src="${npc.portrait}" alt=""><div class="sp-main"><div class="sp-name">${esc(npc.name)}</div><p>${esc(m[2])}</p></div></div>`;
+if(npc && npcPortrait(npc)) return `<div class="speak"><img class="sp-ava" src="${npcPortrait(npc)}" alt=""><div class="sp-main"><div class="sp-name">${esc(npc.name)}</div><p>${esc(m[2])}</p></div></div>`;
 }
 return `<p>${renderProseHTML(p)}</p>`;
 }
@@ -793,20 +850,35 @@ if(storyBgLoc !== state.location){ storyBgLoc = state.location; storyBgPeek = fa
 /* v50：心魔劫进行中，剧情页背景强制换心魔图（压过节日图与地点图）；劫毕自动恢复 */
 /* v62：底图改专用纸面图——不再按地点/节日换图、不再模糊罩雾；纸面一/二由
    settings.storyBg 决定，类名 paper/paper1/paper2 挂在 bgWrap 上、图在 style.css
-   里给（CSS 相对路径对 game/assets/）。唯心魔劫进行中仍强制心魔图 + 原虚化口径：
-   劫境是特殊状态，氛围与可读性按 v50 的老规矩办，劫毕自动回到纸面 */
+   里给（CSS 相对路径对 game/assets/）。
+   v78：心魔劫进行中改深色阅读——强制心魔图 xinmo2 清晰全幅（不糊化、不罩
+   雾，与 v66「全显示、无渐变」同口径），wrap 挂 xinmo 类；配色翻深色版靠
+   下方 view/feed 的 xinmo-on / xinmo-dark 标（style.css v78 段），版式与
+   平时完全一致；劫毕自动回到纸面。v50 起的「心魔图 + .blurred 虚化」老
+   口径至此退役（blurred 类在剧情页再无 JS 入口）。
+   v79：纸面二退役——settings.storyBg 改 纸面一 / 自选：自选没传图默认
+   梅枝图（STORY_BG3）、传了用 settings.customStoryBg，均内联挂图、版式
+   走 paper1 口径；劫中底图也可自选（settings.customXinmoBg 替 xinmo2）。
+   下方 v63 段注里「纸面二」云云为当年口径，类名 pf2/pf2w 自本轮恒不打。 */
 const xinmoOn = !!(state.xinmo && state.xinmo.active);
-const hasText = state.story.some(t => t.role === "story" || t.role === "player");
 if(xinmoOn){
-bgEl.style.backgroundImage = `url("${ASSET_LOC + XINMO_IMG + ".webp"}")`;
-bgWrap.classList.remove("paper", "paper1", "paper2");
-bgWrap.classList.toggle("blurred", hasText && !storyBgPeek);
+/* v79：劫中底图可自选——settings.customXinmoBg 传了就用玩家的图当劫境
+   底（v78 深色配色照常套用），没传用默认 xinmo2 */
+bgEl.style.backgroundImage = `url("${settings.customXinmoBg || (ASSET_LOC + XINMO_IMG + ".webp")}")`;
+bgWrap.classList.remove("paper", "paper1", "paper2", "blurred");
+bgWrap.classList.add("xinmo");
 }else{
-bgEl.style.backgroundImage = "";
-bgWrap.classList.remove("blurred");
+/* v79：底图二选——纸面一（图走 CSS .paper1）/ 自选（内联挂图：玩家传的
+   settings.customStoryBg，没传默认梅枝图 STORY_BG3）；自选版式走纸面一
+   口径（paper1 类只管版式、图以内联为准——内联样式压过 .paper1 的 CSS
+   图）。纸面二退役：paper2 类不再挂，story_bg2.webp 文件保留、代码不
+   再引用 */
+const customBg = settings.storyBg === 2 ? (settings.customStoryBg || STORY_BG3) : "";
+bgEl.style.backgroundImage = customBg ? `url("${customBg}")` : "";
+bgWrap.classList.remove("blurred", "xinmo");
 bgWrap.classList.add("paper");
-bgWrap.classList.toggle("paper1", settings.storyBg !== 2);
-bgWrap.classList.toggle("paper2", settings.storyBg === 2);
+bgWrap.classList.add("paper1");
+bgWrap.classList.remove("paper2");
 }
 if(!renderStory._bgBound){
 renderStory._bgBound = true;
@@ -820,15 +892,23 @@ fxSyncMood();   /* v14：地点可能因结算旅行变化，氛围跟着换 */
 const feed = $("#story-feed");
 /* v63：纸面模式给 view/feed 打标——花带结构性避让（feed 视口自花带下沿起）、
    顶栏浮字、上下渐隐全靠 paper-on / pf2 类在 style.css v63 段里生效；心魔劫
-   中不打标，剧情页回到 v62 以前的老口径（心魔图 + 在流顶栏） */
+   中不打标，剧情页回到 v62 以前的老口径（心魔图 + 在流顶栏）
+   v78：劫中改打深色标——view 挂 xinmo-on、feed 挂 xinmo-dark（style.css
+   v78 段据此翻配色，版式不动）；paper-on/pf2 仍只属纸面，劫中照旧不打 */
 const viewEl = $("#view-story");
 const paperOn = !(state.xinmo && state.xinmo.active);
 if(viewEl) viewEl.classList.toggle("paper-on", paperOn);
-feed.classList.toggle("pf2", paperOn && settings.storyBg === 2);
+if(viewEl) viewEl.classList.toggle("xinmo-on", !paperOn);
+feed.classList.toggle("xinmo-dark", !paperOn);
+/* v79：pf2 花带避让本是纸面二专属（其实测花带下沿更深）；纸面二退役、
+   自选（含梅枝默认）走纸面一口径，pf2/pf2w 自此恒不打——toggle 调用
+   保留，将来若有新底图需要花带避让，改回这里的条件即可 */
+const pf2On = false;
+feed.classList.toggle("pf2", paperOn && pf2On);
 /* v65：花带避让的 margin-top 已从 feed 移到包裹层（feed 本人摘 mask 后不再
-   承担视口偏移）——包裹层的 pf2w 标与 feed 的 pf2 同条件同步打，纸面二 32vh */
+   承担视口偏移）——包裹层的 pf2w 标与 feed 的 pf2 同条件同步打（v79 起同为恒否） */
 const feedWrapEl = $("#story-feed-wrap");
-if(feedWrapEl) feedWrapEl.classList.toggle("pf2w", paperOn && settings.storyBg === 2);
+if(feedWrapEl) feedWrapEl.classList.toggle("pf2w", paperOn && pf2On);
 /* v60：lastStoryIndex / showReroll / syncRerollDisabled 三个纯函数已提升到
    renderStoryPara 之前的文件顶层（见彼处 v60 注）——此前它们误嵌在本函数体内，
    doTurn 里的调用够不着，v59 真机发送回合当场 ReferenceError。此处不再重复定义。 */
@@ -2077,9 +2157,10 @@ ${xinmoMarkActive(state) ? `<div class="kv"><span>心魔未退（余 ${state.xin
 <div class="kv"><span>赠礼心意（容貌+媚骨）</span><b>×${clamp(1 + ((c.attrs["容貌"] - 50) + (c.attrs["媚骨"] - 50)) / 200, 0.6, 1.5).toFixed(2)}</b></div>`;
 const npcHtml = Object.values(state.npcs).map(n => `
 <div class="npc-card">
-<div class="npc-top"><span class="npc-head">${n.portrait? `<img class="npc-ava" src="${n.portrait}" alt="">`: ""}<span class="npc-name">${esc(n.name)}</span></span><span class="npc-id">${esc(n.identity)}${n.sect? " · " + esc(n.sect): ""}</span></div>
+<div class="npc-top"><span class="npc-head">${npcPortrait(n)? `<img class="npc-ava" src="${npcPortrait(n)}" alt="">`: ""}<span class="npc-name">${esc(n.name)}</span></span><span class="npc-id">${esc(n.identity)}${n.sect? " · " + esc(n.sect): ""}</span></div>
 <div class="aff-bar"><i style="width:${n.affection}%"></i></div>
 <div class="aff-num">好感 ${n.affection} / 100 <button class="icon-btn" data-act="fix-aff" data-id="${n.id}" title="手动修正好感（结算三保险）">${ICO_PENCIL}</button></div>
+<div style="margin-top:6px"><button class="mini-btn" data-act="npc-cycle" data-id="${n.id}">换一张</button> <button class="mini-btn" data-act="npc-pick" data-id="${n.id}">换成我的图</button>${n.portraitCustom? ` <button class="mini-btn" data-act="npc-reset" data-id="${n.id}">恢复池图</button> <span class="hint">头像用的是你选的图</span>`: ""}</div>
 <div class="hint">${n.prefsKnown
 ? `喜好档案：喜欢 ${n.prefs.likeCat.join("、")} / ${n.prefs.likeTag.join("、")}；讨厌 ${n.prefs.dislikeCat.join("、")}；忌讳 ${n.prefs.tabooCat.join("、")}`
 : "喜好档案：尚未摸清（赠送时若命中或触雷，便能发现）"}</div>
@@ -2266,7 +2347,7 @@ const list = Array.isArray(state.contracts) ? state.contracts : [];
 const rows = list.map(ct => {
 const n = state.npcs[ct.npcId]; const T = CONTRACT_TYPES[ct.type] || {};
 return `<div class="npc-card">
-<div class="npc-top"><span class="npc-head">${n && n.portrait ? `<img class="npc-ava" src="${n.portrait}" alt="">` : ""}<span class="npc-name">${esc(ct.name)}</span></span><span class="npc-id">${T.label || ct.type} · 结于 ${esc(ct.date)}</span></div>
+<div class="npc-top"><span class="npc-head">${n && npcPortrait(n) ? `<img class="npc-ava" src="${npcPortrait(n)}" alt="">` : ""}<span class="npc-name">${esc(ct.name)}</span></span><span class="npc-id">${T.label || ct.type} · 结于 ${esc(ct.date)}</span></div>
 <div class="hint">${esc(ct.note || T.blurb || "")}；好感不低于 ${T.floor}，来信更勤，赠礼心意 ×1.15。</div>
 <div style="margin-top:6px"><button class="mini-btn" data-act="contract-break" data-id="${ct.npcId}">解契</button></div>
 </div>`; }).join("");
@@ -2287,7 +2368,7 @@ return `<div class="lottery-box">
 heart(){
 if(!state.heartVoices.length) return `<p class="hint">尚未听见谁的肺腑声。风云流转间，在场之人咽回肚里的半句真话，会悄悄落在此处——独你一人可见。</p>`;
 return state.heartVoices.slice().reverse().map(h => { const hn = findNPC(state, h.npc); return `
-<div class="heart-item"><span class="hi-npc">${hn && hn.portrait? `<img class="hi-ava" src="${hn.portrait}" alt="">`: ""}${esc(h.npc)}</span>
+<div class="heart-item"><span class="hi-npc">${hn && npcPortrait(hn)? `<img class="hi-ava" src="${npcPortrait(hn)}" alt="">`: ""}${esc(h.npc)}</span>
 <div class="hi-txt">${esc(h.text)}</div><div class="hi-when">${esc(h.when)} · 第 ${h.turn} 回合</div></div>`; }).join("");
 },
 realm(){
@@ -2346,9 +2427,23 @@ return `
 <div class="set-row"><div class="set-top"><span class="set-name">剧情底图</span></div>
 <div class="storybg-seg" id="sys-story-bg">
 <button type="button" class="storybg-btn${settings.storyBg === 2 ? "" : " on"}" data-bg="1">纸面一</button>
-<button type="button" class="storybg-btn${settings.storyBg === 2 ? " on" : ""}" data-bg="2">纸面二</button>
+<button type="button" class="storybg-btn${settings.storyBg === 2 ? " on" : ""}" data-bg="2">自选</button>
 </div>
-<p class="set-desc">剧情页的纸面底图，二选其一（同系列两幅，繁简各异，凭眼缘选）：正文直接落在纸面上，不再套框；地点图仍是主页与地图的景致，不受此项影响（心魔劫中另有劫境图，亦不改）</p></div>
+<div class="bg-pick-row">
+<img class="bg-thumb" src="${settings.customStoryBg || STORY_BG3}" alt="">
+<button type="button" class="mini-btn" id="sys-bg-pick-story">从相册选图</button>
+${settings.customStoryBg? `<button type="button" class="mini-btn" id="sys-bg-clear-story">恢复梅枝图</button>`: ""}
+<span class="hint">${settings.customStoryBg? "自选底图用的是你选的图。": "自选底图暂用默认的梅枝图，选一张你自己的就换成你的。"}</span>
+</div>
+<p class="set-desc">剧情页的纸面底图：纸面一是内置宣纸图；自选默认一幅梅枝图，也可从相册选你自己的图当底——正文直接落在图上，不再套框。地点图仍是主页与地图的景致，不受此项影响</p></div>
+<div class="set-row"><div class="set-top"><span class="set-name">心魔劫底图</span></div>
+<div class="bg-pick-row">
+<img class="bg-thumb" src="${settings.customXinmoBg || (ASSET_LOC + XINMO_IMG + ".webp")}" alt="">
+<button type="button" class="mini-btn" id="sys-bg-pick-xinmo">从相册选图</button>
+${settings.customXinmoBg? `<button type="button" class="mini-btn" id="sys-bg-clear-xinmo">恢复默认</button>`: ""}
+<span class="hint">${settings.customXinmoBg? "渡劫底图用的是你选的图。": "渡劫底图暂用默认劫境图。"}</span>
+</div>
+<p class="set-desc">渡劫（心魔劫）时剧情页的底图，可从相册自选替换；渡劫的字是深色模式的亮字，底图宜深色——浅图会压不住字</p></div>
 <div class="set-row"><div class="set-top"><span class="set-name">心魔劫基础胜率</span>
 <b class="set-val" id="sys-xinmo-base-val">${Number.isFinite(settings.xinmoBase) ? settings.xinmoBase : 40}%</b></div>
 <input type="range" class="set-range" id="sys-xinmo-base" min="10" max="90" step="5" value="${Number.isFinite(settings.xinmoBase) ? settings.xinmoBase : 40}">
@@ -2444,8 +2539,38 @@ $$("#sys-story-bg .storybg-btn").forEach(b => b.addEventListener("click", () => 
 settings.storyBg = +b.dataset.bg === 2 ? 2 : 1; saveSettings(settings);
 $$("#sys-story-bg .storybg-btn").forEach(x => x.classList.toggle("on", x === b));
 if(state) renderStory();
-toast(settings.storyBg === 2 ? "剧情底图已换纸面二" : "剧情底图已换纸面一");
+toast(settings.storyBg === 2 ? (settings.customStoryBg ? "剧情底图已换自选（你选的图）" : "剧情底图已换自选（默认梅枝图，可在下方从相册换成你的图）") : "剧情底图已换纸面一");
 }));
+/* v79：底图传图两口——剧情自选 / 心魔劫自选，共用 compressBgImage 管线；
+   落盘后重开本面板刷新预览与按钮态，剧情页在场时同步换底 */
+const bgPickStory = $("#sys-bg-pick-story");
+if(bgPickStory) bgPickStory.addEventListener("click", () => {
+pickImageFile(f => compressBgImage(f, data => {
+settings.customStoryBg = data; saveSettings(settings);
+if(state) renderStory(); openPanel("system");
+toast("自选底图已换上你的图");
+}));
+});
+const bgClearStory = $("#sys-bg-clear-story");
+if(bgClearStory) bgClearStory.addEventListener("click", () => {
+settings.customStoryBg = ""; saveSettings(settings);
+if(state) renderStory(); openPanel("system");
+toast("已恢复默认梅枝图");
+});
+const bgPickXinmo = $("#sys-bg-pick-xinmo");
+if(bgPickXinmo) bgPickXinmo.addEventListener("click", () => {
+pickImageFile(f => compressBgImage(f, data => {
+settings.customXinmoBg = data; saveSettings(settings);
+if(state) renderStory(); openPanel("system");
+toast("心魔劫底图已换上你的图");
+}));
+});
+const bgClearXinmo = $("#sys-bg-clear-xinmo");
+if(bgClearXinmo) bgClearXinmo.addEventListener("click", () => {
+settings.customXinmoBg = ""; saveSettings(settings);
+if(state) renderStory(); openPanel("system");
+toast("心魔劫底图已恢复默认");
+});
 const xmR = $("#sys-xinmo-base"), xmV = $("#sys-xinmo-base-val");
 if(xmR) xmR.addEventListener("input", () => {
 settings.xinmoBase = Number(xmR.value); saveSettings(settings);
@@ -2503,6 +2628,28 @@ if(act === "reset-avatar"){
 delete state.card.portraitCustom;
 saveToSlot("auto", state, "自动存档"); openPanel("char"); renderHome();
 toast("已恢复默认肖像");
+}
+if(act === "npc-cycle"){
+/* v79：NPC 头像池内轮换——按身份推断性别沿池走下一张（nextPortrait 同
+   主角口径）；有自定义图时池图照换、显示仍以自定义为准（npcPortrait
+   优先级），恢复池图后才见新池图 */
+const n = state.npcs[el.dataset.id]; if(!n) return;
+n.portrait = nextPortrait(n.portrait, inferNpcSex(n.identity), n.name);
+saveToSlot("auto", state, "自动存档"); openPanel("char");
+toast(n.portraitCustom ? "池图已换（当前显示的是你选的图，恢复池图后可见）" : "已换一张");
+}
+if(act === "npc-pick"){
+/* v79：给 NPC 换成自己的图——现造 file 输入，选中走 compressNpcImage
+   压缩存 npc.portraitCustom（与主角同管线） */
+const n = state.npcs[el.dataset.id]; if(!n) return;
+pickImageFile(f => compressNpcImage(f, n.id));
+}
+if(act === "npc-reset"){
+/* v79：清掉 NPC 自定义图，回落头像池图 */
+const n = state.npcs[el.dataset.id]; if(!n) return;
+delete n.portraitCustom;
+saveToSlot("auto", state, "自动存档"); openPanel("char");
+toast("已恢复池图");
 }
 if(act === "sect-lore") openSectLore();   /* v42：地图本宗山门卡查本宗档案 */
 if(act === "travel"){
@@ -2770,6 +2917,12 @@ ${settings.apiProfiles.map(pr => `
 <input type="file" id="api-file" accept=".json" class="hidden">
 </div>
 <p class="hint" id="sys-last-usage" style="margin-top:7px">${esc(lastUsageText())}</p>
+<div class="set-row" style="margin-top:10px"><div class="set-top"><span class="set-name">每回合字数</span>
+<b class="set-val" id="sys-turn-chars-val">${turnCharsOf(settings)} 字</b></div>
+<input type="range" class="set-range" id="sys-turn-chars" min="300" max="1600" step="100" value="${turnCharsOf(settings)}">
+<textarea id="sys-turn-chars-tpl" rows="3" style="width:100%;border:1px solid var(--line);border-radius:8px;background:#fffdf6;padding:7px 9px;margin-top:7px;font-size:.82rem;line-height:1.55;outline:none">${esc(typeof settings.turnCharsTpl === "string" ? settings.turnCharsTpl : DEFAULT_TURNCHARS_TPL)}</textarea>
+<div style="margin-top:6px"><button class="mini-btn" id="sys-turn-chars-reset">恢复默认</button> <span class="hint">发送时这行垫在剧情末尾递给模型，{字数} 自动换成滑杆的数；把文本框清空 = 不再递这行，字数听预设的</span></div>
+<p class="set-desc">每回合正文的字数基准：内置文风与总规则里写死的字数不动，靠这一行在发送时覆盖——滑杆与文案改完，下一回合即生效</p></div>
 <p class="hint" style="margin-top:7px">主 API 专司铺陈正文，择你最称心的模型即可；副 API 照应杂务（如梳理前情、传递传闻），可选快捷省费的模型以节流额度。若不设副 API 亦无妨，诸般琐事自会由主 API 一并代劳。所有配置仅留存于本机浏览器，绝不外传。若未填妥地址与密钥，剧情页便停在引路牌前，不会擅自落笔。密钥以明文存于本机浏览器，公用设备或做公开演示前请清空配置。</p>`;
 const setMain = id => { settings.mainApiId = id; settings.activeProfileId = id; if(settings.subApiId === id) settings.subApiId = ""; };
 const setSub = id => { settings.subApiId = id; if(settings.mainApiId === id){ settings.mainApiId = ""; settings.activeProfileId = ""; } };
@@ -2779,6 +2932,16 @@ settings.apiProfiles.push({ id:"api"+Date.now().toString(36), name:"新配置", 
 if(settings.apiProfiles.length === 1){ settings.activeProfileId = settings.apiProfiles[0].id; settings.mainApiId = settings.apiProfiles[0].id; }
 saveSettings(settings); renderApiSection();
 });
+/* v79：每回合字数——滑杆 input 即存（下一回合即生效）、change 补 toast；
+   模板框 change 才存（打字中途不打扰），清空 = 关掉字数覆盖；
+   「恢复默认」把模板填回出厂文案并重渲染本区 */
+const tcR = $("#sys-turn-chars"), tcV = $("#sys-turn-chars-val");
+if(tcR) tcR.addEventListener("input", () => { settings.turnChars = Number(tcR.value); saveSettings(settings); if(tcV) tcV.textContent = settings.turnChars + " 字"; });
+if(tcR) tcR.addEventListener("change", () => toast("每回合字数已设为约 " + settings.turnChars + " 字，下一回合生效"));
+const tcT = $("#sys-turn-chars-tpl");
+if(tcT) tcT.addEventListener("change", () => { settings.turnCharsTpl = tcT.value; saveSettings(settings); toast(tcT.value.trim() ? "字数指令已更新，下一回合生效" : "字数指令已清空——之后不再覆盖字数，听预设的"); });
+const tcReset = $("#sys-turn-chars-reset");
+if(tcReset) tcReset.addEventListener("click", () => { settings.turnCharsTpl = DEFAULT_TURNCHARS_TPL; saveSettings(settings); renderApiSection(); toast("字数指令已恢复默认"); });
 /* v49：配置导出/导入——导出经 state.js 的 settingsForExport 剔除全部 Key，
    导出的文件可放心转交他人；导入兼容缺 key 的文件（key 留空待填，不报错） */
 $("#api-export").addEventListener("click", () => {
