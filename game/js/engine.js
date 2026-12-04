@@ -21,8 +21,16 @@ function campsOpposed(a, b){ return (a === "正道" && b === "魔道") || (a ===
 十维里没有独立的「体魄 / 神识 / 气运」三项，按下述代行口径执行（判定表注已写明）：
 体魄 := 体态（体格） / 神识 := 敏感（感知） / 气运 := 道心（心境澄明则气运自生）。 */
 const attrOf = (state, n)=> state.card.attrs[n] != null ? state.card.attrs[n] : 50;
-/* 资质 → 修炼收益倍率：修为正向收益 ×(0.7 + 资质/100)，资质 10→×0.80 / 50→×1.20 / 99→×1.69 */
-function expGainMult(state){ return 0.7 + attrOf(state, "资质") / 100; }
+/* 资质 → 修炼收益倍率（v85 拉开差距）：×(0.5 + 资质×0.0167)——
+   资质 36→×1.10 / 55→×1.42 / 78→×1.80 / 90→×2.00：天才就是快，杂灵根也不至于爬不动 */
+function expGainMult(state){ return 0.5 + attrOf(state, "资质") * 0.0167; }
+/* v85：大境界突破成功的代码洗礼——灵力 +3、资质 +1（钳 [1,99]），注记可见。
+   两个成功点共用（心魔劫渡过 / 劫后重冲判定成功）；心魔劫的道心 +3 是既有口径，保留不动 */
+function onMajorBreakthrough(state, push){
+  state.card.attrs["灵力"] = clamp(attrOf(state, "灵力") + 3, 1, 99);
+  state.card.attrs["资质"] = clamp(attrOf(state, "资质") + 1, 1, 99);
+  if(push) push(`突破洗礼：灵力 +3（现 ${state.card.attrs["灵力"]}）、资质 +1（现 ${state.card.attrs["资质"]}）`);
+}
 /* 资质 → 大境界突破成功率%：60 + (资质-50)/2，钳制 [35, 90]；小阶进阶仍自动；
    v50：「心魔未退」标记期内再 -10（劫败余威，见下方心魔劫一节） */
 function breakthroughChance(state){
@@ -91,6 +99,7 @@ function resolveXinmo(state, applied){
     if(state.stats) state.stats.breakthroughs++;
     state.card.attrs["道心"] = clamp(attrOf(state, "道心") + 3, 0, 100);
     push(`心魔劫渡过，突破成功，境界提升至 ${REALMS[state.realmIdx]}${REALM_STAGES[state.stageIdx]}！道心 +3（现 ${state.card.attrs["道心"]}）。`);
+    onMajorBreakthrough(state, push);
     state.memory.long.push(`渡过心魔劫，突破至${REALMS[state.realmIdx]}，道心愈坚。`);
     state.xinmo.pendingNotes.push({ kind: "result", ok: true,
       text: `心魔劫 · 渡过：幻象尽碎，${target}之门已开——突破成功，境界提升至${REALMS[state.realmIdx]}${REALM_STAGES[state.stageIdx]}，道心 +3。` });
@@ -152,6 +161,7 @@ function grantExp(state, base, notes){
         if(state.stats) state.stats.breakthroughs++;
         const msg = `突破成功，境界提升至 ${REALMS[state.realmIdx]}${REALM_STAGES[state.stageIdx]}！`;
         push(msg); state.memory.long.push(msg);
+        onMajorBreakthrough(state, push);
       } else {
         state.exp = Math.floor(expMaxFor(state.realmIdx, state.stageIdx) * 0.6);
         push(`冲击${REALMS[state.realmIdx + 1]}未成（成功率约 ${Math.round(ch)}%，由资质决定），修为停在六成，根基未损，攒满可再试。`);
@@ -247,12 +257,24 @@ function registerLocation(state, name, cat, desc){
   return loc;
 }
 
-/* ═══════════ 物品分类：四层（定版5） ═══════════
-① 内置目录查表 → ② AI 申报验词（类别/标签必须在固定小表内） →
-③ 关键词词典按名认类 → ④ 杂物兜底。判断只在入池时发生一次。 */
+/* ═══════════ 物品分类：三层（v83 重做） ═══════════
+① 内置目录查表 → ② AI 申报验词（主 API 在结算块里随回合申报，零额外
+调用；类别/标签/品阶必须在固定小表内）→ ③ 中性「杂物」兜底。
+v83 起删除旧第三层「关键词词典按名认类」：它把「素女百花春宴帖」（含
+「百花」）误归花草、把「极北论剑帖」（含「剑」）误归法器进器位——名字
+只是名字，分类只认目录与合规申报。判断只在入池时发生一次。
+穿戴位（slot）同样只由类别推导：衣裳→衣、法器→器、饰品→饰（目录或
+申报标明 wear/slot 为「佩」且类别为饰品时→佩）；其余类别一律不可穿戴。 */
+const SLOT_OF_WEAR = { "衣":"clothes", "佩":"pendant", "饰":"accessory", "器":"weapon" };
+function slotForClassified(cat, wearMark){
+if(cat === "衣裳") return "clothes";
+if(cat === "法器") return "weapon";
+if(cat === "饰品") return wearMark === "佩" ? "pendant" : "accessory";
+return "";
+}
 function classifyItem(name, declared){
 declared = declared || {};
-const out = { name, cat:"杂物", tags:[], grade:"良品", desc:"", layer:4};
+const out = { name, cat:"杂物", tags:[], grade:"良品", desc:"", slot:"", layer:3};
 const catHit = ITEM_CATALOG[name];
 if(catHit){ out.cat = catHit.cat; out.tags = [...catHit.tags]; out.grade = catHit.grade; out.desc = catHit.desc; out.layer = 1;}
 /* 第二层：申报验词（可覆盖查表结果——以申报为准时仍须合规） */
@@ -263,19 +285,15 @@ if(ok.length){ out.tags = ok.slice(0,3); if(out.layer > 2) out.layer = 2;}
 }
 if(declared.grade && ITEM_GRADES.includes(declared.grade)) out.grade = declared.grade;
 if(declared.desc) out.desc = String(declared.desc).slice(0,120);
-/* 第三层：关键词词典（前两层没定下类别时） */
-if(out.layer >= 3 || (!catHit &&!declared.cat)){
-for(const rule of KEYWORD_CAT){ if(rule.keys.some(k => name.includes(k))){ out.cat = rule.cat; out.layer = 3; break;}}
-if(!out.tags.length){
-for(const rule of KEYWORD_TAG){ if(rule.keys.some(k => name.includes(k))) out.tags.push(rule.tag);}
-out.tags = out.tags.slice(0,2);
-}
-}
-/* v42：宗门标签是特产的档案身份，不许被申报/词典层洗掉——查表命中且
+/* v42：宗门标签是特产的档案身份，不许被申报层洗掉——查表命中且
    目录标签带宗门名时强制保留（好感模块的宗门关联靠它识别，见 giftAffection） */
 const catSect = catHit ? sectOfTags(catHit.tags) : "";
 if(catSect && !out.tags.includes(catSect)) out.tags.push(catSect);
 if(!out.desc) out.desc = `一件${out.cat}，来历见档案记录。`;
+/* 穿戴位：申报 slot/wear 只作「佩」位标记用（且须与饰品类别一致才算数），
+   位次本身一律由类别推导——类别不对，申报什么都不给穿 */
+const wearMark = declared.slot === "佩" || declared.wear === "佩" || (catHit && catHit.wear === "佩") ? "佩" : "";
+out.slot = slotForClassified(out.cat, wearMark);
 return out;
 }
 
@@ -287,7 +305,7 @@ const found = state.inventory.find(i => i.name === c.name && i.grade === c.grade
 const rec = `${fmtTime(state.time)} · 得自${origin}`;
 if(found){ found.count += spec.count || 1; found.history.push(rec); return found;}
 const inst = { iid:"it"+Date.now().toString(36)+Math.floor(Math.random()*999), name:c.name, cat:c.cat,
-tags:c.tags, grade:c.grade, desc:spec.desc || c.desc, origin, count:spec.count || 1, history:[rec]};
+tags:c.tags, grade:c.grade, desc:spec.desc || c.desc, slot:c.slot, origin, count:spec.count || 1, history:[rec]};
 state.inventory.push(inst);
 return inst;
 }
@@ -565,7 +583,7 @@ const personaBlock = (typeof c.persona === "string" && c.persona.trim())
 return `${LB}主控与当前状态 · 代码快照${RB}
 姓名：${c.name}｜身份：${identity}｜种族：${c.race}｜灵根：${c.rootGrade}（${c.rootAttr.join("、")}）｜体质：${c.physique}
 外貌：${c.appearance || "未填"}｜触发偏好：${c.triggers || "未填"}${personaBlock}
-境界：${REALMS[state.realmIdx]}${REALM_STAGES[state.stageIdx]}（修为 ${state.exp}/${expMaxFor(state.realmIdx, state.stageIdx)}）
+境界：${REALMS[state.realmIdx]}${REALM_STAGES[state.stageIdx]}（修为 ${state.exp}/${expMaxFor(state.realmIdx, state.stageIdx)}）${c.startRealmReason ? `\n起步来历：${c.startRealmReason}（此人的起步境界是这么来的，写他入门前后的底子时照此来历，不要另编一套）` : ""}
 灵石：${state.stone}｜欢愉值：${state.joy}｜时间：${fmtTime(state.time)}｜地点：${locTxt}
 十维：${attrs}${repNature ? `\n声望性质：${repNature}` : ""}${loreDigest ? `\n宗门档案：${loreDigest}` : ""}${masterFlavor ? `\n本宗师尊风范（你执掌此峰待人接物的气质底色）：${masterFlavor}` : ""}${rankLine ? `\n${rankLine}` : ""}${sectGuard ? `\n${sectGuard}` : ""}${wornLine ? `\n${wornLine}` : ""}
 在场/已结识：${npcs}${personaLines.length ? `\n人物小传（近来在场者，演绎时照此立人，不要写变样）：\n${personaLines.join("\n")}` : ""}${sectStyleLines.length ? `\n人物门风（下列人物的出身宗门与门风，演绎其言行时照此立骨）：\n${sectStyleLines.join("\n")}` : ""}${rumorPick.length ? `\n江湖近闻（茶楼酒肆间流传的风声，可在剧情里自然提及一二，不要生硬播报）：\n${rumorPick.map(r => "- " + r.text).join("\n")}` : ""}
@@ -1146,7 +1164,7 @@ const sys = "你是一个修仙文字游戏的结算补录员。游戏主笔刚�
 + "四、选项给 2~4 个，承接正文结尾的局面，写主控接下来可以做的事。\n"
 + "格式（方头括号标记照抄原样）：\n"
 + LB + "结算" + RB + "\n"
-+ "修为+30\n欢愉值+15\n灵石+50\n好感：NPC姓名+6\n好感：NPC姓名-10（重大）\n物品+物品名（大类·标签1·标签2，品阶）\n物品-物品名\n新NPC：姓名|身份|所属\n"
++ "修为+30\n欢愉值+15\n灵石+50\n好感：NPC姓名+6\n好感：NPC姓名-10（重大）\n物品+物品名（大类·标签1·标签2，品阶，来历：一句话；大类只能从丹药/食物/酒食/衣裳/饰品/法器/书籍/文书/花草/材料/杂物里选，帖柬信函令牌归文书）\n物品-物品名\n新NPC：姓名|身份|所属\n"
 + "新地点：地点名|分类|一句话介绍（剧情中首次抵达一个有名有姓的新去处时才申报一行，分类只能填山/水/城/秘境/荒原/林/谷之一）\n"
 + "地点：地点名\n时间+1天\n状态+状态名（持续天数）\n任务完成：任务编号\n"
 + LB + "/结算" + RB + "\n"
@@ -1177,19 +1195,27 @@ return null;
 /* 十维各自的一句释义——递给 AI 对照人设拿捏分寸 */
 const ATTR_GLOSS = {"容貌":"相貌出众程度","体态":"身形体魄","灵力":"灵力浑厚程度","资质":"修炼天赋","柔韧":"身段柔韧","敏感":"五感与体感敏锐","承欢":"亲近交欢时的承受与回应","媚骨":"天生媚态","道心":"向道之心坚定程度","声望":"江湖名声"};
 function buildAttrGenMessages(draft, src){
-const bands = attrBandsFor(draft);
-const lines = ATTR_NAMES.map(n => {
-const b = bands[n];
-const anchor = ATTR_ANCHORS[n] ? "（参考：" + ATTR_ANCHORS[n] + "）" : "（此项已被定性选择框住，就在此区间内定）";
-return n + "（" + ATTR_GLOSS[n] + "）：" + b[0] + "–" + b[1] + anchor;
-});
-const sys = "你是一个修仙文字游戏的根骨定数师。一位修士即将踏入仙途，玩家已为他写下人设，又选定了几项先天定性。请你通读人设，为他的十维根骨逐项定数。\n"
-+ "要求：\n"
-+ "一、只输出一个 JSON 对象：键是下面十个属性名，值是整数；除此之外不要输出任何文字——不要解释、不要复述人设、不要加代码块标记。\n"
-+ "二、每项数值必须落在给定的区间内；人设里写明的特质要体现在相应的数值上（写得越分明，落点越要有别于常人），人设没提到的项就给该区间内中庸偏稳的数。\n"
-+ "三、十项都要给全，不许缺项。\n"
-+ "十维与区间：\n" + lines.join("\n");
-const user = "先天定性：性别 " + (draft.sex || "") + "；体型 " + (draft.bodyType || "") + "；灵根品级 " + (draft.rootGrade || "") + "；敏感度 " + (draft.sensitivity || "") + "；羞耻感 " + (draft.shame || "") + "；性取向 " + (draft.orientation || "") + "。\n\n"
+/* v85 提示词定稿（玩家过目拍板）：身份改「角色数值拟定人」，十项逐项给
+   基调与浮动幅（与 data.attrBandsFor / v79 信号下限同源——解析后仍经
+   clampAttrsToBands 照常钳制，提示词只管拟得有来历）；起步境界并入同一
+   次调用、同一份 JSON（attrs + startRealm + reason 严格格式）。师尊线不
+   走起步境界：第二节与 startRealm/reason 两键略去 */
+const isDisciple = !draft || draft.route !== "master";
+const r = isDisciple ? (START_REALM_RANGE[draft.rootGrade] || [0,1]) : null;
+const rangeList = r ? (() => { const t = []; for(let i = r[0]; i <= r[1]; i++) t.push(realmTextOfLin(i)); return t.join("、"); })() : "";
+const sys = "你是修仙文字游戏的角色数值拟定人。根据玩家填写的人设与已选定项，为这个角色拟定初始数值" + (isDisciple ? "与起步境界" : "") + "。只输出一个 JSON，不要任何解释文字。\n"
++ "\n一、十项数值（0–99 的整数），各有来历，不许全员中间值：\n"
++ "- 资质：由灵根定基调——混沌灵根约 90、天灵根约 78、单灵根约 70、双灵根约 66、三灵根约 55、四灵根约 45、五灵根约 36，上下浮动不超过 12。\n"
++ "- 敏感：由敏感偏好定基调——低约 30、中约 55、高约 80，浮动不超过 13。\n"
++ "- 媚骨：与羞耻偏好反着来——羞耻低约 72、中约 55、高约 34，浮动不超过 13；但人设里若有天生媚态、魅惑相关的明确描写，以人设为准往高拟。\n"
++ "- 体态、柔韧：由体型定基调——纤细（体态72/柔韧50）、匀称（60/62）、丰盈（58/70）、健美（48/80），浮动不超过 14；体质是玲珑体一类时，体态与柔韧都要往高拟。\n"
++ "- 容貌、灵力、承欢、道心、声望：在 8–98 间按人设自由拟，但必须读信号：人设里写明的家世、名声、容貌、经历、性格，有多强就拟多强——写了出身名门、名动一方，声望就不许低于 55；写了容貌出众，容貌就不许压到中游；写了清冷寡欲，承欢就往低拟。没写到的方面才可以给中游值。人设通篇平平无奇时，各项给中游即可，不要硬编亮点。"
++ (isDisciple ? "\n\n二、起步境界：在给定区间内选一个（可选区间：「" + rangeList + "」）。判据只看人设里的修炼底子：写明自幼修炼、家学渊源、已有师承或曾得机缘的，往区间上端选；写明刚测出灵根、此前从未接触修炼的，选区间下端；人设对此只字未提的，选区间中下。附一句不超过 20 字的理由，点明依据人设里的哪处信息。" : "")
++ "\n\n输出格式（严格）：\n"
++ (isDisciple
+? "{\"attrs\":{\"容貌\":0,\"资质\":0,\"敏感\":0,\"媚骨\":0,\"体态\":0,\"柔韧\":0,\"灵力\":0,\"承欢\":0,\"道心\":0,\"声望\":0},\"startRealm\":\"炼气后期\",\"reason\":\"一句理由\"}"
+: "{\"attrs\":{\"容貌\":0,\"资质\":0,\"敏感\":0,\"媚骨\":0,\"体态\":0,\"柔韧\":0,\"灵力\":0,\"承欢\":0,\"道心\":0,\"声望\":0}}");
+const user = "先天定性：性别 " + (draft.sex || "") + "；种族 " + (draft.race || "") + "；体质 " + (draft.physique || "") + "；体型 " + (draft.bodyType || "") + "；灵根品级 " + (draft.rootGrade || "") + "；敏感偏好 " + (draft.sensitivity || "") + "；羞耻偏好 " + (draft.shame || "") + "；性取向 " + (draft.orientation || "") + "。\n\n"
 + "玩家为他写下的" + (src ? src.label : "人设") + "：\n" + (src ? src.text : "");
 return [{ role: "system", content: sys }, { role: "user", content: user }];
 }
@@ -1226,7 +1252,11 @@ if(blocks.length > 1) tries.push(blocks[blocks.length - 1]);
 for(const blk of tries){
 let obj = null;
 try{ obj = JSON.parse(blk); }catch(e){}
-if(obj){ const out = clampObj(obj); if(out) return out; }
+if(obj){
+/* v85 新格式：数值嵌在 attrs 键里（{"attrs":{...},"startRealm":...}）——优先认它 */
+if(obj.attrs && typeof obj.attrs === "object"){ const out = clampObj(obj.attrs); if(out) return out; }
+const out = clampObj(obj); if(out) return out;
+}
 }
 /* 正则兜底：全文扫「属性名[:：=] 数字」对（键可带引号、冒号可全角） */
 const found = {};
@@ -1237,6 +1267,36 @@ if(m) found[n] = parseFloat(m[1]);
 if(Object.keys(found).length){ const out = clampObj(found); if(out) return out; }
 return null;
 }
+/* v85：起步境界建议解析（与 parseAiAttrs 同一份回文、同一种抠法）——
+   先在 JSON 块里找「起步境界/起步理由」两键，再正则兜底扫全文的境界全称；
+   认出的境界换成线性序号后经 clampStartRealm 按灵根区间钳制（超界夹回
+   边界），认不出返回 null（ui 据此用默认映射，绝不因建议缺失卡住建角） */
+function parseAiStartRealm(text, draft){
+const raw = stripCodeFences(text);
+let realmTxt = "", reason = "";
+for(const blk of balancedJsonBlocks(raw)){
+let obj = null;
+try{ obj = JSON.parse(blk); }catch(e){}
+if(!obj) continue;
+/* v85 定稿格式：startRealm / reason（英文键）；旧中文键一并兼容 */
+if(typeof obj.startRealm === "string"){ realmTxt = obj.startRealm; reason = String(obj.reason || ""); break; }
+if(typeof obj["起步境界"] === "string"){ realmTxt = obj["起步境界"]; reason = String(obj["起步理由"] || ""); break; }
+}
+if(!realmTxt){
+const km = raw.match(/"?(?:startRealm|起步境界)"?\s*[:：]\s*"([^"]+)"/);
+if(km) realmTxt = km[1];
+}
+let lin = null;
+const probe = realmTxt || raw;
+for(let i = 0; i < REALMS.length && lin === null; i++){
+for(let j = 0; j < REALM_STAGES.length; j++){
+if(probe.includes(REALMS[i] + REALM_STAGES[j])){ lin = i * 3 + j; break; }
+}
+}
+if(lin === null) return null;
+const clamped = clampStartRealm(draft && draft.rootGrade, lin);
+return { lin: clamped, text: realmTextOfLin(clamped), reason: reason.slice(0, 60), clampedFrom: clamped !== lin ? realmTextOfLin(lin) : "" };
+}
 
 function applySettleLine(state, line, result){
 let m;
@@ -1244,6 +1304,19 @@ const push = s => result.applied.push(s);
 if(m = line.match(/^修为\s*([+-]?\d+)/)){
 const d = clamp(parseInt(m[1]), LIM.expMin, LIM.expMax);
 grantExp(state, d, result.applied);   // v14：正向收益过资质倍率，大境界突破过成功率判定（见 grantExp）
+return;
+}
+if(m = line.match(/^属性\s*([+-])\s*(\S+?)\s+([+-]?\d+)\s*$/)){
+/* v85：属性成长——主笔只在剧情确有对应经历时申报；代码验名（须在十维内）、
+   单项单回合钳 ±3、落值钳 [1,99]，落账进注记可见 */
+const name = m[2].trim();
+if(!ATTR_NAMES.includes(name)){ result.errors.push(`属性行指向不存在的属性：「${name}」`); return; }
+const d = clamp(parseInt(m[3]) * (m[1] === "-" ? -1 : 1), -3, 3);
+if(!d) return;
+const before = attrOf(state, name);
+state.card.attrs[name] = clamp(before + d, 1, 99);
+const real = state.card.attrs[name] - before;
+if(real) push(`属性 ${name} ${real > 0 ? "+" : ""}${real}（现 ${state.card.attrs[name]}）`);
 return;
 }
 if(m = line.match(/^欢愉值\s*([+-]?\d+)/)){
@@ -1282,6 +1355,9 @@ const parts = m[2].split(/[，,]/);
 const tagPart = (parts[0] || "").split(/[·・]/).map(s => s.trim()).filter(Boolean);
 if(tagPart.length){ declared.cat = tagPart[0]; declared.tags = tagPart.slice(1);}
 if(parts[1]) declared.grade = parts[1].trim();
+/* v83：第三段为来历（可带「来历：」前缀）——分类与来历都搭结算块的车，
+   零额外调用；验词与兜底在 classifyItem 里（不合规落中性杂物） */
+if(parts[2]) declared.desc = parts.slice(2).join("，").replace(/^来历[:：]\s*/, "").trim();
 }
 const inst = addItem(state, { name,...declared}, "剧情所得");
 push(`获得物品「${name}」`);
@@ -1498,9 +1574,10 @@ const rankWhy = rank === "亲传"
 ? "灵根寻常、只能从外门熬起的来由要照实写——不要破格、不要怜悯施舍，就从寻常人入门的样子演"
 : "定等的来由须与灵根品级相称，照规矩当场宣布";
 return `开局第一幕 · 入门记：这是主角踏入仙途的第一回合，不要等主角开口，直接以开场第一幕，把主角的入门全过程一气写完。`
-+ `主角${c.name}，${c.rootGrade}（${(c.rootAttr || []).join("、")}），投${c.sect}门下。${beatTxt}`
++ `主角${c.name}，${c.rootGrade}（${(c.rootAttr || []).join("、")}），投${c.sect}门下。主角如今的修为是${REALMS[state.realmIdx]}${REALM_STAGES[state.stageIdx]}——若人设里写过此前修炼的年头，这一幕要与这个起点对得上，不要把他写成别的境界。${beatTxt}`
 + `这一幕要演足五件事：一、主角如何登门；二、如何测灵根、勘验根骨；三、测验当场如何定等——主角的入门等阶已由规矩落定为「${rank || "外门"}弟子」，${rankWhy}，宣布时照此演、不要另行改判；四、由谁出面收下主角（这位师长要立住，是主角在师门里的第一个人）；五、入门礼成后的第一个照面。开场之前，系统000 在主角识海苏醒的那一瞬可以轻轻带过，不必另起一场。`
 + `收束：演到入门礼成、第一个照面落定、局面停在主角能接话应答处为止，不要再往后多演日常。`
++ `主角的境界、十维根骨与起步来历都写在状态快照里，这一幕照快照演：起步境界高（炼气后期乃至筑基）的，要写出这份底子的来源（家学、师承或机缘），不许写成刚摸门槛的新人；起步低的，就按初入门的新人写。`
 + `结算照常申报：阶段申报「推进：enter」；本幕登场的新人物照常以「新NPC」申报；其余变动照实申报，并照常给出行动选项。`;
 }
 if(c.route === "master"){
@@ -1509,6 +1586,7 @@ return `开局第一幕 · 立峰记：这是主角自立一峰的第一回合�
 + `主角${c.name}，${c.sect}师尊，新受${peak}。${beatTxt}`
 + `这一幕要演足四件事：一、主角如何受领这座${peak}（掌门如何交割、峰头气象如何）；二、峰主印信与本峰仙袂的来历——印从何来、袂出谁手，要有个说法；三、峰上第一个照面是谁——门下首名弟子或峰上执事，要立住这个人；四、立峰之礼如何收束。系统000 在主角识海苏醒的那一瞬可以轻轻带过，不必另起一场。`
 + `收束：演到立峰礼成、第一个照面落定、局面停在主角能开口吩咐处为止，不要再往后多演日常。`
++ `主角的境界（金丹初期）与十维根骨写在状态快照里，这一幕照快照写他的分量与底蕴，不要写成初出茅庐的新人。`
 + `结算照常申报：阶段申报「推进：master」；本幕登场的新人物照常以「新NPC」申报；其余变动照实申报，并照常给出行动选项。`;
 }
 return "";   /* 散修旧档等无节拍链的路线不自动开场（其存档本已有剧情，不会走到这） */
@@ -2029,22 +2107,22 @@ state.worn 四个穿戴位：clothes 衣 / pendant 佩 / accessory 饰 / weapon 
 佩位旁行头腰牌恒随身并存展示（玩家自选佩件另挂佩位，不顶替腰牌）。 */
 const WORN_SLOTS = ["clothes","pendant","accessory","weapon"];
 const WORN_SLOT_LABEL = { clothes:"衣", pendant:"佩", accessory:"饰", weapon:"器" };
-/* 类别判定（用现有分类的类别/名字口径）：衣裳看名（衣衫袂袍裙裳）、法器入
-   器位、饰品按名分佩（佩/牌/印 → 佩位）与饰（簪铃坠珠之类 → 饰位） */
+/* v83：穿戴资格只认分类落定的 slot（由类别推导，见 classifyItem）——
+   衣裳→衣位、法器→器位、饰品→佩/饰位；文书/丹药/材料/花草等一律无位，
+   名字里带什么字都不算数（旧版按名认位是「论剑帖进器位」的根源，已废）。
+   老档实例没有 slot 字段时，按其类别现场推导一次（与迁移口径一致）。 */
 function wearableSlotFor(it){
   if(!it) return "";
-  const nm = it.name || "";
-  if(/衣|衫|袂|袍|裙|裳/.test(nm)) return "clothes";
-  if(it.cat === "法器") return "weapon";
-  if(it.cat === "饰品") return /佩|牌|印/.test(nm) ? "pendant" : "accessory";
-  return "";
+  if(typeof it.slot === "string") return it.slot;
+  /* 无 slot 的裸对象/老实例：按类别推导，「佩」位标记查目录表（不是按名猜） */
+  return slotForClassified(it.cat, (ITEM_CATALOG[it.name] && ITEM_CATALOG[it.name].wear === "佩") ? "佩" : "");
 }
 function wearItem(state, iid){
   const idx = state.inventory.findIndex(i => i.iid === iid);
   if(idx < 0) return { ok:false, msg:"背包里没有这件东西" };
   const it = state.inventory[idx];
   const slot = wearableSlotFor(it);
-  if(!slot) return { ok:false, msg:"这件东西穿戴不上身" };
+  if(!slot) return { ok:false, msg:`「${it.name}」是${it.cat}，穿戴不上身——只有衣裳、饰品、法器能入携带栏` };
   if(!state.worn || typeof state.worn !== "object") state.worn = { clothes:null, pendant:null, accessory:null, weapon:null };
   state.inventory.splice(idx, 1);
   const prev = state.worn[slot];
@@ -2184,17 +2262,38 @@ function applyLotteryPrize(state, rarity){
   if(!state.titles.includes("星图宠儿")) state.titles.push("星图宠儿");
   return "称号「星图宠儿」";
 }
-function drawLottery(state){
-  /* 费用：优先消耗抽奖券，否则 100 灵石 */
-  const ticket = state.inventory.find(i => i.name === "抽奖券");
-  if(ticket) removeItem(state, "抽奖券", 1);
-  else if(state.stone >= LOTTERY_COST_STONE) state.stone -= LOTTERY_COST_STONE;
-  else return { ok:false, msg:`抽奖需要 1 张抽奖券或 ${LOTTERY_COST_STONE} 灵石` };
+function drawLottery(state, pay){
+  /* 费用三路：pay === "joy" 走欢愉抽（v84：LOTTERY_COST_JOY 点当前欢愉，
+     累计 joyTotal 不动、余额不足直接拒绝、绝不扣成负数）；默认路径照旧
+     优先消耗抽奖券，否则 100 灵石。三路共用同一奖池与概率（rollRarity /
+     applyLotteryPrize），只是付账方式不同 */
+  if(pay === "joy"){
+    if((state.joy || 0) < LOTTERY_COST_JOY) return { ok:false, msg:`欢愉抽需要 ${LOTTERY_COST_JOY} 点欢愉值（现有 ${state.joy || 0}）` };
+    state.joy -= LOTTERY_COST_JOY;
+  } else {
+    const ticket = state.inventory.find(i => i.name === "抽奖券");
+    if(ticket) removeItem(state, "抽奖券", 1);
+    else if(state.stone >= LOTTERY_COST_STONE) state.stone -= LOTTERY_COST_STONE;
+    else return { ok:false, msg:`抽奖需要 1 张抽奖券或 ${LOTTERY_COST_STONE} 灵石` };
+  }
   const rarity = rollRarity(state);
   const prize = applyLotteryPrize(state, rarity);
   if(state.stats) state.stats.lottery = (state.stats.lottery || 0) + 1;   /* v48：成就账本——抽奖计数（落账成功 +1） */
-  state.eventLog.push(`抽奖：${rarity} · ${prize}`);
+  state.eventLog.push(`抽奖${pay === "joy" ? "（欢愉抽）" : ""}：${rarity} · ${prize}`);
   return { ok:true, rarity, prize };
+}
+/* v84：欢愉兑换（商城「欢愉兑换」区）——价目在 data.JOY_SHOP，只扣当前
+   欢愉（累计 joyTotal 不动），余额不足拒绝且不发物；兑换经 addItem 既有
+   发物通道入包，实例 history 与 eventLog 各留一笔流水注记 */
+function exchangeJoy(state, name){
+  const row = JOY_SHOP.find(x => x.name === name);
+  if(!row) return { ok:false, msg:"兑换区没有这件东西" };
+  if((state.joy || 0) < row.price) return { ok:false, msg:`欢愉值不足：兑换「${name}」需 ${row.price} 点（现有 ${state.joy || 0}）` };
+  state.joy -= row.price;
+  const inst = addItem(state, { name: row.name }, "欢愉兑换");
+  inst.history.push(`${fmtTime(state.time)} · 以 ${row.price} 点欢愉值兑换入包`);
+  state.eventLog.push(`欢愉兑换：「${row.name}」（-${row.price} 欢愉）`);
+  return { ok:true, msg:`已兑换「${row.name}」（-${row.price} 欢愉值）`, inst };
 }
 
 /* ─────────── 炼丹（简版） ───────────

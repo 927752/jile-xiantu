@@ -179,12 +179,21 @@ function newGameState(card){
   const isMaster = card.route === "master";
   /* v69：弟子线建角定等——按灵根品级查 RANK_BY_GRADE 落 card.rank（师尊线不设、留空） */
   if(card.route === "disciple") card.rank = rankForGrade(card.rootGrade);
+  /* v85：年龄完全自定义——建角填了才存（card.age = 填入值、ageStartYear =
+     开局年份），留空则两字段都不落，角色页不显示年龄行；不设默认、不拦截 */
+  if(typeof card.age === "number" && Number.isFinite(card.age)) card.ageStartYear = 1;
+  else { card.age = null; delete card.ageStartYear; }
   if(!card.portrait) card.portrait = nextPortrait("", card.sex, card.name);   // v14：主角肖像按性别从头像池定（存进卡，随存档走）
   const st = {
     version: 1,
     createdAt: Date.now(),
     card: card,                                   // 玩家建角原样（含 attrs 十维）
-    realmIdx: isMaster ? 2 : 0, stageIdx: 0, exp: 0,  // 境界修为（代码托管）；师尊线金丹初期起（原设定路线B：已是宗门师尊）
+    /* v85：弟子线起步境界——建角时 AI 按人设给过建议（card.startRealmLin，
+       已在 engine.parseAiStartRealm 按灵根区间钳过）就用建议，没建议用灵根
+       默认映射（clampStartRealm 双保险）；师尊线维持金丹初期起 */
+    realmIdx: isMaster ? 2 : Math.floor(clampStartRealm(card.rootGrade, card.startRealmLin != null ? card.startRealmLin : startRealmDefault(card.rootGrade)) / 3),
+    stageIdx: isMaster ? 0 : clampStartRealm(card.rootGrade, card.startRealmLin != null ? card.startRealmLin : startRealmDefault(card.rootGrade)) % 3,
+    exp: 0, expRescaled85: true,  // 境界修为（代码托管）；expRescaled85：v85 上限折算已过（新档天生已过，见 ensureState 迁移）
     stone: isMaster ? 5000 : 100,                 // 灵石：师尊按宗门长老身家给 / 欢愉值（当前 / 累计）
     joy: 0, joyTotal: 0,
     time: {year:1, month:1, day:1},               // 仙历
@@ -247,6 +256,14 @@ function newGameState(card){
 }
 
 /* 旧存档迁移：补齐后加的字段，防新系统读到 undefined */
+/* v85：当前年龄 = 建角时填的岁数 + 已流逝的仙历年数（派生值，不落存档，
+   时间推进自动跟涨，永远不会被覆盖出 bug）；没填年龄返回 null（不显示） */
+function currentAge(st){
+  const c = st && st.card;
+  if(!c || typeof c.age !== "number" || !Number.isFinite(c.age)) return null;
+  const startYear = typeof c.ageStartYear === "number" && Number.isFinite(c.ageStartYear) ? c.ageStartYear : (st.time ? st.time.year : 1);
+  return c.age + Math.max(0, (st.time ? st.time.year : startYear) - startYear);
+}
 function ensureState(st){
   if(!st) return st;
   if(!st.quests) st.quests = { active: [], done: 0, dailyDay: -1, weeklyWeek: -1, mainClaimed: [], pendingGen: null, recentTitles: [], lastStoryDay: -999999 };
@@ -296,6 +313,43 @@ function ensureState(st){
   }
   /* 旧存档物品来源文案迁移（统一为「造化」） */
   if(Array.isArray(st.inventory)) for(const it of st.inventory){ if(it.origin === "导演造物") it.origin = "造化"; }
+  /* v83：物品识别存量迁移（读档时复查一遍，只纠明显的错，不动其余）——
+     ① 名字含帖/柬/函（或含「信」且现类别非文书/书籍）却被旧关键词词典归进
+        花草/器物等类的，一律重归「文书」、描述改中性、清穿戴位；
+     ② 每件物品按现类别补齐 slot（穿戴位只由类别推导，见 engine 分类段）；
+     ③ 已在携带栏的非穿戴类物品自动卸回背包（流转记录留一笔）。
+     迁移只认类别与这张明示的文书名单，不按名字猜其它类别。 */
+  if(Array.isArray(st.inventory) || (st.worn && typeof st.worn === "object")){
+    const fix83 = it => {
+      if(!it || typeof it !== "object") return;
+      const nm = String(it.name || "");
+      const looksDoc = /[帖柬函]/.test(nm) || (nm.includes("信") && it.cat !== "文书" && it.cat !== "书籍");
+      if(looksDoc && it.cat !== "文书"){
+        it.cat = "文书";
+        it.desc = "一纸文书，来历见档案记录。";
+        if(Array.isArray(it.history)) it.history.push("系统校订：旧分类有误，已重归「文书」");
+      }
+      if(typeof slotForClassified === "function"){
+        const catWear = (typeof ITEM_CATALOG === "object" && ITEM_CATALOG[it.name] && ITEM_CATALOG[it.name].wear === "佩") ? "佩" : "";
+        const keepPendant = it.slot === "pendant" && it.cat === "饰品" ? "佩" : "";
+        it.slot = slotForClassified(it.cat, keepPendant || catWear);
+      }
+    };
+    if(Array.isArray(st.inventory)) for(const it of st.inventory) fix83(it);
+    if(st.worn && typeof st.worn === "object"){
+      for(const slot of ["clothes","pendant","accessory","weapon"]){
+        const it = st.worn[slot];
+        if(!it) continue;
+        fix83(it);
+        const want = (typeof wearableSlotFor === "function") ? wearableSlotFor(it) : it.slot;
+        if(want !== slot){
+          st.worn[slot] = null;
+          if(Array.isArray(it.history)) it.history.push("系统校订：此类物品不可穿戴，已自动卸回背包");
+          if(Array.isArray(st.inventory)) st.inventory.push(it);
+        }
+      }
+    }
+  }
   /* 旧存档 NPC 补分配头像（不重复优先） */
   if(st.npcs){
     const used = new Set(Object.values(st.npcs).map(n => n.portrait).filter(Boolean));
@@ -335,6 +389,17 @@ function ensureState(st){
   st.realmIdx = clamp(Math.round(num(st.realmIdx, 0)), 0, REALMS.length - 1);
   st.stageIdx = clamp(Math.round(num(st.stageIdx, 0)), 0, REALM_STAGES.length - 1);
   st.exp = Math.max(0, num(st.exp, 0));
+  /* v85：经验上限公式变长（expMaxFor 240+180/100 替旧 120+90/50）——存量档
+     当前 exp 按新旧上限比例折算一次（进度占比不变，不倒退不暴涨），
+     expRescaled85 落标记防重复折算；新档在 newGameState 已带标记 */
+  if(!st.expRescaled85){
+    const oldMax = expMaxForOld(st.realmIdx, st.stageIdx), newMax = expMaxFor(st.realmIdx, st.stageIdx);
+    if(st.exp > 0 && oldMax > 0) st.exp = Math.min(newMax, Math.round(st.exp / oldMax * newMax));
+    st.expRescaled85 = true;
+  }
+  /* v85：老档年龄锚点补齐——填过年龄却没锚点的，以读档当年为锚（此后随年增长） */
+  if(st.card && typeof st.card.age === "number" && Number.isFinite(st.card.age)
+     && typeof st.card.ageStartYear !== "number") st.card.ageStartYear = st.time ? st.time.year : 1;
   st.stone = num(st.stone, 0);
   st.joy = num(st.joy, 0);
   st.joyTotal = num(st.joyTotal, 0);

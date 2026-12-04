@@ -67,6 +67,9 @@ let state = null;              // 当前游戏状态（null = 尚未建角）
 let sending = false;
 let currentStreamCtl = null;   // v57：进行中的主剧情流控制柄（停止钮经它中止；无流时为 null）
 let pendingAttrs = null;
+/* v85：按人设生成数值时同一次调用顺带回的起步境界建议（已按灵根区间钳过）：
+   { lin, text, reason }；null = 还没建议过（建角用灵根默认映射） */
+let pendingStartRealm = null;
 
 const $ = s => document.querySelector(s);
 const $$ = s => [...document.querySelectorAll(s)];
@@ -516,6 +519,8 @@ function initCreate(){
     chipsRoot.classList.toggle("locked", g === "混沌灵根");
     if(g === "混沌灵根"){ $$("#chips-root-attr .chip").forEach(c => c.classList.add("on")); return; }
     $$("#chips-root-attr .chip.on").slice(gradeCount).forEach(c => c.classList.remove("on"));
+    pendingStartRealm = null;   /* v85：换了灵根，旧的起步境界建议作废，回默认映射 */
+    renderStartRealmLine();
   });
   $$("#chips-root-attr .chip")[1].classList.add("on"); // 默认：木
   rollAndRenderAttrs(readCardDraft());
@@ -535,8 +540,12 @@ function initCreate(){
 function readCardDraft(){
   const f = $("#create-form");
   const route = segValue($("#seg-route")) || "disciple";
+  const ageRaw = f.age ? String(f.age.value).trim() : "";
+  const ageNum = ageRaw === "" ? null : Math.round(Number(ageRaw));
   return {
     name: f.name.value.trim(),
+    /* v85：年龄完全自定义——填多少存多少（不设默认、不拦截），留空/非法 = null（不显示年龄行） */
+    age: Number.isFinite(ageNum) ? ageNum : null,
     route,
     sect: $("#sel-sect").value,
     race: f.race.value,
@@ -557,6 +566,22 @@ function readCardDraft(){
 function renderAttrs(){
   $("#attr-grid").innerHTML = ATTR_NAMES.map(n =>
     `<div class="attr-item"><span class="an">${n}</span><span class="attr-bar"><i style="width:${pendingAttrs[n]}%"></i></span><span class="av">${pendingAttrs[n]}</span><button type="button" class="attr-reroll" data-attr="${n}" title="单独重随「${n}」（不限次数）">${ICO_REROLL}</button></div>`).join("");
+  renderStartRealmLine();
+}
+/* v85：起步境界在建角确认环节可见——有 AI 建议显建议与理由（注明已按灵根
+   区间校准），没有就显灵根默认映射；师尊线不走此逻辑（金丹初期，另行说明） */
+function renderStartRealmLine(){
+  const el = $("#start-realm-line");
+  if(!el) return;
+  let draft = null;
+  try{ draft = readCardDraft(); }catch(e){}
+  if(!draft){ el.textContent = ""; return; }
+  if(draft.route === "master"){ el.textContent = "起步境界：金丹初期（师尊线）"; return; }
+  if(pendingStartRealm){
+    el.textContent = `起步境界：${pendingStartRealm.text}（按人设建议${pendingStartRealm.reason ? "——" + pendingStartRealm.reason : ""}；已按灵根区间校准${pendingStartRealm.clampedFrom ? "，原建议 " + pendingStartRealm.clampedFrom + " 超出区间，已夹回" : ""}）`;
+  } else {
+    el.textContent = `起步境界：${realmTextOfLin(startRealmDefault(draft.rootGrade))}（按灵根默认；点「按人设生成数值」可请 AI 结合人设家世师承另给建议）`;
+  }
 }
 function rollAndRenderAttrs(draft){
   pendingAttrs = rollAttributes(draft);
@@ -601,20 +626,27 @@ async function genAttrsFromPersona(){
     }catch(e){ return { why: turnErrText(e) }; }
     let got = parseAiAttrs(r && r.text, draft);
     if(!got && r && r.reasoning) got = parseAiAttrs(r.reasoning, draft);
-    return got ? { got } : { why: "没读出数值（接口回了内容，但里面认不出十维数值）" };
+    /* v85：同一次回文顺带抠起步境界建议（弟子线才问、才收） */
+    let sr = null;
+    if(draft.route === "disciple"){
+      sr = parseAiStartRealm(r && r.text, draft);
+      if(!sr && r && r.reasoning) sr = parseAiStartRealm(r.reasoning, draft);
+    }
+    return got ? { got, sr } : { why: "没读出数值（接口回了内容，但里面认不出十维数值）" };
   };
-  const land = got => {
+  const land = (got, sr) => {
     if(!pendingAttrs) pendingAttrs = rollAttributes(draft);
     Object.assign(pendingAttrs, got);
+    if(sr) pendingStartRealm = sr;   /* 没给建议不清空旧建议之外的任何东西：保持 null 即走默认映射 */
     renderAttrs();
     const grid = $("#attr-grid");
     if(grid && grid.classList){ grid.classList.remove("attr-flash"); void grid.offsetWidth; grid.classList.add("attr-flash"); setTimeout(() => grid.classList.remove("attr-flash"), 1400); }
   };
   try{
     const first = await attempt(sub, 0.4);
-    if(first.got){ land(first.got); toast("已按人设生成数值——哪项不合意，点它行尾的小钮还能逐项重随", 3000); return; }
+    if(first.got){ land(first.got, first.sr); toast("已按人设生成数值——哪项不合意，点它行尾的小钮还能逐项重随", 3000); return; }
     const second = twoLines ? await attempt(main, 0.4) : await attempt(sub, 0.2);
-    if(second.got){ land(second.got); toast("已按人设生成数值（换了条线才推演出来）——哪项不合意，点它行尾的小钮还能逐项重随", 3200); return; }
+    if(second.got){ land(second.got, second.sr); toast("已按人设生成数值（换了条线才推演出来）——哪项不合意，点它行尾的小钮还能逐项重随", 3200); return; }
     toast("这次数值没推演出来——头一次（" + (twoLines ? "副线" : "这条线") + "）：" + first.why
       + "；再试（" + (twoLines ? "主线" : "同线降温") + "）：" + second.why + "。原有数值没动，可以再点一次", 5200);
   }finally{
@@ -624,6 +656,10 @@ async function genAttrsFromPersona(){
 }
 function startGame(card){
   card.attrs = pendingAttrs || rollAttributes(card);
+  /* v85：起步境界建议落卡（弟子线；newGameState 据此定 realmIdx/stageIdx，
+     没建议时它自己走默认映射）；年龄已在 readCardDraft 落 card.age */
+  if(card.route === "disciple" && pendingStartRealm){ card.startRealmLin = pendingStartRealm.lin; card.startRealmReason = pendingStartRealm.reason || ""; }
+  pendingStartRealm = null;
   if(card.route === "master"){
     /* 师尊线开局身家：声望按宗门长老给（60~85）；峰头以名字后两字命名，存进卡供地图/快照/面板共用。
        境界（金丹初期）与灵石（5000）在 newGameState 里按路线给。 */
@@ -2109,7 +2145,7 @@ function lotteryHintHTML(){
 const tickets = state.inventory.filter(i => i.name === "抽奖券").reduce((s, i) => s + i.count, 0);
 const w = Object.fromEntries(lotteryWeights(state));
 const fmtW = n => Math.round(n * 10) / 10;
-return `概率基准（系统000 亲口承认的）：R 55% · SR 28% · SSR 12% · UR 5%；你的气运（道心 ${state.card.attrs["道心"]}）微调后，当前实际为 R ${fmtW(w.R)}% · SR ${fmtW(w.SR)}% · SSR ${fmtW(w.SSR)}% · UR ${fmtW(w.UR)}%。<br>费用：抽奖券 ×1${tickets ? `（现有 ${tickets} 张）` : ""}，或 ${LOTTERY_COST_STONE} 灵石（现有 ${state.stone}）。`;
+return `概率基准（系统000 亲口承认的）：R 55% · SR 28% · SSR 12% · UR 5%；你的气运（道心 ${state.card.attrs["道心"]}）微调后，当前实际为 R ${fmtW(w.R)}% · SR ${fmtW(w.SR)}% · SSR ${fmtW(w.SSR)}% · UR ${fmtW(w.UR)}%。<br>费用：抽奖券 ×1${tickets ? `（现有 ${tickets} 张）` : ""}，或 ${LOTTERY_COST_STONE} 灵石（现有 ${state.stone}）。<br>也可以用欢愉值抽：<button class="mini-btn" data-act="draw-joy" ${state.joy >= LOTTERY_COST_JOY ? "" : "disabled"}>欢愉抽 · ${LOTTERY_COST_JOY} 欢愉</button> <span>现有欢愉 ${state.joy}${state.joy >= LOTTERY_COST_JOY ? "" : "（不足，攒够再来）"}</span>，奖池与概率与券抽完全一致。`;
 }
 /* 按稀有度选格并转动盘面：总转角 = 当前角 + 5 圈 + 对位差角（含落点随机偏移），
    停稳（transitionend，超时兜底）后回调揭晓。reduced-motion 或无盘面时直接回调。 */
@@ -2227,6 +2263,7 @@ return `
 <div class="kv"><span>境界</span><b>${REALMS[state.realmIdx]}${REALM_STAGES[state.stageIdx]}</b></div>
 ${c.route === "master" ? `<div class="kv"><span>身份</span><b>${esc(c.sect)} · 师尊（坐镇${esc(c.peak || "师尊峰")}）</b></div>` : c.route === "rogue" ? `<div class="kv"><span>身份</span><b>散修（无门无派）</b></div>` : `<div class="kv"><span>身份</span><b>${esc(c.sect)} · ${esc(discipleRank(state) || "外门")}弟子</b></div>`}
 <div class="kv"><span>性别</span><b>${esc(sexTextOf(c))}</b></div>
+${currentAge(state) != null ? `<div class="kv"><span>年龄</span><b>${currentAge(state)} 岁</b></div>` : ""}
 ${carryBarHtml(state, c)}
 ${camp? `<div class="kv"><span>阵营</span><b>${camp}（声望在此界是${camp === "魔道"? "凶名": camp === "正道"? "美名": "不偏不倚的名声"}）</b></div>`: ""}
 <div class="exp-wrap"><i style="width:${Math.min(100, state.exp/expMax*100)}%"></i></div>
@@ -2331,6 +2368,9 @@ const byCat = {};
 for(const it of SHOP_ITEMS){ (byCat[it.cat] = byCat[it.cat] || []).push(it); }
 const repF = shopPrice(state, { price:100 }).factor;
 return `<p class="hint" style="margin-bottom:10px">系统000 的货铺，只认灵石。你手头现有 <b style="color:var(--gold)">${state.stone}</b> 灵石。秘籍买下即刻领悟（限购 1）；改造之物买下立效；余者悉数入囊。${repF !== 1 ? `<br>你这点声望（${state.card.attrs["声望"]}）在坊市颇有薄面：全场作价 ×${repF}，已按折后标明。` : ""}</p>` +
+`<div class="sec-title">欢愉兑换</div>` +
+`<p class="hint" style="margin-bottom:8px">这一区不收灵石，只收欢愉值（现有 <b style="color:var(--gold)">${state.joy}</b> 点；花的是当前欢愉，累计之数不动）。</p>` +
+JOY_SHOP.map(row => `<div class="shop-item"><div class="si-main"><div class="si-top"><span class="si-name">${esc(row.name)}</span><span class="si-price">${row.price} 欢愉</span></div><button class="si-buy" data-act="joy-buy" data-name="${esc(row.name)}" ${state.joy < row.price ? "disabled" : ""}>${state.joy < row.price ? "欢愉不足" : "兑换"}</button></div></div>`).join("") +
 SHOP_CATS.map(cat => `<div class="sec-title">${cat}</div>` + byCat[cat].map(it => {
 const learned = it.kind === "gongfa" && state.learned.includes(it.name);
 const sp = shopPrice(state, it);
@@ -2738,6 +2778,12 @@ const r = buyShopItem(state, el.dataset.name);
 toast(r.msg, 2600);
 if(r.ok){ saveToSlot("auto", state, "自动存档"); openPanel("shop"); renderHome(); if(window.FX) FX.burstAt(0.5, 0.35); runAchChecks(); }
 }
+if(act === "joy-buy"){
+/* v84：欢愉兑换——扣费/发物/流水都在 engine.exchangeJoy，余额不足在那里拒绝 */
+const r = exchangeJoy(state, el.dataset.name);
+toast(r.msg, 2600);
+if(r.ok){ saveToSlot("auto", state, "自动存档"); openPanel("shop"); renderHome(); runAchChecks(); }
+}
 if(act === "q-refresh"){
 refreshQuestsManually().catch(() => {});   /* v80：函数内已自带失败 toast 与守卫，这里只兜底防游离异常 */
 }
@@ -2778,9 +2824,9 @@ const r = craftForge(state, FORGE_RECIPES[+el.dataset.i]);
 toast(r.msg, 2800);
 if(r.ok){ saveToSlot("auto", state, "自动存档"); openPanel("forge"); renderHome(); if(window.FX) FX.burstAt(0.5, 0.35); runAchChecks(); }
 }
-if(act === "draw"){
+if(act === "draw" || act === "draw-joy"){
 if(wheelSpinning) return;
-const r = drawLottery(state);
+const r = drawLottery(state, act === "draw-joy" ? "joy" : undefined);
 if(!r.ok){ toast(r.msg); return; }
 /* v36：抽定即落账——drawLottery 已在点击瞬间完成扣费/发奖/日志，随即自动存档；
    转盘动画只负责把结果演出来。中途关面板或刷新页面，奖已入包落盘，不丢不重。
@@ -2888,6 +2934,16 @@ state.statuses.push({ id:"st"+Date.now().toString(36), name:"双倍欢愉", sour
 saveToSlot("auto", state, "自动存档"); closeModal(); closePanel(); renderHome();
 toast("双倍欢愉生效（1 日）"); return;
 }
+if(it.name === "随机福袋"){
+/* v84：开袋随机得一件商城器具（与道具试用券同池），经 addItem 既有通道入包 */
+const pool = SHOP_ITEMS.filter(x => x.kind === "item");
+const g = pool[Math.floor(Math.random() * pool.length)];
+it.history.push(`${fmtTime(state.time)} · 被拆开`);
+removeItem(state, it.name, 1);
+addItem(state, { name: g.name, cat: g.gameCat, tags: g.tags, grade: g.grade, desc: g.desc }, "福袋");
+saveToSlot("auto", state, "自动存档"); closeModal(); closePanel(); renderHome();
+toast(`福袋拆开：「${g.name}」已入背包`); return;
+}
 if(it.name === "抽奖券"){ closeModal(); openPanel("lottery"); return; }
 if(it.name === "秘境改造券"){ closeModal(); openPanel("realm"); return; }
 if(it.name === "跳过任务券" || it.name === "拒绝免罚券"){ closeModal(); openPanel("quest"); return; }
@@ -2908,9 +2964,10 @@ function openItemConfirm(dir){
 const c = dir.classified;
 openModal(`
 <h3>新物品 · 确认登记</h3>
-<p class="hint">系统已按「查表 → 关键词词典」预分类，你可以改。确认后它将正式登记进物品池，参与一切结算。</p>
+<p class="hint">系统已按内置目录预分类（目录里没有的暂落中性「杂物」），类别与穿戴位都在这张卡上明示，你可以改。确认后它将正式登记进物品池，参与一切结算。</p>
 <div class="f-row"><label>名称</label><input id="ci-name" value="${esc(dir.name)}"></div>
 <div class="f-row"><label>大类</label><select id="ci-cat">${ITEM_CATS.map(x => `<option ${x === c.cat? "selected": ""}>${x}</option>`).join("")}</select></div>
+<div class="f-row"><label>穿戴位</label><select id="ci-slot">${[["","不可穿戴"],["clothes","衣"],["pendant","佩"],["accessory","饰"],["weapon","器"]].map(([v, t]) => `<option value="${v}" ${v === (c.slot || "")? "selected": ""}>${t}</option>`).join("")}</select></div>
 <div class="f-row"><label>标签</label><input id="ci-tags" value="${esc(c.tags.join("、"))}" placeholder="从 ${ITEM_TAGS.slice(0,6).join("/")}… 中选，用顿号分隔"></div>
 <div class="f-row"><label>品阶</label><select id="ci-grade">${ITEM_GRADES.map(x => `<option ${x === c.grade? "selected": ""}>${x}</option>`).join("")}</select></div>
 <p class="hint">品阶默认为「待鉴定」：首次在剧情中使用时，按你当时的境界定发挥上限；你也可以现在就在上面直接定级，你说了算。</p>
@@ -2920,8 +2977,10 @@ $("#ci-cancel").addEventListener("click", closeModal);
 $("#ci-ok").addEventListener("click", () => {
 const name = $("#ci-name").value.trim() || dir.name;
 const tags = $("#ci-tags").value.split(/[、,，]/).map(s => s.trim()).filter(t => ITEM_TAGS.includes(t));
+const slotSel = $("#ci-slot") ? $("#ci-slot").value : "";
+const slotMark = slotSel === "pendant" ? "佩" : "";
 const inst = addItem(state, { name, cat: $("#ci-cat").value, tags, grade: $("#ci-grade").value,
-desc: $("#ci-desc").value.trim()}, "造化");
+desc: $("#ci-desc").value.trim(), slot: slotMark}, "造化");
 state.story.push({ role:"note", text:`「${inst.name}」已登记入池（${inst.cat} · ${inst.grade}），收录于图鉴「造化」。`});
 state.choices = [];
 saveToSlot("auto", state, "自动存档");
