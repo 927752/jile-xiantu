@@ -445,7 +445,7 @@ function assertTurnSucceeded(snap, label) {
     ok(!css.includes("--band:23vh") && !css.includes("--band:32vh"), "v66：veil 的 --band 晕染层已删（纸面渐变全撤）");
     ok(!css.includes("mask-image:linear-gradient(180deg,transparent 0,#000 3.5vh"), "v66：feed 上下渐隐 mask 已连源头一并删除（不再靠后置覆盖摘除）");
     ok(ui.includes('classList.toggle("paper-on"') && ui.includes('classList.toggle("pf2"'), "v63：renderStory 给 view/feed 打 paper-on/pf2 标（心魔劫中不打）");
-    ok(html.includes("?v=79") && !html.includes("?v=78"), "v79：index.html 引用统一 ?v=79");
+    ok(html.includes("?v=80") && !html.includes("?v=79"), "v80：index.html 引用统一 ?v=80");
   }
 
   /* ── 8) v65 真机热修：纸面不糊 / 拖得动 / 墨色接管 ── */
@@ -1082,7 +1082,7 @@ function assertTurnSucceeded(snap, label) {
     {
       const html = fs.readFileSync(__dirname + "/../index.html", "utf8");
       ok(!html.includes('id="story-loc">青云宗'), "v73 源码：剧情顶栏占位文本不再写死青云宗");
-      ok(!html.includes("?v=78") && (html.match(/\?v=79/g) || []).length === 7, "v79 源码：index.html 全部引用统一 ?v=79（恰 7 处）");
+      ok(!html.includes("?v=79") && (html.match(/\?v=80/g) || []).length === 7, "v80 源码：index.html 全部引用统一 ?v=80（恰 7 处）");
     }
   }
 
@@ -1791,8 +1791,189 @@ function assertTurnSucceeded(snap, label) {
     ok(ui.includes("settings.turnCharsTpl = DEFAULT_TURNCHARS_TPL"), "v79 字数：恢复默认把模板填回出厂文案");
   }
 
-  /* ── 25) 游离异步异常清点 ── */
-  console.log("25) 游离异步异常");
+  /* ── 25) v80 委托实时刷新：只换未接池 / 已接·际遇·主线不动 / 失败保留旧列表 / 防连点 / 落存 ── */
+  console.log("25) v80 委托实时刷新（可换判定与提示词同源 / 落账只替未接、构成照换 / 成功落存清待办 / 401 与解析失败保留旧列表 / 无 API 与无可换先 toast 不发调用 / 连点只跑一轮）");
+  {
+    const QUEST_FIXTURE = `
+      state.quests.active = [
+        { qid:"D1", kind:"daily", type:"旧日常甲", title:"旧日常甲", desc:"旧差事甲。", reward:30, flavor:"plain", source:"local", day: absDay(state.time) },
+        { qid:"D2", kind:"daily", type:"已接日常", title:"已接日常", desc:"已经着手的差事。", reward:30, flavor:"plain", source:"ai", day: absDay(state.time), openedOnce:true },
+        { qid:"D3", kind:"daily", type:"旧日常丙", title:"旧日常丙", desc:"旧差事丙。", reward:40, flavor:"tease", source:"local", day: absDay(state.time) },
+        { qid:"W1", kind:"weekly", type:"旧周常", title:"旧周常", desc:"旧周常差事。", reward:80, flavor:"plain", source:"local", day: absDay(state.time) },
+        { qid:"S1", kind:"story", type:"际遇委托", title:"际遇委托", desc:"江湖际遇。", reward:50, flavor:"plain", source:"ai", day: absDay(state.time), expiresDay: absDay(state.time) + 3 }
+      ];
+      state.quests.mainClaimed = ["rep50"];
+      state.questStep = 2;
+      state.quests.dailyDay = absDay(state.time);
+      state.quests.weeklyWeek = Math.floor(absDay(state.time) / 7);
+      state.quests.pendingGen = { day: absDay(state.time), weekly: false };
+    `;
+    const QUEST_AI_RAW = "日常|采买灵米|去山下集市替庖厨采买本月灵米|清水事务\n日常|陪师姐练剑|陪同门师姐在演武场对练一个时辰|情感暧昧\n周常|清剿后山妖兽|本周内清剿后山作乱的妖兽|清水事务";
+    const qids = sandbox => JSON.parse(vm.runInContext(`JSON.stringify(state.quests.active.map(q => q.qid))`, sandbox));
+
+    /* A) engine 纯逻辑：可换判定 / 提示词同源 / 落账构成与保护 / 空表判失败 */
+    {
+      const { sandbox } = boot();
+      await arrange(sandbox, { stream: false });
+      const ev = code => vm.runInContext(code, sandbox);
+      ev(QUEST_FIXTURE);
+      ok(ev(`refreshableQuests(state).map(q => q.qid).join(",")`) === "D1,D3,W1", "v80 可换判定：只有未点「去完成」的日常/周常可换（已接 D2、际遇 S1 不在内）");
+      const msgs = ev(`buildQuestRefreshMessages(state, 2, 1)`);
+      ok(msgs[0].content.includes("委托拟稿人") && msgs[1].content.includes("现拟 2 条日常委托") && msgs[1].content.includes("1 条周常"), "v80 提示词：与自动拟稿同系统词，按要换的构成现拟（2 日常 + 1 周常）");
+      ok(msgs[1].content.includes("当前地点") && msgs[1].content.includes(ev(`state.location`)) && msgs[1].content.includes("已接日常"), "v80 提示词：上下文带当前地点，且防重复清单含进行中的任务（不重复题材）");
+      const beforeMain = ev(`JSON.stringify({ mc: state.quests.mainClaimed, step: state.questStep, done: state.quests.done })`);
+      const added = ev(`applyQuestRefresh(state, parseGeneratedQuests(state, ${JSON.stringify(QUEST_AI_RAW)}))`);
+      ok(added === 3, `v80 落账：按原构成换上 3 条（实际 ${added}）`);
+      const board = JSON.parse(ev(`JSON.stringify(state.quests.active)`));
+      const byId = Object.fromEntries(board.map(q => [q.qid, q]));
+      ok(!!byId["D2"] && byId["D2"].openedOnce === true && !!byId["S1"] && byId["S1"].kind === "story", "v80 保护：已接日常与际遇委托原样留在板上");
+      ok(!byId["D1"] && !byId["D3"] && !byId["W1"], "v80 落账：三条未接旧委托已被撤下");
+      ok(board.filter(q => q.kind === "daily").length === 3 && board.filter(q => q.kind === "weekly").length === 1 && board.filter(q => q.kind === "story").length === 1, "v80 落账：板面构成不变（3 日常 + 1 周常 + 1 际遇）");
+      const nq = t => board.find(q => q.title === t);
+      ok(nq("采买灵米") && nq("采买灵米").source === "ai" && nq("采买灵米").reward >= 20 && nq("采买灵米").reward <= 45, "v80 落账：新日常走 generatedQuestObj（source=ai、清水奖励由代码定 20–45）");
+      ok(nq("陪师姐练剑") && nq("陪师姐练剑").reward >= 35 && nq("陪师姐练剑").reward <= 70, "v80 落账：暧昧档奖励由代码定（35–70）");
+      ok(nq("清剿后山妖兽") && nq("清剿后山妖兽").reward >= 40 && nq("清剿后山妖兽").reward <= 90, "v80 落账：周常奖励代码定且翻倍（40–90）");
+      ok(ev(`JSON.stringify({ mc: state.quests.mainClaimed, step: state.questStep, done: state.quests.done })`) === beforeMain, "v80 保护：主线已领/进程/累计完成纹丝不动");
+      const snapIds = qids(sandbox).join(",");
+      ok(ev(`applyQuestRefresh(state, [])`) === 0 && qids(sandbox).join(",") === snapIds, "v80 失败口径：空解析结果回 0、旧列表整张不动（不清空）");
+      ok(ev(`applyQuestRefresh(state, null)`) === 0 && qids(sandbox).join(",") === snapIds, "v80 失败口径：list 非数组同样回 0、旧列表不动");
+      /* 部分合格：AI 只给 1 条日常 → 缺口由固定表补齐（回落口径与自动拟稿一致） */
+      ev(QUEST_FIXTURE);
+      const added2 = ev(`applyQuestRefresh(state, parseGeneratedQuests(state, "日常|独拟一条|只有这一条合格式的日常委托|清水事务"))`);
+      const board2 = JSON.parse(ev(`JSON.stringify(state.quests.active)`));
+      ok(added2 === 3 && board2.some(q => q.title === "独拟一条" && q.source === "ai") && board2.filter(q => q.kind === "daily").length === 3 && board2.filter(q => q.kind === "weekly").length === 1, "v80 落账：AI 给不够时缺口由固定表补齐、构成仍照换");
+    }
+
+    /* B) 界面流程成功：换板 / 落存 / 清待办 / 忙碌复位 / 面板按钮态 */
+    {
+      const { sandbox, clock, document } = boot();
+      await arrange(sandbox, { stream: false });
+      const ev = code => vm.runInContext(code, sandbox);
+      ev(QUEST_FIXTURE);
+      ev(`saveToSlot = (function(orig){ return function(...a){ state.__sv = (state.__sv || 0) + 1; return orig(...a); }; })(saveToSlot);`);
+      let fetches = 0;
+      sandbox.fetch = async () => { fetches++; return jsonResponse({ choices: [{ message: { content: QUEST_AI_RAW } }] }); };
+      await ev(`refreshQuestsManually()`);
+      await clock.flush();
+      const titles = JSON.parse(ev(`JSON.stringify(state.quests.active.map(q => q.title))`));
+      ok(fetches === 1, `v80 流程：手动刷新恰发一次副 API 调用（实际 ${fetches}）`);
+      ok(titles.includes("采买灵米") && titles.includes("清剿后山妖兽") && titles.includes("已接日常") && titles.includes("际遇委托") && !titles.includes("旧日常甲"), "v80 流程：新委托上板、已接与际遇保留、未接旧委托撤下");
+      ok(ev(`state.__sv`) >= 1, "v80 流程：换成后走了自动存档（saveToSlot 被调用）");
+      ok(JSON.parse(ev(`JSON.stringify(state)`)).quests.active.some(q => q.title === "采买灵米"), "v80 流程：刷新结果随存档序列化落存（读档不回滚）");
+      ok(ev(`state.quests.pendingGen`) === null, "v80 流程：手动刷新接管后，自动拟稿待办清掉（不会回头再换一轮）");
+      ok(ev(`questRefreshBusy`) === false, "v80 流程：收尾后忙碌锁复位");
+      ok(document.querySelector("#toast").textContent.includes("换了"), "v80 流程：成功有可见 toast 回音");
+      const panel = ev(`PANEL_RENDER.quest()`);
+      ok(panel.includes('data-act="q-refresh"') && panel.includes("采买灵米") && !panel.includes("拟稿中"), "v80 面板：刷新钮在位、新委托立即可见、空闲态不禁用");
+      ev(`questRefreshBusy = true;`);
+      const panelBusy = ev(`PANEL_RENDER.quest()`);
+      ok(panelBusy.includes("拟稿中") && panelBusy.includes("disabled"), "v80 面板：生成中按钮变「拟稿中…」且 disabled");
+      ev(`questRefreshBusy = false;`);
+    }
+
+    /* C) 界面流程失败：401 / 解析不出 / 无 API / 无可换——旧列表全保留且有回音 */
+    {
+      const { sandbox, clock, document } = boot();
+      await arrange(sandbox, { stream: false });
+      const ev = code => vm.runInContext(code, sandbox);
+      ev(QUEST_FIXTURE);
+      const before = qids(sandbox).join(",");
+      sandbox.fetch = async () => jsonResponse({ error: { message: "Invalid API key" } }, 401);
+      await ev(`refreshQuestsManually()`);
+      await clock.flush();
+      ok(qids(sandbox).join(",") === before && ev(`questRefreshBusy`) === false, "v80 失败：接口 401 → 旧列表整张保留、忙碌锁复位");
+      ok(document.querySelector("#toast").textContent.includes("没换成"), "v80 失败：401 有可见 toast（不静默）");
+      sandbox.fetch = async () => jsonResponse({ choices: [{ message: { content: "今天天气不错，宜出行。" } }] });
+      await ev(`refreshQuestsManually()`);
+      await clock.flush();
+      ok(qids(sandbox).join(",") === before, "v80 失败：回文解析不出合格委托 → 旧列表整张保留");
+      ok(document.querySelector("#toast").textContent.includes("没拟出合适的"), "v80 失败：解析不出有可见 toast");
+      let fetches2 = 0;
+      sandbox.fetch = async () => { fetches2++; return jsonResponse({ choices: [{ message: { content: QUEST_AI_RAW } }] }); };
+      ev(`settings.apiProfiles = []; settings.mainApiId = ""; settings.subApiId = ""; settings.activeProfileId = "";`);
+      await ev(`refreshQuestsManually()`);
+      await clock.flush();
+      ok(fetches2 === 0 && document.querySelector("#toast").textContent.includes("还没配好"), "v80 前置：没配副 API → 先 toast 说明、一次调用都不发");
+      ev(`settings.apiProfiles = [{ id: "m", name: "主", base: "https://api.example.com/v1", key: "sk-test", model: "test-model" }]; settings.activeProfileId = "m"; settings.mainApiId = "m";`);
+      ev(`state.quests.active = state.quests.active.filter(q => q.qid === "D2" || q.qid === "S1");`);
+      await ev(`refreshQuestsManually()`);
+      await clock.flush();
+      ok(fetches2 === 0 && document.querySelector("#toast").textContent.includes("没有能换的委托"), "v80 前置：板上全是已接/际遇（无可换）→ toast 说明、不发调用");
+    }
+
+    /* D) 防连点：在途时第二次调用被锁挡下，只跑一轮 */
+    {
+      const { sandbox, clock } = boot();
+      await arrange(sandbox, { stream: false });
+      const ev = code => vm.runInContext(code, sandbox);
+      ev(QUEST_FIXTURE);
+      let fetches = 0, release = null;
+      sandbox.fetch = () => { fetches++; return new Promise(res => { release = () => res(jsonResponse({ choices: [{ message: { content: QUEST_AI_RAW } }] })); }); };
+      const p1 = ev(`refreshQuestsManually()`);
+      const p2 = ev(`refreshQuestsManually()`);
+      await clock.flush();
+      ok(fetches === 1 && ev(`questRefreshBusy`) === true, `v80 防连点：在途时第二次点击被锁挡下（fetch 实际 ${fetches} 次、忙碌锁在位）`);
+      release();
+      await p1; await p2;
+      await clock.flush();
+      const titles = JSON.parse(ev(`JSON.stringify(state.quests.active.map(q => q.title))`));
+      ok(titles.includes("采买灵米") && ev(`questRefreshBusy`) === false, "v80 防连点：放行后只落一轮结果、忙碌锁复位");
+    }
+
+    /* 源码断言：三件引擎函数 + 钮与流程在位 */
+    const eng = fs.readFileSync(__dirname + "/../js/engine.js", "utf8");
+    const ui = fs.readFileSync(__dirname + "/../js/ui.js", "utf8");
+    ok(eng.includes("function refreshableQuests(") && eng.includes("function buildQuestRefreshMessages(") && eng.includes("function applyQuestRefresh("), "v80 源码：engine 刷新三件（可换判定/提示词/落账）在位");
+    ok(ui.includes("function refreshQuestsManually(") && ui.includes('data-act="q-refresh"') && ui.includes('act === "q-refresh"'), "v80 源码：ui 手动刷新流程 + 面板钮 + 分发器处理在位");
+  }
+
+  /* ── 25b) v80 副 API 附加指令：只进委托生成 / 空时逐字一致 / 其他杂活不带 ── */
+  console.log("25b) v80 副 API 附加指令（默认空 / 空与纯空白拼词逐字一致 / 非空附在生成指令末尾·委托三口都带 / 补票·定数不带 / 设置框在位 / 导出带字段不带密钥）");
+  {
+    const { sandbox, document } = boot();
+    await arrange(sandbox, { stream: false });
+    const ev = code => vm.runInContext(code, sandbox);
+    const SENT = "近来多拟与炼器、坊市有关的差事，少给跑腿活。";
+    const SX = JSON.stringify({ subApiExtra: SENT });
+    ok(ev(`settings.subApiExtra`) === "", "v80 附加指令：全新设置默认空串（loadSettings 归一）");
+    /* 空/缺省/纯空白：三个委托拼装口的产出与不传 settings 时逐字一致 */
+    const base1 = ev(`JSON.stringify(buildQuestGenMessages(state, true))`);
+    ok(ev(`JSON.stringify(buildQuestGenMessages(state, true, settings))`) === base1, "v80 附加指令：字段为空时自动拟稿提示词与旧版逐字一致");
+    ok(ev(`JSON.stringify(buildQuestGenMessages(state, true, { subApiExtra: "   " }))`) === base1, "v80 附加指令：纯空白视同空、不附加");
+    const base2 = ev(`JSON.stringify(buildQuestRefreshMessages(state, 2, 1))`);
+    ok(ev(`JSON.stringify(buildQuestRefreshMessages(state, 2, 1, settings))`) === base2, "v80 附加指令：字段为空时手动刷新提示词与旧版逐字一致");
+    const base3 = ev(`JSON.stringify(buildStoryQuestMessages(state, { kind: "rumor", text: "听闻后山有异光" }))`);
+    ok(ev(`JSON.stringify(buildStoryQuestMessages(state, { kind: "rumor", text: "听闻后山有异光" }, settings))`) === base3, "v80 附加指令：字段为空时剧情委托提示词与旧版逐字一致");
+    /* 非空：附在生成指令（系统词）末尾，委托三个拼装口都带 */
+    ok(ev(`buildQuestGenMessages(state, false, ${SX})[0].content`).endsWith(SENT), "v80 附加指令：非空时附在自动拟稿生成指令末尾");
+    ok(ev(`buildQuestRefreshMessages(state, 2, 1, ${SX})[0].content`).endsWith(SENT), "v80 附加指令：非空时附在手动刷新生成指令末尾");
+    ok(ev(`buildStoryQuestMessages(state, { kind: "rumor", text: "听闻后山有异光" }, ${SX})[0].content`).endsWith(SENT), "v80 附加指令：非空时附在剧情委托生成指令末尾");
+    /* 经真实 settings 端到端：界面层同款传参即带上 */
+    ev(`settings.subApiExtra = ${JSON.stringify(SENT)};`);
+    ok(ev(`buildQuestGenMessages(state, false, settings)[0].content`).endsWith(SENT), "v80 附加指令：界面层传真实 settings 时同样附上（接线对象无误）");
+    /* 其他副 API 杂活不带（全局 settings 已写满附加指令为前提）：补票 / 定数 */
+    ok(!ev(`buildReissueMessages(state, "正文一段。", "继续").map(m => m.content).join(" ")`).includes(SENT), "v80 附加指令：结算补票提示词不带附加内容");
+    const attrTxt = ev(`(() => { const d = { persona:"性子清冷的剑修", sex:"女", bodyType:"纤细", rootGrade:"天灵根", sensitivity:"高", shame:"低", orientation:"喜欢男性" }; return buildAttrGenMessages(d, personaSourceText(d)).map(m => m.content).join(" "); })()`);
+    ok(!attrTxt.includes(SENT), "v80 附加指令：按人设生成数值提示词不带附加内容");
+    /* 设置面板：文本框在位且预填当前值；改值绑定走 settings.subApiExtra */
+    ev(`renderApiSection()`);
+    const apiHtml = document.querySelector("#sys-api").innerHTML;
+    ok(apiHtml.includes('id="sys-sub-extra"') && apiHtml.includes("副 API 附加指令") && apiHtml.includes("生成委托时附加，留空则无") && apiHtml.includes(SENT), "v80 附加指令：API 设置区文本框在位（带说明小字、预填当前值）");
+    /* 导出：带附加指令字段、照旧剥密钥 */
+    ev(`settings.apiProfiles[0].key = "sk-secret-80";`);
+    const exJson = ev(`JSON.stringify(settingsForExport(settings))`);
+    ok(exJson.includes(SENT) && !exJson.includes("sk-secret-80"), "v80 附加指令：配置导出带该字段（不是密钥）、照旧剥离 API 密钥");
+    ev(`settings.subApiExtra = ""; settings.apiProfiles[0].key = "sk-test";`);
+    /* 源码断言：接入面只有委托三口 + 设置框与绑定 */
+    const eng = fs.readFileSync(__dirname + "/../js/engine.js", "utf8");
+    const ui = fs.readFileSync(__dirname + "/../js/ui.js", "utf8");
+    ok(eng.includes("function questExtraSuffix(") && eng.includes("buildQuestGenMessages(st, wantWeekly, settings)") && eng.includes("buildQuestRefreshMessages(st, nDaily, nWeekly, settings)") && eng.includes("buildStoryQuestMessages(st, trigger, settings)"), "v80 源码：engine 附加指令后缀 + 委托三拼装口签名在位");
+    ok(ui.includes("buildQuestGenMessages(st, wantWeekly, settings)") && ui.includes("buildQuestRefreshMessages(st, nD, nW, settings)") && ui.includes("buildStoryQuestMessages(st, trigger, settings)"), "v80 源码：ui 三处委托调用都把 settings 传进拼装口");
+    ok(ui.includes('id="sys-sub-extra"') && ui.includes("settings.subApiExtra = sxT.value"), "v80 源码：ui 设置框与存盘绑定在位");
+  }
+
+  /* ── 26) 游离异步异常清点 ── */
+  console.log("26) 游离异步异常");
   await new Promise(r => setTimeout(r, 30));
   ok(!strayErrors.some(e => e.includes("is not defined")), `无游离 ReferenceError（收集到 ${strayErrors.length} 条游离异常，均非未定义引用）`);
 
