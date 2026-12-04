@@ -360,7 +360,7 @@ body,button,input,select,textarea{font-family:var(--body)}
 
 /* ── 模态框 = 07 系统弹窗整幅皮（图 959×767，顶部标题牌 y<16%、底部按钮牌 y>85%、两侧流苏 x<7%/x>92%）
    内容安全区内边距：上 56px(≈图高18%) 右 40px(≈图宽10%) 下 48px(≈图高15%) 左 40px */
-.modal{background:url("../assets/ui/07_system_message_popup.png") center/100% 100% no-repeat;border:none;border-radius:0;box-shadow:none;filter:drop-shadow(0 18px 40px rgba(50,40,10,.38));padding:56px 40px 48px}
+.modal{background:none;border-style:solid;border-width:64px 28px 38px;border-image:url("../assets/ui/07_system_message_popup.png") 27% 8% 16% 8% fill;border-radius:0;box-shadow:none;filter:drop-shadow(0 18px 40px rgba(50,40,10,.38));padding:6px 14px 4px;overscroll-behavior:contain}
 .modal h3{text-align:center}
 /* 弹窗按钮 = sheet2 btn_confirm / btn_cancel（图 432×148，左端大金环 x<30%，环心镂空）
    文字安全区：左 52px 起（避开金环） */
@@ -1806,3 +1806,26 @@ button .ic{pointer-events:none}
    ui 的 questRefreshBusy 锁与 disabled 双保险。 */
 .quest-refresh-row{display:flex;gap:8px;align-items:center;margin:4px 0 10px;flex-wrap:wrap}
 .quest-refresh-row .mini-btn:disabled{opacity:.55;filter:grayscale(.3)}
+
+/* ═══════════════ v82 · 面板体检（2026-12-04） ═══════════════
+   病灶（玩家录屏实锤，宗门档案/信匣/物品卡同根）：.modal 此前把整幅框图
+   07（959×767）以 background-size:100% 100% 拉满盒子、内边距却是固定 px。
+   框图顶部标题牌占图高约 19.5%、两侧莲花角垂到约 26%、底部按钮牌约占
+   15%——这些占比随弹窗高度一起长：矮弹窗 56px 上距勉强够，高弹窗（宗门
+   档案/长信/物品卡）牌位涨到 100px 以上，直接压住标题与正文首行；且
+   .modal 本身就是滚动容器，滚动时正文从牌下穿过，看着像文字重影。底部
+   同理：按钮排落在被拉高的底部牌位上，金环钮看着探出卡框、与框线对不齐。
+   改法（沿用 v60 剧情框的 border-image 既有口径）：整幅图改九宫格切片 +
+   fill——切片 上 27% / 右 8% / 下 16% / 左 8%（按图实测：标题牌+莲花角
+   落顶片、底牌落底片、流苏落左右片），边框厚恒定 64/28/38/28 不随盒高
+   变化，中央宣纸片随内容伸展；文字区永远在边框+内边距之内，滚动时正文
+   只在中央纸面区内滚动、永远到不了牌位。框还是那个框，只是不再压字。
+   配套：① 按钮排与框线留 2px 呼吸位，金环随钮高恒定（min-height 47px
+   不变），不再骑底牌；② 仙府九宫格加固——瓷砖 overflow:hidden + 网格
+   下距明示，格内字标不外溢压到下方条目；③ 信纸卡 overflow-wrap:anywhere，
+   长串不横向顶出卡框；回信 textarea 补 box-sizing，宽恒 100% 不出框。 */
+.modal .m-actions{padding:2px 2px 0}
+.cave-grid{margin-bottom:6px}
+.cave-cell{overflow:hidden}
+.letter-body{overflow-wrap:anywhere}
+#letter-reply-text{box-sizing:border-box}
