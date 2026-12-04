@@ -1538,7 +1538,7 @@ button .ic{pointer-events:none}
 /* ── 底图：纸面类（图走 CSS 相对路径 → game/assets/） ── */
 .story-bg-wrap.paper .story-bg{inset:0;filter:none;background-position:center top}
 .story-bg-wrap.paper1 .story-bg{background-image:url("../assets/story_bg.webp")}
-.story-bg-wrap.paper2 .story-bg{background-image:url("../assets/story_bg2.webp")}
+/* v79：纸面二退役——.paper2 规则删除（其图文件保留在仓库、代码不再引用；自选槽见文末 v79 段） */
 .story-bg-wrap.paper .story-veil{opacity:0;background:none}/* v66：纸面模式 veil 直接不显形（原暖白渐变已撤） */
 
 /* ── 阅读流版心：常规 padding（v66 起不再为花带留专区，整幅图全显示） ── */
@@ -1734,3 +1734,68 @@ button .ic{pointer-events:none}
 /* 角色面板「主控人设」一节的编辑域：与建角页同款纸面框 */
 .persona-edit{width:100%;box-sizing:border-box;background:var(--card);border:1px solid var(--line);border-radius:9px;padding:8px 10px;outline:none;resize:vertical;line-height:1.7}
 .persona-edit:focus{border-color:var(--gold)}
+
+/* ═══════════════ v78 · 心魔劫深色阅读（圆圆真机反馈 + 她自找底图定版） ═══════════════
+   症状：渡劫时走 v50 老口径——心魔图糊化（blur 16px）+ 纸雾罩 + 浅字描影，
+   糊完的底是中间调灰，浅字压上去糊成一片（她原话读感差）。她自己找来一
+   张暗红黑肌理图（xinmo2.webp，9:16），定版口径：渡劫时底图清晰全幅、
+   只翻配色不翻版式——逐行虚线、段首大字、台词分色、选项入流、题头式样
+   与平时完全一致，字重仍是 v67 的 700。
+   配色（玩家定版，蓝色系全弃）：
+   · 正文 暖白 #F5EEDC（她说白色最亮、效果最好）
+   · 台词 亮金 #FFD977；系统000 浅金 #E8D19A（靠「000：」署名与台词区分）
+   · 点缀 亮朱砂 #E4573D——题头 ❙ 竖条、选项记号（壹贰叁肆）走朱砂
+   · 注记 / 玩家行 / 等待行 浅灰白 #D8D2C4；赠礼行随系统金 #E8D19A
+   · 逐行虚线换低透明暖白版（同为 SVG 片，只换描边色与透明度）
+   对比度核算（xinmo2 PIL 实测：全图亮度 p50≈11/255、文本区 p99≈66/255，
+   相对亮度约 0.054）：正文 #F5EEDC ≈ 6.5:1、台词 #FFD977 ≈ 7.4:1、
+   系统 #E8D19A ≈ 6.5:1、浅灰白 #D8D2C4 ≈ 6.7:1（均为对最亮 1% 区域的
+   保守值，对中位底 ≈ 13:1 起）；朱砂 #E4573D 只作记号字与竖条点缀
+   （非正文），对中位底 ≈ 5.4:1。深底上绝不出现灰底白字的中间调组合。
+   作用域：底图挂 .story-bg-wrap.xinmo、题头/选项挂 #view-story.xinmo-on、
+   阅读流挂 .story-feed.xinmo-dark——三标只在劫中由 renderStory 打上，
+   劫毕全撤、回纸面原配色；非渡劫时本段一条都不命中。 */
+
+/* ── 底图：劫境图清晰全幅（inset 归零、无滤镜、无罩层），与纸面同口径 ── */
+.story-bg-wrap.xinmo .story-bg{inset:0;filter:none;background-position:center top}
+.story-bg-wrap.xinmo .story-veil{opacity:0 !important;background:none !important}
+
+/* ── 正文：暖白（字重由 v67 段承担，本段只翻色）+ 虚线换暖白低透明版 ── */
+.story-feed.xinmo-dark .turn:not(.guide-card){color:#F5EEDC}
+.story-feed.xinmo-dark .turn:not(.guide-card) > p:not(.player-line):not(.sys-line):not(.gift-line):not(.contract-line):not(.wait-line),
+.story-feed.xinmo-dark .stream-body > p{color:#F5EEDC;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='31' preserveAspectRatio='none' viewBox='0 0 10 31'%3E%3Cline x1='0' y1='30.4' x2='6.5' y2='30.4' stroke='%23F5EEDC' stroke-opacity='.25'/%3E%3C/svg%3E")}
+
+/* ── 分色翻深色版：台词亮金 / 系统浅金 / 注记·玩家·等待浅灰白 / 赠礼随金 / 契约随正文 ── */
+.story-feed.xinmo-dark .pc-q{color:#FFD977}
+.story-feed.xinmo-dark .pc-sys{color:#E8D19A}
+.story-feed.xinmo-dark .turn p.sys-line{color:#D8D2C4;text-shadow:none}
+.story-feed.xinmo-dark .turn p.player-line{color:#D8D2C4;text-shadow:none}
+.story-feed.xinmo-dark .turn p.gift-line{color:#E8D19A;text-shadow:none}
+.story-feed.xinmo-dark .turn p.contract-line{color:#F5EEDC;text-shadow:none}
+.story-feed.xinmo-dark .turn.wait-turn{color:#D8D2C4;text-shadow:none}
+
+/* ── 回合末小行：星/重演钮转浅金（行为不变） ── */
+.story-feed.xinmo-dark .fav-btn{color:rgba(232,209,154,.75)}
+.story-feed.xinmo-dark .fav-btn.on{color:#E8D19A}
+.story-feed.xinmo-dark .reroll-btn{color:#E8D19A}
+
+/* ── 选项入流：字随正文暖白、记号走亮朱砂，托字晕影翻成深色版 ── */
+#view-story.xinmo-on .choice-btn{color:#F5EEDC;text-shadow:0 1px 0 rgba(12,7,4,.6),0 0 9px rgba(12,7,4,.5)}
+#view-story.xinmo-on .choice-btn .ch-no{border-color:rgba(228,87,61,.65);color:#E4573D}
+#view-story.xinmo-on .choice-btn:active .ch-no{background:#E4573D;color:#26100A}
+#view-story.xinmo-on .choice-btn:disabled{color:rgba(245,238,220,.42);text-shadow:none}
+#view-story.xinmo-on .choice-btn:disabled .ch-no{border-color:rgba(216,210,196,.30);color:rgba(216,210,196,.42);background:none}
+
+/* ── 题头：地点名暖白、❙ 竖条亮朱砂、时间浅暖白，晕影翻深色托字 ── */
+#view-story.xinmo-on .story-loc{color:#F5EEDC;text-shadow:0 1px 0 rgba(12,7,4,.65),0 0 10px rgba(12,7,4,.55)}
+#view-story.xinmo-on .story-loc::before{color:#E4573D}
+#view-story.xinmo-on .story-time{color:rgba(245,238,220,.78);text-shadow:0 1px 0 rgba(12,7,4,.65),0 0 8px rgba(12,7,4,.5)}
+
+/* ═══════════════ v79 · 自选图包（NPC 传图 / 底图自选） ═══════════════
+   设置面板两个传图口（剧情自选 / 心魔劫自选）共用一行式样：小预览图 +
+   选图/恢复钮（沿用 .mini-btn）+ 状态小字（.hint）。NPC 档案卡的换图三
+   钮同样沿用 .mini-btn，无新样式。自选底图本体由 renderStory 内联挂
+   backgroundImage（压过 .paper1 的 CSS 图），版式走纸面一口径，此处
+   不给底图本身加任何规则。 */
+.bg-pick-row{display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap}
+.bg-thumb{width:40px;height:64px;object-fit:cover;border-radius:6px;border:1px solid var(--gold-l);background:rgba(251,247,234,.55)}
