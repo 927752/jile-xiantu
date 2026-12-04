@@ -464,7 +464,7 @@ function turnErrText(e){
 function openApiMissingPrompt(){
   openModal(`<h3 style="text-align:center">尚未接入模型</h3>
 <p class="hint" style="margin-bottom:8px">此间剧情全凭你接上的模型随行随写——尚未接入时，行动发不出去。往「系统 → API 设置」填妥接口地址与密钥，归来便能开篇。</p>
-<div class="m-actions"><button class="btn-cancel" data-close>先逛逛</button><button class="btn-ok" data-goto-api>去填 API 设置</button></div>`);
+<div class="m-actions stack"><button class="btn-cancel" data-close>先逛逛</button><button class="btn-ok" data-goto-api>去填 API 设置</button></div>`);
   $$("#modal [data-close]").forEach(b => b.addEventListener("click", closeModal));
   $$("#modal [data-goto-api]").forEach(b => b.addEventListener("click", () => { closeModal(); openPanel("system"); }));
 }
