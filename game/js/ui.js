@@ -2,6 +2,7 @@
    v49（2026-12-03）约定写死：本文件自本轮起定名 ui.js，后续轮次直接改此
    文件、不再逐轮复制改名；缓存版本号靠 index.html 的统一 ?v= 每轮 +1。
    下方历轮版本头注释保留为变更沿革，不得删。 */
+/* ui80（2026-12-04）：v80 委托实时刷新（圆圆原话：「给系统委托任务那做一个实时刷新，根据现在的剧情就刷新，他可能会布置的任务」）——任务面板「系统委托」区加「刷新委托」钮（data-act=q-refresh）：点击经 refreshQuestsManually 请副 API 照当前剧情上下文（engine.buildQuestRefreshMessages，与每日自动拟稿同源：地点/宗门/近期剧情/在场 NPC/境界/防重复清单）现拟一版，engine.applyQuestRefresh 落账——只换未接的委托池（日常/周常里没点过「去完成」的，!openedOnce），已着手的、剧情际遇委托、主线纹丝不动，构成照换（撤几条日常补几条日常），奖励仍由代码按风味定。免费、无次数限制；questRefreshBusy 在途锁 + 按钮 disabled 双保险防连点；没配副 API、没有可换的、调用失败或解析不出合格委托，都给可见 toast 且旧列表整张保留、绝不清空；换成后清掉自动拟稿待办 pendingGen（手动已接管）、走 saveToSlot 落自动存档、面板原地重渲染。⑥ 副 API 附加指令 settings.subApiExtra（API 设置区多行文本框、默认空、说明小字「生成委托时附加，留空则无」）：只接入委托生成——engine.questExtraSuffix 只在 buildQuestGenMessages（自动拟稿含首填）/ buildQuestRefreshMessages（手动刷新）/ buildStoryQuestMessages（剧情委托）拼系统词时，非空才把玩家亲笔附在生成指令末尾，空时拼出的提示词与旧版逐字一致；摘要/人设/传闻/信件/钩子/补票/定数等其他副 API 杂活一律不带；跟配置导出走、照旧只剥密钥。其余逻辑与 ui79 一致 */
 /* ui79（2026-12-04）：v79 自选图包（与 v78 一起部署）——① NPC 自定义头像：NPC 档案卡加「换一张（池内轮换）/ 换成我的图 / 恢复池图」三钮，传图与主角同管线（compressNpcImage：canvas 压缩 ≤512px、存 npc.portraitCustom，跟存档与导出走）；各处头像（档案卡 / 剧情说话人行 / 契约 / 心声）统一走 npcPortrait()——自定义优先于池图。② 剧情底图自选（替纸面二）：设置「剧情底图」改 纸面一 / 自选，storyBg=2 语义转作自选（存量不改值、自动迁移）；自选槽没传图默认用梅枝图（data.STORY_BG3 = assets/story_bg3.webp），传了以 settings.customStoryBg 为准（compressBgImage：长边 ≤1440 压缩、跟配置导出走，导出照旧只剥密钥），设置里带上传口与「恢复梅枝图」；renderStory 自选时内联挂图、版式走纸面一口径（全幅 / 无糊化 / 无渐变、不打 pf2 花带标）。纸面二 story_bg2.webp 文件保留在仓库、代码不再引用。③ 心魔劫底图自选：settings.customXinmoBg 传了替 xinmo2 当劫中底图，v78 深色配色照常套用；没传用 xinmo2；设置旁一行小字提示「渡劫底图宜深色」，不做自动判断。④ 开局数值信号下限（data.attrSignalFloors + clampAttrsToBands）：顶格信号（天灵根/混沌灵根 资质≥85、单灵根 ≥76；敏感高 ≥78/中 ≥48；玲珑体 体态≥82·柔韧≥74、其他体态类体质词 体态≥78；灵族 灵力≥70；名望信号 声望≥55；魅力信号 媚骨≥80 且不再被羞耻感反推压低）——AI 提议低于下限抬到下限，仍受绝对上限约束；关键词表在 data.js 可增删，判定只认玩家自选定性与自写文本。⑤ 每回合字数可调：API 设置区加滑杆 settings.turnChars（300–1600 步进 100、默认 800）+ 可编辑注入模板 settings.turnCharsTpl（{字数} 占位、带「恢复默认」、清空 = 不注入）；发送时 engine.assembleMessages 在快照之后、玩家输入之前注入一行覆盖预设字数说法（软基准口径：可以超出、收在完整落点），内置总规则/默认文风的 800 字本体不改。其余逻辑与 ui78 一致 */
 /* ui77（2026-12-04）：v77 剧情滚动定位修正（圆圆真机反馈：每回合生成完画面坠到最后一个字、还得自己往前翻到刚生成那段的开头）——三件：① 生成中跟随改「贴底才跟」：paintStream 每块先量 feedNearBottom（距底 ≤ STREAM_FOLLOW_PX=120 才算贴底），贴底才跟随尾部滚动，玩家已往上翻走就不拽回底部；② 落账定位到新正文开头：doTurn 成功落账后 renderStory 改走 {keepScroll}（renderStory 新增 opts，默认仍落底——首次进剧情页开老存档的初始定位维持现状），再由 positionFeedAtTurn 按本回合正文条目的 sid 找到 .turn 元素、turnScrollTarget 纯函数算目标（元素顶部对齐阅读区顶部下 TURN_ANCHOR_GAP=12 处），平滑滚过去顺着往下读；正文短、开头与底部本就同屏时目标经钳制自然落底（atBottom 直落、不做无谓跳动）。普通回合/重试/重演/v68 补票回合/v76 开局首幕凡 doTurn 成功落账都走同一定位（定位点是正文开头、不是其后的选项）。③ 失败回合不定位到正文头：catch 里 renderStory 同走 keepScroll，只由 ensureFeedNoteVisible 把失败注记以最小滚动送进视口（在底部就滚到注记、已在视口内不动）。阅读区既有口径（选项在流内/虚线/首字放大等）一律未动。其余逻辑与 ui76 一致 */
 /* ui78（2026-12-04）：v78 心魔劫深色阅读（圆圆真机反馈：渡劫时旧处理「心魔图糊化 + 浅字描影」读感差、灰底白字糊成一片；她自找一张暗红黑肌理图定版）——呈现层三件，机制（FX mood/入劫结算注记/胜算行）一律不动：① 底图换 data.XINMO_IMG 指的 xinmo2.webp，清晰全幅显示——renderStory 劫中分支撤掉 blurred 糊化开关（连同其唯一消费者 hasText），wrap 改挂 xinmo 类、摘 paper 类，劫毕自动回纸面；旧 xinmo.webp 文件保留、代码不再引用。② 只翻配色不翻版式：劫中给 #view-story 打 xinmo-on 标、给 feed 打 xinmo-dark 标，style.css v78 段据此把阅读区整套色翻成深色版（正文暖白 #F5EEDC 字重仍 700、台词亮金 #FFD977、系统000 浅金 #E8D19A 靠「000：」署名与台词区分、点缀亮朱砂 #E4573D 走题头竖条与选项记号、注记/玩家行浅灰白 #D8D2C4、逐行虚线换低透明暖白版；蓝色系全弃——玩家定版），逐行虚线/段首大字/台词分色/选项入流/题头式样等版式与平时完全一致。③ 深底对比度逐项核算（xinmo2 实测亮度 p50≈11、文本区 p99≈66/255）：正文/台词/系统/注记对最亮 1% 区域仍 ≥5:1，朱砂点缀只作记号与竖条（非正文）。其余逻辑与 ui77 一致 */
@@ -1653,7 +1654,7 @@ async function runQuestGeneration(st){
   const wantWeekly = !!(st.quests.pendingGen && st.quests.pendingGen.weekly);
   let raw = "";
   try{
-    raw = await callLLM(settings, buildQuestGenMessages(st, wantWeekly), "sub", { maxTokens: 640 });
+    raw = await callLLM(settings, buildQuestGenMessages(st, wantWeekly, settings), "sub", { maxTokens: 640 });
   }catch(e){
     if(st.quests) st.quests.pendingGen = null;   /* 失败：本地委托顶着，待办清掉免得反复重试 */
     return;
@@ -1673,6 +1674,42 @@ function refreshQuestPanelIfOpen(){
   if(!d || d.classList.contains("hidden")) return;
   const t = $("#drawer-title");
   if(t && t.textContent === PANEL_TITLES.quest) openPanel("quest");
+}
+/* ─────────── v80：手动刷新委托（玩家亲手触发，第六件副 API 杂活） ───────────
+   与自动拟稿的分工：自动拟稿是日子 rollover 时代码先补位、再悄悄换；
+   手动刷新是玩家在任务面板当面点名要换——时机归玩家，口径归 v44
+   （同源提示词、同条校验与落账路径）。免费、无次数限制；失败必可见
+   （与自动拟稿的静默回落不同：玩家亲手点的，必须给她回音），且任何
+   失败都不许动旧列表。 */
+let questRefreshBusy = false;   /* 手动刷新在途锁（与面板按钮 disabled 同步） */
+async function refreshQuestsManually(){
+  const st = state;
+  if(questRefreshBusy || !st) return;
+  if(!hasSubApi(settings)){ toast("副 API 还没配好——先到系统面板接上，再来换委托", 3200); return; }
+  const pool = refreshableQuests(st);
+  if(!pool.length){ toast("眼下没有能换的委托——板上的都已着手了", 2600); return; }
+  const nD = pool.filter(q => q.kind === "daily").length;
+  const nW = pool.filter(q => q.kind === "weekly").length;
+  questRefreshBusy = true;
+  refreshQuestPanelIfOpen();              /* 先重渲染出禁用态，眼睛看得见锁上了 */
+  try{
+    const raw = await callLLM(settings, buildQuestRefreshMessages(st, nD, nW, settings), "sub", { maxTokens: 640 });
+    if(state !== st) return;              /* 期间已回溯/换档：丢弃结果，不写别人的档 */
+    const list = parseGeneratedQuests(st, raw);
+    const added = applyQuestRefresh(st, list);
+    if(added > 0){
+      if(st.quests) st.quests.pendingGen = null;   /* 手动刷新已接管：自动拟稿待办作罢，免得回头又换一轮 */
+      saveToSlot("auto", st, "自动存档");
+      toast(`已照眼下剧情换了 ${added} 桩委托`, 2400);
+    }else{
+      toast("系统000 这回没拟出合适的委托——旧委托原样留着，待会儿再试", 3200);
+    }
+  }catch(e){
+    if(state === st) toast("这回没换成（" + turnErrText(e) + "）——旧委托原样保留", 3200);
+  }finally{
+    questRefreshBusy = false;
+    refreshQuestPanelIfOpen();
+  }
 }
 /* ─────────── v44：剧情委托（软触发） ───────────
    江湖里的事自己找上门：新结识的人、新抵达的地点、闹大的传闻，偶发引出
@@ -1697,7 +1734,7 @@ function maybeStoryQuest(st, trigger){
 async function runStoryQuest(st, trigger){
   let raw = "";
   try{
-    raw = await callLLM(settings, buildStoryQuestMessages(st, trigger), "sub", { maxTokens: 256 });
+    raw = await callLLM(settings, buildStoryQuestMessages(st, trigger, settings), "sub", { maxTokens: 256 });
   }catch(e){ return; }                            /* 失败静默：际遇没成形，下次再说 */
   if(state !== st) return;
   const g = parseStoryQuest(st, raw);
@@ -2237,6 +2274,7 @@ const rows = ch.beats.map((b, i) => `<div class="kv"><span>${eb.done || i < eb.i
 return `<div class="sec-title">${ch.key === "master" ? "立峰节拍" : "入门节拍 · " + esc(state.card.sect)}</div>` + rows;
 })();
 return `<div class="scroll-banner" aria-hidden="true"></div><div class="sec-title sec-title-ling">${ICO_LEDGER}系统委托<span class="sec-note">随剧情日日更迭 · 每七日另添一桩周常</span></div>` +
+`<div class="quest-refresh-row"><button class="mini-btn" data-act="q-refresh"${questRefreshBusy ? " disabled" : ""}>${questRefreshBusy ? "系统000 拟稿中…" : "刷新委托"}</button><span class="hint">照眼下剧情现拟一批：没接的才换，已点「去完成」的与际遇委托不动，免费。</span></div>` +
 (state.quests.active.length ? state.quests.active.map(qCard).join("") : `<p class="hint">今日差事已了，明日再来讨活。</p>`) +
 `<p class="hint">规矩：点「去完成」入局，在故事里把差事办妥，归来时系统000 自会替你对账记功。累计已办成 ${state.quests.done} 桩（每满 3 桩赠抽奖券 1 张）。</p>` +
 `<p class="hint">${esc(acceptProfileLine(state))}</p>` +
@@ -2689,6 +2727,9 @@ const r = buyShopItem(state, el.dataset.name);
 toast(r.msg, 2600);
 if(r.ok){ saveToSlot("auto", state, "自动存档"); openPanel("shop"); renderHome(); if(window.FX) FX.burstAt(0.5, 0.35); runAchChecks(); }
 }
+if(act === "q-refresh"){
+refreshQuestsManually().catch(() => {});   /* v80：函数内已自带失败 toast 与守卫，这里只兜底防游离异常 */
+}
 if(act === "q-go"){
 const q = state.quests.active.find(x => x.qid === el.dataset.qid);
 if(!q) return;
@@ -2923,6 +2964,9 @@ ${settings.apiProfiles.map(pr => `
 <textarea id="sys-turn-chars-tpl" rows="3" style="width:100%;border:1px solid var(--line);border-radius:8px;background:#fffdf6;padding:7px 9px;margin-top:7px;font-size:.82rem;line-height:1.55;outline:none">${esc(typeof settings.turnCharsTpl === "string" ? settings.turnCharsTpl : DEFAULT_TURNCHARS_TPL)}</textarea>
 <div style="margin-top:6px"><button class="mini-btn" id="sys-turn-chars-reset">恢复默认</button> <span class="hint">发送时这行垫在剧情末尾递给模型，{字数} 自动换成滑杆的数；把文本框清空 = 不再递这行，字数听预设的</span></div>
 <p class="set-desc">每回合正文的字数基准：内置文风与总规则里写死的字数不动，靠这一行在发送时覆盖——滑杆与文案改完，下一回合即生效</p></div>
+<div class="set-row" style="margin-top:10px"><div class="set-top"><span class="set-name">副 API 附加指令</span></div>
+<textarea id="sys-sub-extra" rows="3" style="width:100%;border:1px solid var(--line);border-radius:8px;background:#fffdf6;padding:7px 9px;margin-top:7px;font-size:.82rem;line-height:1.55;outline:none">${esc(typeof settings.subApiExtra === "string" ? settings.subApiExtra : "")}</textarea>
+<p class="set-desc">生成委托时附加，留空则无</p></div>
 <p class="hint" style="margin-top:7px">主 API 专司铺陈正文，择你最称心的模型即可；副 API 照应杂务（如梳理前情、传递传闻），可选快捷省费的模型以节流额度。若不设副 API 亦无妨，诸般琐事自会由主 API 一并代劳。所有配置仅留存于本机浏览器，绝不外传。若未填妥地址与密钥，剧情页便停在引路牌前，不会擅自落笔。密钥以明文存于本机浏览器，公用设备或做公开演示前请清空配置。</p>`;
 const setMain = id => { settings.mainApiId = id; settings.activeProfileId = id; if(settings.subApiId === id) settings.subApiId = ""; };
 const setSub = id => { settings.subApiId = id; if(settings.mainApiId === id){ settings.mainApiId = ""; settings.activeProfileId = ""; } };
@@ -2942,6 +2986,11 @@ const tcT = $("#sys-turn-chars-tpl");
 if(tcT) tcT.addEventListener("change", () => { settings.turnCharsTpl = tcT.value; saveSettings(settings); toast(tcT.value.trim() ? "字数指令已更新，下一回合生效" : "字数指令已清空——之后不再覆盖字数，听预设的"); });
 const tcReset = $("#sys-turn-chars-reset");
 if(tcReset) tcReset.addEventListener("click", () => { settings.turnCharsTpl = DEFAULT_TURNCHARS_TPL; saveSettings(settings); renderApiSection(); toast("字数指令已恢复默认"); });
+/* v80：副 API 附加指令——change 才存（打字中途不打扰）；只在委托生成
+   （自动拟稿/手动刷新/剧情委托）拼提示词时由 engine.questExtraSuffix
+   附在生成指令末尾，其他副 API 杂活一律不带 */
+const sxT = $("#sys-sub-extra");
+if(sxT) sxT.addEventListener("change", () => { settings.subApiExtra = sxT.value; saveSettings(settings); toast(sxT.value.trim() ? "副 API 附加指令已记下，下回生成委托时生效" : "副 API 附加指令已清空"); });
 /* v49：配置导出/导入——导出经 state.js 的 settingsForExport 剔除全部 Key，
    导出的文件可放心转交他人；导入兼容缺 key 的文件（key 留空待填，不报错） */
 $("#api-export").addEventListener("click", () => {
