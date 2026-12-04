@@ -363,17 +363,34 @@ function assertTurnSucceeded(snap, label) {
     const q7 = para("「去吧，莫回头。」她点了点头。");
     ok(!q7.includes("pc-drop") && q7.includes('class="pc-q"'), "v63 首字放大：引号开头段跳过（台词照常分色、不放大标点）");
 
-    /* 底图切换：settings.storyBg 决定 paper1/paper2 类 */
-    vm.runInContext("settings.storyBg = 2; renderStory();", sandbox);
-    ok(wrap.classList.contains("paper") && wrap.classList.contains("paper2") && !wrap.classList.contains("paper1"), "底图：storyBg=2 → wrap 挂 paper2（纸面二）");
+    /* 底图切换：v79 口径——storyBg=1 纸面一（图走 CSS）；storyBg=2 自选：
+       没传图默认梅枝图（内联 story_bg3）、传了用 customStoryBg（内联
+       dataURL），版式一律走 paper1 口径、paper2 类退役不再挂 */
+    vm.runInContext("settings.storyBg = 2; settings.customStoryBg = ''; renderStory();", sandbox);
+    ok(wrap.classList.contains("paper") && wrap.classList.contains("paper1") && !wrap.classList.contains("paper2"), "底图：storyBg=2 自选 → 版式走 paper1 口径（paper2 退役）");
+    ok(String(bgEl.style.backgroundImage).includes("story_bg3"), "v79 底图：自选没传图 → 默认梅枝图 story_bg3（内联）");
+    vm.runInContext("settings.customStoryBg = 'data:image/webp;base64,QUJD'; renderStory();", sandbox);
+    ok(String(bgEl.style.backgroundImage).includes("data:image/webp;base64,QUJD"), "v79 底图：自选传了图 → 用玩家自己的图（内联 dataURL）");
+    vm.runInContext("settings.customStoryBg = ''; renderStory();", sandbox);
+    ok(String(bgEl.style.backgroundImage).includes("story_bg3"), "v79 底图：清掉自选图（恢复梅枝图）→ 回默认 story_bg3");
     vm.runInContext("settings.storyBg = 1; renderStory();", sandbox);
-    ok(wrap.classList.contains("paper1") && !wrap.classList.contains("paper2"), "底图：storyBg=1 → wrap 挂 paper1（纸面一）");
+    ok(wrap.classList.contains("paper1") && !wrap.classList.contains("paper2") && !String(bgEl.style.backgroundImage), "底图：storyBg=1 → wrap 挂 paper1、内联图清空（走 CSS 纸面一）");
 
     /* 心魔劫例外：劫中不挂 paper 类、底图走心魔图；劫毕自动回到纸面 */
     vm.runInContext("state.xinmo = { active: true, turns: 0, targetRealm: '筑基', pendingNotes: [] }; renderStory();", sandbox);
     ok(!wrap.classList.contains("paper") && String(bgEl.style.backgroundImage).includes("xinmo"), "底图：心魔劫中不走纸面——心魔图 + 非 paper 类（v50 例外保住）");
+    /* v78：劫中改深色阅读——新图 xinmo2、wrap 挂 xinmo 类且无 blurred、feed/view 打深色标 */
+    ok(String(bgEl.style.backgroundImage).includes("xinmo2"), "v78 底图：劫中用新图 xinmo2.webp（XINMO_IMG 已改指）");
+    ok(wrap.classList.contains("xinmo") && !wrap.classList.contains("blurred"), "v78 底图：wrap 挂 xinmo 类、无 blurred（糊化已撤、图清晰全幅）");
+    ok(document.querySelector("#story-feed").classList.contains("xinmo-dark") && document.querySelector("#view-story").classList.contains("xinmo-on"), "v78 配色：劫中 feed 挂 xinmo-dark、view 挂 xinmo-on（深色模式打标）");
+    /* v79：心魔劫底图自选——传了图替默认 xinmo2（深色标照常），清掉回默认 */
+    vm.runInContext("settings.customXinmoBg = 'data:image/webp;base64,REVG'; renderStory();", sandbox);
+    ok(String(bgEl.style.backgroundImage).includes("data:image/webp;base64,REVG") && document.querySelector("#story-feed").classList.contains("xinmo-dark"), "v79 底图：劫中自选图替默认图（深色配色照常套用）");
+    vm.runInContext("settings.customXinmoBg = ''; renderStory();", sandbox);
+    ok(String(bgEl.style.backgroundImage).includes("xinmo2"), "v79 底图：清掉心魔自选 → 回默认 xinmo2");
     vm.runInContext("state.xinmo.active = false; renderStory();", sandbox);
     ok(wrap.classList.contains("paper"), "底图：劫毕自动回到纸面");
+    ok(!wrap.classList.contains("xinmo") && !document.querySelector("#story-feed").classList.contains("xinmo-dark") && !document.querySelector("#view-story").classList.contains("xinmo-on"), "v78 配色：劫毕深色三标全撤、回纸面原配色");
 
     /* 老设置缺字段：loadSettings 回落纸面一 */
     vm.runInContext("settings = loadSettings();", sandbox);
@@ -397,9 +414,9 @@ function assertTurnSucceeded(snap, label) {
     const css = fs.readFileSync(__dirname + "/../css/style.css", "utf8");
     const ui = fs.readFileSync(__dirname + "/../js/ui.js", "utf8");
     ok(css.includes(".story-feed .turn:not(.guide-card){background:none"), "CSS：剧情回合无框规则在位（框图/底色退场）");
-    ok(css.includes('url("../assets/story_bg.webp")') && css.includes('url("../assets/story_bg2.webp")'), "CSS：两张纸面图引用在位");
+    ok(css.includes('url("../assets/story_bg.webp")') && !css.includes("story_bg2"), "CSS：纸面一图引用在位；纸面二 story_bg2 已无引用（v79 退役、文件保留）");
     ok(css.includes("#view-story .choice-btn{") && css.includes("#3B3A36") && css.includes("#33555A") && css.includes("#7A5A26") && css.includes("#22332F"), "CSS：选项无框规则 + 酒馆分色色值（正文/台词/000/题头）在位");
-    ok(ui.includes("sys-story-bg") && ui.includes("纸面一") && ui.includes("纸面二"), "设置：「剧情底图」二选一控件在位");
+    ok(ui.includes("sys-story-bg") && ui.includes("纸面一") && ui.includes("自选"), "设置：「剧情底图」纸面一/自选控件在位（v79）");
     ok(ui.includes("xinmoOn") && ui.includes("XINMO_IMG"), "ui：心魔劫例外分支在位（xinmoOn → XINMO_IMG）");
   }
 
@@ -428,7 +445,7 @@ function assertTurnSucceeded(snap, label) {
     ok(!css.includes("--band:23vh") && !css.includes("--band:32vh"), "v66：veil 的 --band 晕染层已删（纸面渐变全撤）");
     ok(!css.includes("mask-image:linear-gradient(180deg,transparent 0,#000 3.5vh"), "v66：feed 上下渐隐 mask 已连源头一并删除（不再靠后置覆盖摘除）");
     ok(ui.includes('classList.toggle("paper-on"') && ui.includes('classList.toggle("pf2"'), "v63：renderStory 给 view/feed 打 paper-on/pf2 标（心魔劫中不打）");
-    ok(html.includes("?v=77") && !html.includes("?v=76"), "v77：index.html 引用统一 ?v=77");
+    ok(html.includes("?v=79") && !html.includes("?v=78"), "v79：index.html 引用统一 ?v=79");
   }
 
   /* ── 8) v65 真机热修：纸面不糊 / 拖得动 / 墨色接管 ── */
@@ -441,9 +458,9 @@ function assertTurnSucceeded(snap, label) {
     ok(css.includes(".story-bg-wrap.blurred:not(.paper) .story-bg"), "v65：旧 blurred 滤镜规则已加 :not(.paper)——纸面在场时选择器根本不匹配");
     ok(css.includes(".story-bg-wrap.blurred:not(.paper) .story-veil"), "v65：旧 blurred 纸雾规则同样加 :not(.paper) 作用域");
     ok(css.includes("#story-bg-wrap.paper .story-bg{") && css.includes("filter:none !important") && css.includes("transform:none !important"), "v65：纸面底图 filter/transform 以 ID 级作用域 + !important 归零（不靠文件先后碰运气）");
-    ok((ui.match(/classList\.toggle\("blurred"/g) || []).length === 1, "v65：ui.js 全文只有心魔分支一处 toggle blurred，纸面分支永不打");
-    const rmB = ui.indexOf('classList.remove("blurred")'), addP = ui.indexOf('classList.add("paper")');
-    ok(rmB > -1 && addP > rmB, "v65：纸面分支先 remove blurred 再 add paper（顺序在源码里钉死）");
+    ok((ui.match(/classList\.toggle\("blurred"/g) || []).length === 0, "v65→v78：ui.js 全文已无 toggle blurred（v65 时只许心魔分支一处；v78 糊化整套退役、纸面与劫境都不打）");
+    const rmB = ui.indexOf('classList.remove("blurred", "xinmo")'), addP = ui.indexOf('classList.add("paper")');
+    ok(rmB > -1 && addP > rmB, "v65→v78：纸面分支先 remove blurred/xinmo 再 add paper（顺序在源码里钉死）");
     /* ② 拖得动：v65 当时靠后置覆盖摘 feed mask、渐隐改罩条；v66 已连源头带覆盖整套删除 */
     ok(!css.includes("mask-image:linear-gradient(180deg,transparent 0,#000 3.5vh"), "v66：feed 渐隐 mask 源头已删（v65 的后置摘除规则随之退役）");
     ok(!css.includes("-webkit-mask-image:none"), "v66：mask 摘除型覆盖规则也已撤净（无源头可摘）");
@@ -470,7 +487,7 @@ function assertTurnSucceeded(snap, label) {
     const feedWrap = document.querySelector("#story-feed-wrap");
     vm.runInContext("settings.storyBg = 2; renderStory();", sandbox);
     ok(wrap.classList.contains("paper") && !wrap.classList.contains("blurred"), "v65：纸面模式渲染后 wrap 有 paper、无 blurred（有正文在场也不打）");
-    ok(feedWrap.classList.contains("pf2w"), "v65：纸面二时包裹层挂 pf2w（32vh 花带跟随）");
+    ok(!feedWrap.classList.contains("pf2w"), "v65→v79：自选（原纸面二位）包裹层不再挂 pf2w（花带标随纸面二退役、自选走纸面一口径）");
     vm.runInContext("settings.storyBg = 1; renderStory();", sandbox);
     ok(!feedWrap.classList.contains("pf2w"), "v65：切回纸面一包裹层摘 pf2w");
     vm.runInContext("state.xinmo = { active: true, turns: 0, targetRealm: '筑基', pendingNotes: [] }; renderStory();", sandbox);
@@ -908,9 +925,9 @@ function assertTurnSucceeded(snap, label) {
     /* 解析 + 钳制：合法 JSON 原样落值、越界逐项 clamp、垃圾回 null、夹带文字能抠出对象 */
     const D = '{rootGrade:"天灵根",sensitivity:"高",bodyType:"纤细",shame:"低"}';
     const good = ev(`parseAiAttrs('{"容貌":88,"体态":70,"灵力":66,"资质":80,"柔韧":50,"敏感":80,"承欢":60,"媚骨":70,"道心":75,"声望":12}', ${D})`);
-    ok(!!good && TEN.every(n => typeof good[n] === "number") && good["资质"] === 80 && good["敏感"] === 80, "v72 解析：合法 JSON 十项齐全、原样落值（且都在区间内）");
+    ok(!!good && TEN.every(n => typeof good[n] === "number") && good["资质"] === 85 && good["敏感"] === 80, "v72 解析：合法 JSON 十项齐全（资质 80 被 v79 天灵根信号下限抬到 85；敏感 80 在下限 78 之上、原样）");
     const over = ev(`parseAiAttrs('{"资质":999,"容貌":3,"敏感":10,"声望":500}', ${D})`);
-    ok(!!over && over["资质"] === 92 && over["容貌"] === 8 && over["敏感"] === 67 && over["声望"] === 98, "v72 解析：越界值逐项 clamp 进区间（资质 999→92、容貌 3→8、敏感 10→67、声望 500→98）");
+    ok(!!over && over["资质"] === 92 && over["容貌"] === 8 && over["敏感"] === 78 && over["声望"] === 98, "v72 解析：越界值逐项 clamp 进区间（资质 999→92、容貌 3→8、敏感 10→区间下限 67 再被 v79 高敏感下限抬到 78、声望 500→98）");
     ok(ev(`parseAiAttrs('模型回了一堆话，没有对象', ${D})`) === null, "v72 解析：无 JSON 对象回 null");
     ok(ev(`parseAiAttrs('{"资质":"abc","灵力":null}', ${D})`) === null, "v72 解析：一项合法值都没有回 null");
     const wrapped = ev(`parseAiAttrs('好的，这是定数：{"容貌":50}，请查收', ${D})`);
@@ -947,7 +964,7 @@ function assertTurnSucceeded(snap, label) {
     ok(lastBody.includes("性子清冷") && lastBody.includes("天灵根"), "v72 端到端：请求里带人设全文与已选定性项");
     const pa = JSON.parse(vm.runInContext("JSON.stringify(pendingAttrs)", sandbox));
     const want = JSON.parse(attrReply);
-    ok(TEN.every(n => pa[n] === want[n]), "v72 端到端：十维按 AI 定数落进建角数值（与桩回值逐项一致、全在区间内）");
+    ok(TEN.every(n => n === "声望" ? pa[n] === 55 : pa[n] === want[n]), "v72 端到端：十维按 AI 定数落进建角数值（声望 15 被 v79 名望信号「世家」下限抬到 55——正是玩家投诉的『出身名望声望只给二十几』案例；其余与桩回值逐项一致）");
     ok(document.querySelector("#attr-grid").innerHTML.includes('av">90'), "v72 端到端：数值控件已重渲染（容貌 90 落进格子）");
     const btn = document.querySelector("#btn-ai-attrs");
     ok(btn.disabled === false && btn.textContent === "按人设生成数值", "v72 端到端：生成后按钮忙碌态放开、文案复原（之后仍可逐项重随）");
@@ -1061,11 +1078,11 @@ function assertTurnSucceeded(snap, label) {
       ok(snapQ.includes("宗门归属：主角是青云宗的人"), "v73 快照：青云宗玩家本人的防串宗行照常点名青云宗");
     }
 
-    /* index.html 源码：顶栏占位不再写死青云宗、版本统一 ?v=76 */
+    /* index.html 源码：顶栏占位不再写死青云宗、版本统一 ?v=79 */
     {
       const html = fs.readFileSync(__dirname + "/../index.html", "utf8");
       ok(!html.includes('id="story-loc">青云宗'), "v73 源码：剧情顶栏占位文本不再写死青云宗");
-      ok(!html.includes("?v=76") && (html.match(/\?v=77/g) || []).length === 7, "v77 源码：index.html 全部引用统一 ?v=77（恰 7 处）");
+      ok(!html.includes("?v=78") && (html.match(/\?v=79/g) || []).length === 7, "v79 源码：index.html 全部引用统一 ?v=79（恰 7 处）");
     }
   }
 
@@ -1127,8 +1144,8 @@ function assertTurnSucceeded(snap, label) {
       ok(iSnap > -1 && iSettle > -1 && iSnap > iSettle, "v74 拼装：状态快照排在结算协议之后");
       ok(iCustom > -1 && iSnap > iCustom, "v74 拼装：状态快照排在自定义条目之后");
       ok(iHist > -1 && iStyle > iHist && iSettle > iStyle, "v74 拼装：近期剧情 → 输出要求 → … → 结算协议的相对次序成立");
-      ok(contents[contents.length - 1] === "本回合输入XYZ" && String(contents[contents.length - 2]).includes("主控与当前状态"),
-        "v74 拼装：快照紧贴玩家输入之前（整表倒数第二条）");
+      ok(contents[contents.length - 1] === "本回合输入XYZ" && String(contents[contents.length - 3]).includes("主控与当前状态") && String(contents[contents.length - 2]).includes("约 800 字"),
+        "v74→v79 拼装：整表末三条 = 状态快照 → 字数注入行 → 玩家输入（快照仍在结算协议之后、缓存前缀不受影响，字数行垫在快照与输入之间）");
     }
 
     /* 原文窗口：默认 30 条入列；改设置即生效（账面与逻辑同读一处设置） */
@@ -1256,7 +1273,7 @@ function assertTurnSucceeded(snap, label) {
       const pa = JSON.parse(vm.runInContext("JSON.stringify(pendingAttrs)", sandbox));
       const want = JSON.parse(GOOD);
       ok(subCalls === 1 && mainCalls === 1, `v75 换线：副线先试一次、主线再试一次（副 ${subCalls} / 主 ${mainCalls}）`);
-      ok(TEN.every(n => pa[n] === want[n]), "v75 换线：主线回值落进 pendingAttrs（逐项一致）");
+      ok(TEN.every(n => n === "声望" ? pa[n] === 55 : pa[n] === want[n]), "v75 换线：主线回值落进 pendingAttrs（声望 15 被 v79 名望信号「世家」下限抬到 55，其余逐项一致）");
       ok(JSON.parse(mainBody).max_tokens === 1000, "v75 请求：max_tokens 已提到 1000（防推理截断）");
       ok(document.querySelector("#toast").textContent.includes("已按人设生成数值"), "v75 反馈：成功 toast 明说「已按人设生成数值」");
       ok(document.querySelector("#attr-grid").classList.contains("attr-flash"), "v75 反馈：数值区挂上短暂高亮（attr-flash）");
@@ -1663,8 +1680,119 @@ function assertTurnSucceeded(snap, label) {
     }
   }
 
-  /* ── 23) 游离异步异常清点 ── */
-  console.log("23) 游离异步异常");
+  /* ── 23) v78 心魔劫深色阅读：新图 / 撤糊化 / 只翻配色不翻版式（源码断言；行为断言在 §6） ── */
+  console.log("23) v78 心魔劫深色阅读（xinmo2 清晰全幅 / blurred 退役 / 玩家定版色值·无蓝色系）");
+  {
+    const css = fs.readFileSync(__dirname + "/../css/style.css", "utf8");
+    const ui = fs.readFileSync(__dirname + "/../js/ui.js", "utf8");
+    const data = fs.readFileSync(__dirname + "/../js/data.js", "utf8");
+    ok(data.includes('const XINMO_IMG = "xinmo2"'), "v78：XINMO_IMG 指向 xinmo2（旧 xinmo 图保留、代码不再引用）");
+    ok(ui.includes('bgWrap.classList.add("xinmo")') && ui.includes('"xinmo-dark"') && ui.includes('"xinmo-on"'), "v78：renderStory 劫中打标（wrap xinmo / feed xinmo-dark / view xinmo-on）在位");
+    ok(!ui.includes('classList.toggle("blurred", hasText'), "v78：劫中 blurred 糊化开关已撤除（剧情页再无糊化入口）");
+    ok(css.includes(".story-bg-wrap.xinmo .story-bg{inset:0;filter:none"), "v78 CSS：劫境底图清晰全幅（inset 归零、无滤镜）");
+    ok(css.includes(".story-feed.xinmo-dark .turn:not(.guide-card){color:#F5EEDC}"), "v78 CSS：深色正文暖白 #F5EEDC");
+    ok(css.includes(".story-feed.xinmo-dark .pc-q{color:#FFD977}"), "v78 CSS：台词亮金 #FFD977（玩家定版）");
+    ok(css.includes(".story-feed.xinmo-dark .pc-sys{color:#E8D19A}"), "v78 CSS：系统000 浅金 #E8D19A（与台词靠署名区分）");
+    ok(css.includes("#view-story.xinmo-on .choice-btn .ch-no{border-color:rgba(228,87,61,.65);color:#E4573D}") && css.includes("#view-story.xinmo-on .story-loc::before{color:#E4573D}"), "v78 CSS：亮朱砂 #E4573D 点缀（选项记号 + 题头竖条）");
+    ok(css.includes(".story-feed.xinmo-dark .turn p.sys-line{color:#D8D2C4"), "v78 CSS：注记浅灰白 #D8D2C4");
+    ok(css.includes("stroke='%23F5EEDC' stroke-opacity='.25'"), "v78 CSS：逐行虚线换低透明暖白版（版式不变、只翻色）");
+    ok(!css.includes("#A8BEC4") && !css.includes("#B2CBD1"), "v78 CSS：蓝色系（浅蓝灰/亮青蓝）不入深色配色（玩家弃案）");
+    ok(css.includes(".story-feed.xinmo-dark .pc-q{color:#FFD977}") && !css.includes(".story-feed.xinmo-dark .pc-q{color:#57707A}"), "v78 CSS：深色台词色 ≠ 纸面台词色 #57707A（两套配色分得清）");
+  }
+
+  /* ── 24) v79 自选图包：NPC 传图 / 底图自选（梅枝默认）/ 心魔底图自选 / 导出带图不带密钥 ── */
+  console.log("24) v79 自选图包（NPC 自定义头像优先·可恢复 / 自选=梅枝默认→传图→恢复 / 心魔自选替底 / 旧 storyBg=2 迁移 / 导出含图不含密钥）");
+  {
+    const { sandbox } = boot();
+    await arrange(sandbox, { stream: false });
+    const ev = code => vm.runInContext(code, sandbox);
+
+    /* NPC 自定义头像：优先显示、随 state 序列化落存、清掉回池图 */
+    ev(`state.npcs["n1"] = { id: "n1", name: "沈清梧", identity: "师姐", affection: 50, portrait: assignPortrait({ name: "沈清梧", identity: "师姐" }, new Set()), prefsKnown: false, prefs: { likeCat: [], likeTag: [], dislikeCat: [], tabooCat: [] } };`);
+    const poolP = ev(`state.npcs["n1"].portrait`);
+    ok(!!poolP, "v79 NPC：夹具 NPC 有池图可作对照");
+    ok(ev(`npcPortrait(state.npcs["n1"])`) === poolP, "v79 NPC：无自定义时 npcPortrait = 池图");
+    ev(`state.npcs["n1"].portraitCustom = "data:image/webp;base64,QUJD";`);
+    ok(ev(`npcPortrait(state.npcs["n1"])`) === "data:image/webp;base64,QUJD", "v79 NPC：有自定义图时 npcPortrait 优先自定义");
+    const charHtml = ev(`PANEL_RENDER.char()`);
+    ok(charHtml.includes("data:image/webp;base64,QUJD") && charHtml.includes('data-act="npc-reset"'), "v79 NPC：档案卡显示自定义图 + 有「恢复池图」钮");
+    ok(charHtml.includes('data-act="npc-pick"') && charHtml.includes('data-act="npc-cycle"'), "v79 NPC：档案卡有「换成我的图」与「换一张」钮");
+    const speak = ev(`renderStoryPara("沈清梧：跟我来。")`);
+    ok(speak.includes("data:image/webp;base64,QUJD"), "v79 NPC：剧情说话人行头像也走自定义图");
+    ok(JSON.parse(ev(`JSON.stringify(state)`)).npcs["n1"].portraitCustom === "data:image/webp;base64,QUJD", "v79 NPC：自定义图随存档序列化落存（存档/导出同为 state 的 JSON）");
+    ev(`delete state.npcs["n1"].portraitCustom;`);
+    ok(ev(`npcPortrait(state.npcs["n1"])`) === poolP && !ev(`PANEL_RENDER.char()`).includes('data-act="npc-reset"'), "v79 NPC：清掉自定义 → 回池图、「恢复池图」钮消失");
+
+    /* 设置迁移与面板：旧 storyBg=2 转作自选语义、两自选字段默认空 */
+    ev(`localStorage.setItem(LS_SETTINGS, JSON.stringify({ apiProfiles: [], storyBg: 2 })); settings = loadSettings();`);
+    ok(ev(`settings.storyBg`) === 2 && ev(`settings.customStoryBg`) === "" && ev(`settings.customXinmoBg`) === "", "v79 迁移：旧 storyBg=2 原样保留转作自选语义、两自选图字段默认空（=梅枝默认/默认劫图）");
+    const sysHtml = ev(`PANEL_RENDER.system()`);
+    ok(sysHtml.includes("自选") && sysHtml.includes("从相册选图") && sysHtml.includes("story_bg3"), "v79 设置：剧情底图有自选口 + 梅枝默认预览");
+    ok(!sysHtml.includes('id="sys-bg-clear-story"'), "v79 设置：没传图时无「恢复梅枝图」钮（本就是梅枝）");
+    ok(sysHtml.includes("心魔劫底图") && sysHtml.includes("宜深色"), "v79 设置：心魔劫底图上传口 + 「底图宜深色」小字提示在位");
+    ev(`settings.customStoryBg = "data:image/webp;base64,QUJD";`);
+    ok(ev(`PANEL_RENDER.system()`).includes('id="sys-bg-clear-story"'), "v79 设置：传了图才出现「恢复梅枝图」钮");
+
+    /* 导出配置：带两张自选图、照旧剥离密钥 */
+    ev(`settings.apiProfiles = [{ id: "m", name: "主", base: "https://api.example.com/v1", key: "sk-secret-79", model: "m" }]; settings.customXinmoBg = "data:image/webp;base64,REVG";`);
+    const exJson = ev(`JSON.stringify(settingsForExport(settings))`);
+    ok(exJson.includes("data:image/webp;base64,QUJD") && exJson.includes("data:image/webp;base64,REVG"), "v79 导出：配置导出带两张自选图（图片不是密钥、照常带）");
+    ok(!exJson.includes("sk-secret-79"), "v79 导出：配置导出照旧剥离 API 密钥");
+
+    /* 源码断言：常量与三条管线在位、自选优先口径钉死 */
+    const ui = fs.readFileSync(__dirname + "/../js/ui.js", "utf8");
+    const data = fs.readFileSync(__dirname + "/../js/data.js", "utf8");
+    ok(data.includes('const STORY_BG3 = "../assets/story_bg3.webp"'), "v79：梅枝默认图常量 STORY_BG3 在位");
+    ok(ui.includes("function npcPortrait(") && ui.includes("function compressNpcImage(") && ui.includes("function compressBgImage("), "v79：npcPortrait / NPC 传图管线 / 底图传图管线在位");
+    ok(ui.includes("settings.customXinmoBg || (ASSET_LOC + XINMO_IMG"), "v79：劫中底图自选优先、默认 xinmo2 兜底");
+    ok(ui.includes('data-bg="2">自选<'), "v79：设置底图第二钮已改「自选」（纸面二退役）");
+  }
+  {
+    /* ── 24b) v79 信号下限 + 每回合字数（独立沙箱：完整默认设置） ── */
+    console.log("24b) v79 信号下限（顶格信号提议被抬 / 无信号回归）+ 每回合字数（默认注入 / 改值跟随 / 改模板 / 清空不注入 / 恢复默认 / 内置文本未改）");
+    const { sandbox } = boot();
+    await arrange(sandbox, { stream: false });
+    const ev = code => vm.runInContext(code, sandbox);
+
+    /* 信号下限：顶格信号齐备的人设，低提议逐项被抬到下限 */
+    const FLOOR_D = '{rootGrade:"天灵根",sensitivity:"高",bodyType:"匀称",shame:"高",race:"灵族",physique:"玲珑体",persona:"青云宗圣女，生来便是众人焦点，自幼被献殷勤不断，天生魅魔般的吸引力。"}';
+    const low = ev(`parseAiAttrs('{"资质":70,"敏感":50,"体态":40,"柔韧":30,"灵力":40,"声望":20,"媚骨":25}', ${FLOOR_D})`);
+    ok(low["资质"] === 85, "v79 下限：天灵根资质提议 70 → 抬到 85");
+    ok(low["敏感"] === 78, "v79 下限：敏感档「高」提议 50 → 抬到 78");
+    ok(low["体态"] === 82 && low["柔韧"] === 74, "v79 下限：玲珑体体态/柔韧提议 40/30 → 抬到 82/74");
+    ok(low["灵力"] === 70, "v79 下限：灵族灵力提议 40 → 抬到 70");
+    ok(low["声望"] === 55, "v79 下限：名望信号（圣女/焦点/献殷勤）声望提议 20 → 抬到 55");
+    ok(low["媚骨"] === 80, "v79 下限：魅力信号（魅魔/吸引力）媚骨提议 25 → 抬到 80（羞耻感「高」反推区间上限 47 压不住——有魅力信号时反推不生效）");
+    const mid = ev(`parseAiAttrs('{"资质":60,"敏感":30,"体态":50}', {rootGrade:"单灵根",sensitivity:"中",bodyType:"匀称",shame:"中",race:"人族",physique:"先天道体",persona:"性子温和的普通弟子。"})`);
+    ok(mid["资质"] === 76 && mid["敏感"] === 48 && mid["体态"] === 78, "v79 下限：单灵根资质→76、敏感「中」→48、先天道体体态→78");
+    /* 无信号回归：下限表为空、提议原样落值（与旧行为一致） */
+    ok(Object.keys(ev(`attrSignalFloors({rootGrade:"五灵根",sensitivity:"低",race:"人族",physique:"凡体",persona:"普通弟子"})`)).length === 0, "v79 下限：无信号 draft 的下限表为空");
+    const plain = ev(`parseAiAttrs('{"资质":60,"敏感":35,"声望":20,"媚骨":50,"体态":55}', {rootGrade:"三灵根",sensitivity:"低",bodyType:"匀称",shame:"中",race:"人族",physique:"凡体",persona:"性子温和的普通弟子。"})`);
+    ok(plain["资质"] === 60 && plain["敏感"] === 35 && plain["声望"] === 20 && plain["媚骨"] === 50 && plain["体态"] === 55, "v79 下限回归：无任何信号时提议原样落值（与旧行为一致）");
+
+    /* 每回合字数：默认注入行（软基准口径）垫在快照之后、玩家输入之前 */
+    ok(ev(`turnCharsLine(settings)`) === "本回合正文以约 800 字为基准，情节需要时可以超出，务必推进到一个完整的落点再收笔，不要在关键处半途截断（覆盖预设中其他字数说法）", "v79 字数：默认 800 注入行 = 出厂模板填 800（含「可以超出 / 完整的落点」软基准语义）");
+    const msgs1 = ev(`assembleMessages(settings, state, "继续走")`);
+    ok(msgs1[msgs1.length - 1].role === "user" && msgs1[msgs1.length - 2].role === "system" && msgs1[msgs1.length - 2].content.includes("约 800 字"), "v79 字数：注入行垫在玩家输入之前一位（状态快照之后）");
+    ev(`settings.turnChars = 1200;`);
+    const msgs2 = ev(`assembleMessages(settings, state, "继续走")`);
+    ok(msgs2[msgs2.length - 2].content.includes("约 1200 字"), "v79 字数：滑杆改 1200 → 注入行数字跟随（下一回合即生效）");
+    ev(`settings.turnCharsTpl = "这一回合写 {字数} 字上下，收好尾。";`);
+    ok(ev(`assembleMessages(settings, state, "继续走")`).slice(-2)[0].content === "这一回合写 1200 字上下，收好尾。", "v79 字数：改模板后注入用新文案、{字数} 被替换为滑杆值");
+    ev(`settings.turnCharsTpl = "";`);
+    const msgs4 = ev(`assembleMessages(settings, state, "继续走")`);
+    ok(msgs4[msgs4.length - 1].role === "user" && !msgs4.some(m => m.content.includes("字上下")) && !msgs4.some(m => m.content.includes("完整的落点")), "v79 字数：模板清空 → 不注入（关掉字数覆盖）");
+    ev(`settings.turnCharsTpl = DEFAULT_TURNCHARS_TPL; settings.turnChars = 800;`);
+    ok(ev(`turnCharsLine(settings)`).includes("约 800 字"), "v79 字数：模板填回出厂文案（恢复默认）→ 注入行回到默认口径");
+    const data = fs.readFileSync(__dirname + "/../js/data.js", "utf8");
+    const ui = fs.readFileSync(__dirname + "/../js/ui.js", "utf8");
+    ok(data.includes("每回合正文约 800 字") && data.includes("每回合正文约800字"), "v79 字数：内置文风/总规则里的 800 字本体未被改写（靠注入覆盖）");
+    ok(ui.includes('id="sys-turn-chars"') && ui.includes('id="sys-turn-chars-tpl"') && ui.includes('id="sys-turn-chars-reset"'), "v79 字数：API 设置区滑杆 + 模板框 + 恢复默认钮在位");
+    ok(ui.includes("settings.turnCharsTpl = DEFAULT_TURNCHARS_TPL"), "v79 字数：恢复默认把模板填回出厂文案");
+  }
+
+  /* ── 25) 游离异步异常清点 ── */
+  console.log("25) 游离异步异常");
   await new Promise(r => setTimeout(r, 30));
   ok(!strayErrors.some(e => e.includes("is not defined")), `无游离 ReferenceError（收集到 ${strayErrors.length} 条游离异常，均非未定义引用）`);
 
