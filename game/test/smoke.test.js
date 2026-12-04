@@ -444,8 +444,8 @@ function assertTurnSucceeded(snap, label) {
     ok(!css.includes("margin-top:23vh") && !css.includes("margin-top:32vh"), "v66：花带避让 margin 全撤（css 里再无 23vh/32vh 的 margin，feed 回普通上距）");
     ok(!css.includes("--band:23vh") && !css.includes("--band:32vh"), "v66：veil 的 --band 晕染层已删（纸面渐变全撤）");
     ok(!css.includes("mask-image:linear-gradient(180deg,transparent 0,#000 3.5vh"), "v66：feed 上下渐隐 mask 已连源头一并删除（不再靠后置覆盖摘除）");
-    ok(ui.includes('classList.toggle("paper-on"') && ui.includes('classList.toggle("pf2"'), "v63：renderStory 给 view/feed 打 paper-on/pf2 标（心魔劫中不打）");
-    ok(html.includes("?v=80") && !html.includes("?v=79"), "v80：index.html 引用统一 ?v=80");
+    ok(ui.includes('classList.remove("xinmo-on", "paper-on")') && ui.includes('classList.toggle("pf2"'), "v81（代 v63 打标断言）：renderStory 开头先无条件撤 xinmo-on/paper-on 再按 inXinmo 加回，pf2 标照旧（守护意图不变：纸面/心魔两套标分得清）");
+    ok(html.includes("?v=81") && !html.includes("?v=80"), "v81：index.html 引用统一 ?v=81");
   }
 
   /* ── 8) v65 真机热修：纸面不糊 / 拖得动 / 墨色接管 ── */
@@ -1082,7 +1082,7 @@ function assertTurnSucceeded(snap, label) {
     {
       const html = fs.readFileSync(__dirname + "/../index.html", "utf8");
       ok(!html.includes('id="story-loc">青云宗'), "v73 源码：剧情顶栏占位文本不再写死青云宗");
-      ok(!html.includes("?v=79") && (html.match(/\?v=80/g) || []).length === 7, "v80 源码：index.html 全部引用统一 ?v=80（恰 7 处）");
+      ok(!html.includes("?v=80") && (html.match(/\?v=81/g) || []).length === 7, "v81 源码：index.html 全部引用统一 ?v=81（恰 7 处）");
     }
   }
 
@@ -1972,8 +1972,71 @@ function assertTurnSucceeded(snap, label) {
     ok(ui.includes('id="sys-sub-extra"') && ui.includes("settings.subApiExtra = sxT.value"), "v80 源码：ui 设置框与存盘绑定在位");
   }
 
-  /* ── 26) 游离异步异常清点 ── */
-  console.log("26) 游离异步异常");
+  /* ── 26) v81：心魔劫深色配色泄漏回归——打标幂等（先撤后加）/ 劫毕必清 / 读档按真实状态 / 跨场不残留 / FX 出岔不带崩渲染 ── */
+  console.log("26) v81 深色配色泄漏回归（残留标必清 / 劫中照打 / tickXinmo 真判定后回纸面 / 跨地点跨日不复活 / 读档只认当下 active / FX 抛错渲染不中断）");
+  {
+    const { sandbox, document } = boot();
+    await arrange(sandbox, { stream: false });
+    const ev = code => vm.runInContext(code, sandbox);
+    const feedCls = () => document.querySelector("#story-feed").classList;
+    const viewCls = () => document.querySelector("#view-story").classList;
+    const wrapCls = () => document.querySelector("#story-bg-wrap").classList;
+
+    /* 泄漏复现（圆圆 13:55 真机截图那一幕）：不在劫中，feed/view 却预先挂着
+       上一劫残留的深色标——一次普通渲染必须全清回纸面 */
+    ev(`state.xinmo = { active: false, targetRealm: "", turns: 0, pendingNotes: [] };`);
+    document.querySelector("#story-feed").classList.add("xinmo-dark");
+    document.querySelector("#view-story").classList.add("xinmo-on");
+    document.querySelector("#view-story").classList.remove("paper-on");
+    ev(`renderStory();`);
+    ok(!feedCls().contains("xinmo-dark") && !viewCls().contains("xinmo-on") && viewCls().contains("paper-on") && wrapCls().contains("paper") && !wrapCls().contains("xinmo"),
+      "v81 泄漏回归：非劫中渲染先撤残留——xinmo-dark/xinmo-on 全清、paper-on 与纸面底回位");
+
+    /* 反向残留：劫中预挂 paper-on——渲染后必须摘净、深色三标齐 */
+    ev(`state.xinmo = { active: true, targetRealm: "筑基", turns: 1, pendingNotes: [] };`);
+    document.querySelector("#view-story").classList.add("paper-on");
+    ev(`renderStory();`);
+    ok(!viewCls().contains("paper-on") && viewCls().contains("xinmo-on") && feedCls().contains("xinmo-dark") && wrapCls().contains("xinmo"),
+      "v81 泄漏回归：劫中渲染摘净 paper-on、深色三标齐（wrap xinmo / view xinmo-on / feed xinmo-dark）");
+
+    /* 真判定链：劫中第 3 回合经 tickXinmo 判定落账（active 清零）后，
+       紧接着的落账渲染必须回纸面——胜负不论，只看 active 已清 */
+    ev(`state.xinmo.turns = 2; tickXinmo(state, { applied: [] }, true);`);
+    ok(ev(`state.xinmo.active`) === false, "v81 判定链：tickXinmo 满 3 回合当场判定、active 清零");
+    ev(`renderStory();`);
+    ok(!feedCls().contains("xinmo-dark") && !viewCls().contains("xinmo-on") && viewCls().contains("paper-on") && wrapCls().contains("paper"),
+      "v81 判定链：劫毕落账渲染回纸面配色（截图那一幕不再复现）");
+
+    /* 跨地点 + 跨日：换到截图里那个地点、推进一天再渲染，残留不得复活 */
+    ev(`state.location = "合欢宗 · 主峰灵眼洞天"; state.time.day += 1; renderStory();`);
+    ok(!feedCls().contains("xinmo-dark") && !viewCls().contains("xinmo-on"),
+      "v81 跨场：换地点跨日后渲染仍是纸面配色、无深色残留");
+
+    /* 读档口径：只认读出存档当下的 active——劫毕档首渲染即纸面、劫中档首渲染照打深色 */
+    ev(`state = ensureState(JSON.parse(JSON.stringify(state))); renderStory();`);
+    ok(!feedCls().contains("xinmo-dark"), "v81 读档：劫毕档经 ensureState 读出、首渲染无深色残留");
+    ev(`state.xinmo = { active: true, targetRealm: "金丹", turns: 0, pendingNotes: [] }; state = ensureState(JSON.parse(JSON.stringify(state))); renderStory();`);
+    ok(feedCls().contains("xinmo-dark") && viewCls().contains("xinmo-on"), "v81 读档：劫中档读出、首渲染照打深色标（劫中深色是本分）");
+    ev(`state.xinmo.active = false; renderStory();`);
+    ok(!feedCls().contains("xinmo-dark") && viewCls().contains("paper-on"), "v81 读档：劫中档出劫后渲染回纸面");
+
+    /* FX 出岔不带崩渲染：桩一个会抛错的 FX.setMood，renderStory 必须跑完
+       且打标正确（旧实现里 fxSyncMood 无守卫、又排在打标之前，一抛全盘皆输） */
+    const fxRes = ev(`(() => { window.FX = { setMood(){ throw new Error("fx boom"); } }; let err = ""; try{ renderStory(); }catch(e){ err = String(e && e.message || e); } delete window.FX; return err; })()`);
+    ok(fxRes === "" && !feedCls().contains("xinmo-dark") && viewCls().contains("paper-on"),
+      "v81 守卫：FX.setMood 抛错时 renderStory 照常跑完、配色标不错位");
+
+    /* 源码断言：单一事实源 + 先撤后加 + 旧后段打标已撤 + fxSyncMood 守卫 */
+    const ui81 = fs.readFileSync(__dirname + "/../js/ui.js", "utf8");
+    ok(ui81.includes("const inXinmo = !!(state.xinmo && state.xinmo.active);") && ui81.includes('classList.remove("xinmo-dark")') && ui81.includes('viewEl.classList.remove("xinmo-on", "paper-on")'),
+      "v81 源码：inXinmo 单一事实源 + 打标先无条件撤除在位");
+    ok(!ui81.includes("const paperOn = !(state.xinmo && state.xinmo.active);") && !ui81.includes('feed.classList.toggle("xinmo-dark"'),
+      "v81 源码：旧后段二次读状态的 toggle 打标已撤除（不再有第二个判定点）");
+    ok(ui81.includes("function fxSyncMood(){ try{"), "v81 源码：fxSyncMood 已加 try/catch 守卫");
+  }
+
+  /* ── 27) 游离异步异常清点 ── */
+  console.log("27) 游离异步异常");
   await new Promise(r => setTimeout(r, 30));
   ok(!strayErrors.some(e => e.includes("is not defined")), `无游离 ReferenceError（收集到 ${strayErrors.length} 条游离异常，均非未定义引用）`);
 
