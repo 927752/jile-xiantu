@@ -445,7 +445,7 @@ function assertTurnSucceeded(snap, label) {
     ok(!css.includes("--band:23vh") && !css.includes("--band:32vh"), "v66：veil 的 --band 晕染层已删（纸面渐变全撤）");
     ok(!css.includes("mask-image:linear-gradient(180deg,transparent 0,#000 3.5vh"), "v66：feed 上下渐隐 mask 已连源头一并删除（不再靠后置覆盖摘除）");
     ok(ui.includes('classList.remove("xinmo-on", "paper-on")') && ui.includes('classList.toggle("pf2"'), "v81（代 v63 打标断言）：renderStory 开头先无条件撤 xinmo-on/paper-on 再按 inXinmo 加回，pf2 标照旧（守护意图不变：纸面/心魔两套标分得清）");
-    ok(html.includes("?v=85") && !html.includes("?v=80"), "v85：index.html 引用统一 ?v=85");
+    ok(html.includes("?v=86") && !html.includes("?v=80"), "v86：index.html 引用统一 ?v=86");
   }
 
   /* ── 8) v65 真机热修：纸面不糊 / 拖得动 / 墨色接管 ── */
@@ -1082,7 +1082,7 @@ function assertTurnSucceeded(snap, label) {
     {
       const html = fs.readFileSync(__dirname + "/../index.html", "utf8");
       ok(!html.includes('id="story-loc">青云宗'), "v73 源码：剧情顶栏占位文本不再写死青云宗");
-      ok(!html.includes("?v=80") && (html.match(/\?v=85/g) || []).length === 7, "v85 源码：index.html 全部引用统一 ?v=85（恰 7 处）");
+      ok(!html.includes("?v=80") && (html.match(/\?v=86/g) || []).length === 7, "v86 源码：index.html 全部引用统一 ?v=86（恰 7 处）");
     }
   }
 
@@ -2217,8 +2217,37 @@ function assertTurnSucceeded(snap, label) {
     ok(allMsg.includes("十维：") && allMsg.includes("境界：") && allMsg.includes("起步来历"), "v85 首幕衔接：组装后的请求体含境界、十维数值与起步来历（全经快照）");
   }
 
-  /* ── 31) 游离异步异常清点 ── */
-  console.log("31) 游离异步异常");
+  /* ── 31) v86 对齐两修（引言左线钉规 / 带环按钮九宫格） ── */
+  console.log("31) v86 对齐两修（引言左线 / 带环按钮金环归正）");
+  {
+    const css = fs.readFileSync(__dirname + "/../css/style.css", "utf8");
+    const ui = fs.readFileSync(__dirname + "/../js/ui.js", "utf8");
+    /* 引言左线：四区引言同为裸 .hint、无横向内联偏移；钉规在位 */
+    ok(css.includes(".drawer-body .hint{margin-left:0;margin-right:0;padding-left:0}"), "v86 引言左线：.drawer-body .hint 横向边距钉规在位");
+    ok(ui.includes('if(!list.length) return `<p class="hint">四海风平'), "v86 引言左线：传闻空引言为裸 .hint（与各区同式同线）");
+    ok(ui.includes('if(!list.length) return `<p class="hint">信匣尚空'), "v86 引言左线：信匣空引言为裸 .hint");
+    ok(ui.includes('if(!list.length) return `<p class="hint">尚无留影'), "v86 引言左线：名场面空引言为裸 .hint");
+    ok(ui.includes('`<p class="hint">尚无录册'), "v86 引言左线：图鉴空引言为裸 .hint");
+    /* 带环按钮：九宫格切片与恒定边框厚在位 */
+    ok(css.includes('.btn-ok{border-image:url("../assets/ui/btn_confirm_a.png") 0 40 0 120 fill}'), "v86 金环：btn-ok 改九宫格切片（左 120 环幅 / 右 40 收尾）");
+    ok(css.includes('.btn-cancel{border-image:url("../assets/ui/btn_cancel_a.png") 0 40 0 120 fill}'), "v86 金环：btn-cancel 改九宫格切片");
+    ok(css.includes("border-width:0 13px 0 36px"), "v86 金环：边框厚恒定（左 36 / 右 13），环不随钮宽拉伸");
+    ok(css.includes(".modal .m-actions .btn-ok,.modal .m-actions .btn-cancel{padding:8px 4px"), "v86 金环：弹窗按钮排内距以高特异性压回（不再被 .m-actions button 的 10px 吃掉左距）");
+    const v86css = css.slice(css.indexOf("v86 · 对齐两修"));
+    ok(!v86css.includes("center/100% 100%"), "v86 金环：v86 段内再无整图 center/100% 100% 拉伸背景");
+    /* 算术：环近正圆（横/纵缩放差 ≤8%）、文字起点越过环右缘、窄屏双钮四字标签放得下 */
+    const sx = 36 / 120, sy = 47 / 148;
+    ok(Math.abs(sx - sy) / sy <= 0.08, `v86 金环算术：横向缩放 ${sx.toFixed(3)} 与纵向 ${sy.toFixed(3)} 相差 ≤8%（环近正圆）`);
+    ok(36 + 4 > 36 * 118 / 120, "v86 金环算术：文字起点（边框 36 + 内距 4 = 40px）越过环右缘（≈35.4px），首字不被压");
+    const btnW = (Math.min(0.9 * 360, 400) - 84 - 9) / 2;
+    ok(btnW - 36 - 13 - 8 >= 4 * 14.4, `v86 金环算术：360 宽视口双钮（每钮 ${btnW.toFixed(1)}px）文字区 ≥ 四字标签（57.6px），不换行不撑高`);
+    /* 长标签弹窗（去填 API 设置）改纵排全宽 */
+    ok(ui.includes('<div class="m-actions stack"><button class="btn-cancel" data-close>先逛逛</button>'), "v86 金环：API 引导弹窗按钮纵排全宽（长标签不再挤双钮）");
+    ok(css.includes(".m-actions.stack{flex-direction:column}"), "v86 金环：.m-actions.stack 纵排规则在位");
+  }
+
+  /* ── 32) 游离异步异常清点 ── */
+  console.log("32) 游离异步异常");
   await new Promise(r => setTimeout(r, 30));
   ok(!strayErrors.some(e => e.includes("is not defined")), `无游离 ReferenceError（收集到 ${strayErrors.length} 条游离异常，均非未定义引用）`);
 
