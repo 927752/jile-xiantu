@@ -2,6 +2,7 @@
    v49（2026-12-03）约定写死：本文件自本轮起定名 ui.js，后续轮次直接改此
    文件、不再逐轮复制改名；缓存版本号靠 index.html 的统一 ?v= 每轮 +1。
    下方历轮版本头注释保留为变更沿革，不得删。 */
+/* ui81（2026-12-04）：v81 紧急修——心魔劫深色配色泄漏到普通剧情（圆圆真机截图实锤：合欢宗·主峰灵眼洞天第 26 回合、不在劫中，正文却是 v78 的暖白字压在浅色底图上几乎看不见）。根因：renderStory 的底图切换与配色打标是两处独立读 state.xinmo.active，打标点又在本函数后段、与底图段之间隔着 fxSyncMood 外呼——打标不是单一幂等点，任一次渲染没跑完（真机 WebView 里图层/FX 出岔即可中断），上一劫渲染留在 feed 上的 xinmo-dark 就残留下来；劫毕底图已回纸面（底图层无图时还会透出 #app 的 main_bg），而 .story-feed.xinmo-dark 的 p 层规则是直接命中声明、盖过纸面靠继承的墨色，于是题头已回纸面色、正文仍是暖白。修法（只动呈现判定，不动配色值/版式/心魔机制）：① 唯一事实源 inXinmo 在 renderStory 开头只读一次，打标前置到函数最前——view 的 paper-on/xinmo-on 与 feed 的 xinmo-dark 一律先无条件撤除、再按当下状态加回（幂等，残留无从产生）；底图段改读同一 inXinmo，不再各读一次。② fxSyncMood 本体加 try/catch 守卫：氛围层出岔绝不许带崩任何渲染。其余逻辑与 ui80 一致 */
 /* ui80（2026-12-04）：v80 委托实时刷新（圆圆原话：「给系统委托任务那做一个实时刷新，根据现在的剧情就刷新，他可能会布置的任务」）——任务面板「系统委托」区加「刷新委托」钮（data-act=q-refresh）：点击经 refreshQuestsManually 请副 API 照当前剧情上下文（engine.buildQuestRefreshMessages，与每日自动拟稿同源：地点/宗门/近期剧情/在场 NPC/境界/防重复清单）现拟一版，engine.applyQuestRefresh 落账——只换未接的委托池（日常/周常里没点过「去完成」的，!openedOnce），已着手的、剧情际遇委托、主线纹丝不动，构成照换（撤几条日常补几条日常），奖励仍由代码按风味定。免费、无次数限制；questRefreshBusy 在途锁 + 按钮 disabled 双保险防连点；没配副 API、没有可换的、调用失败或解析不出合格委托，都给可见 toast 且旧列表整张保留、绝不清空；换成后清掉自动拟稿待办 pendingGen（手动已接管）、走 saveToSlot 落自动存档、面板原地重渲染。⑥ 副 API 附加指令 settings.subApiExtra（API 设置区多行文本框、默认空、说明小字「生成委托时附加，留空则无」）：只接入委托生成——engine.questExtraSuffix 只在 buildQuestGenMessages（自动拟稿含首填）/ buildQuestRefreshMessages（手动刷新）/ buildStoryQuestMessages（剧情委托）拼系统词时，非空才把玩家亲笔附在生成指令末尾，空时拼出的提示词与旧版逐字一致；摘要/人设/传闻/信件/钩子/补票/定数等其他副 API 杂活一律不带；跟配置导出走、照旧只剥密钥。其余逻辑与 ui79 一致 */
 /* ui79（2026-12-04）：v79 自选图包（与 v78 一起部署）——① NPC 自定义头像：NPC 档案卡加「换一张（池内轮换）/ 换成我的图 / 恢复池图」三钮，传图与主角同管线（compressNpcImage：canvas 压缩 ≤512px、存 npc.portraitCustom，跟存档与导出走）；各处头像（档案卡 / 剧情说话人行 / 契约 / 心声）统一走 npcPortrait()——自定义优先于池图。② 剧情底图自选（替纸面二）：设置「剧情底图」改 纸面一 / 自选，storyBg=2 语义转作自选（存量不改值、自动迁移）；自选槽没传图默认用梅枝图（data.STORY_BG3 = assets/story_bg3.webp），传了以 settings.customStoryBg 为准（compressBgImage：长边 ≤1440 压缩、跟配置导出走，导出照旧只剥密钥），设置里带上传口与「恢复梅枝图」；renderStory 自选时内联挂图、版式走纸面一口径（全幅 / 无糊化 / 无渐变、不打 pf2 花带标）。纸面二 story_bg2.webp 文件保留在仓库、代码不再引用。③ 心魔劫底图自选：settings.customXinmoBg 传了替 xinmo2 当劫中底图，v78 深色配色照常套用；没传用 xinmo2；设置旁一行小字提示「渡劫底图宜深色」，不做自动判断。④ 开局数值信号下限（data.attrSignalFloors + clampAttrsToBands）：顶格信号（天灵根/混沌灵根 资质≥85、单灵根 ≥76；敏感高 ≥78/中 ≥48；玲珑体 体态≥82·柔韧≥74、其他体态类体质词 体态≥78；灵族 灵力≥70；名望信号 声望≥55；魅力信号 媚骨≥80 且不再被羞耻感反推压低）——AI 提议低于下限抬到下限，仍受绝对上限约束；关键词表在 data.js 可增删，判定只认玩家自选定性与自写文本。⑤ 每回合字数可调：API 设置区加滑杆 settings.turnChars（300–1600 步进 100、默认 800）+ 可编辑注入模板 settings.turnCharsTpl（{字数} 占位、带「恢复默认」、清空 = 不注入）；发送时 engine.assembleMessages 在快照之后、玩家输入之前注入一行覆盖预设字数说法（软基准口径：可以超出、收在完整落点），内置总规则/默认文风的 800 字本体不改。其余逻辑与 ui78 一致 */
 /* ui77（2026-12-04）：v77 剧情滚动定位修正（圆圆真机反馈：每回合生成完画面坠到最后一个字、还得自己往前翻到刚生成那段的开头）——三件：① 生成中跟随改「贴底才跟」：paintStream 每块先量 feedNearBottom（距底 ≤ STREAM_FOLLOW_PX=120 才算贴底），贴底才跟随尾部滚动，玩家已往上翻走就不拽回底部；② 落账定位到新正文开头：doTurn 成功落账后 renderStory 改走 {keepScroll}（renderStory 新增 opts，默认仍落底——首次进剧情页开老存档的初始定位维持现状），再由 positionFeedAtTurn 按本回合正文条目的 sid 找到 .turn 元素、turnScrollTarget 纯函数算目标（元素顶部对齐阅读区顶部下 TURN_ANCHOR_GAP=12 处），平滑滚过去顺着往下读；正文短、开头与底部本就同屏时目标经钳制自然落底（atBottom 直落、不做无谓跳动）。普通回合/重试/重演/v68 补票回合/v76 开局首幕凡 doTurn 成功落账都走同一定位（定位点是正文开头、不是其后的选项）。③ 失败回合不定位到正文头：catch 里 renderStory 同走 keepScroll，只由 ensureFeedNoteVisible 把失败注记以最小滚动送进视口（在底部就滚到注记、已在视口内不动）。阅读区既有口径（选项在流内/虚线/首字放大等）一律未动。其余逻辑与 ui76 一致 */
@@ -113,7 +114,7 @@ function fxMoodNow(){
   if(img === "loc_yunmeng" || cat === "水") return "rain";
   return "gate";
 }
-function fxSyncMood(){ if(window.FX && FX.setMood) FX.setMood(fxMoodNow()); }
+function fxSyncMood(){ try{ if(window.FX && FX.setMood) FX.setMood(fxMoodNow()); }catch(e){} }   /* v81：氛围层出岔绝不许带崩调用方的渲染（renderStory 的配色打标曾排在它后面） */
 function showView(id){
   ["#view-home","#view-create","#view-story","#view-intro"].forEach(v => $(v).classList.add("hidden"));
   $(id).classList.remove("hidden");
@@ -843,6 +844,18 @@ function renderStory(opts){
 if(!state) return;
 $("#story-loc").textContent = state.location;
 $("#story-time").textContent = fmtTime(state.time) + ` · 第 ${state.turn} 回合`;
+/* v81：深色配色打标前置 + 幂等（根因见文件头 ui81 注）——唯一事实源
+   inXinmo 只在此读一次 state.xinmo.active；view 的 paper-on/xinmo-on 与
+   feed 的 xinmo-dark 一律先无条件撤除、再按当下状态加回，且赶在底图
+   切换与 fxSyncMood 之前落定。此前打标点在本函数后段、与底图段两处
+   各读一次状态，任一次渲染没跑完，上一劫的 xinmo-dark 就残留在 feed
+   上：劫毕底图回了纸面、正文仍是暖白（圆圆真机截图实锤）。 */
+const inXinmo = !!(state.xinmo && state.xinmo.active);
+const paperOn = !inXinmo;
+const viewEl = $("#view-story");
+if(viewEl){ viewEl.classList.remove("xinmo-on", "paper-on"); viewEl.classList.add(inXinmo ? "xinmo-on" : "paper-on"); }
+const feedMarkEl = $("#story-feed");
+if(feedMarkEl){ feedMarkEl.classList.remove("xinmo-dark"); if(inXinmo) feedMarkEl.classList.add("xinmo-dark"); }
 /* v14 地点全屏背景（无专属图/分类图时按分类兜底，再无则回退主背景）；
    无剧情文字时清晰呈现，有文字呈现/输出中则渐变虚化；点背景可切换偷看原图 */
 const bgWrap = $("#story-bg-wrap"), bgEl = $("#story-bg");
@@ -861,7 +874,7 @@ if(storyBgLoc !== state.location){ storyBgLoc = state.location; storyBgPeek = fa
    梅枝图（STORY_BG3）、传了用 settings.customStoryBg，均内联挂图、版式
    走 paper1 口径；劫中底图也可自选（settings.customXinmoBg 替 xinmo2）。
    下方 v63 段注里「纸面二」云云为当年口径，类名 pf2/pf2w 自本轮恒不打。 */
-const xinmoOn = !!(state.xinmo && state.xinmo.active);
+const xinmoOn = inXinmo;   /* v81：与开头打标共用同一事实源，不再各读一次 */
 if(xinmoOn){
 /* v79：劫中底图可自选——settings.customXinmoBg 传了就用玩家的图当劫境
    底（v78 深色配色照常套用），没传用默认 xinmo2 */
@@ -896,11 +909,9 @@ const feed = $("#story-feed");
    中不打标，剧情页回到 v62 以前的老口径（心魔图 + 在流顶栏）
    v78：劫中改打深色标——view 挂 xinmo-on、feed 挂 xinmo-dark（style.css
    v78 段据此翻配色，版式不动）；paper-on/pf2 仍只属纸面，劫中照旧不打 */
-const viewEl = $("#view-story");
-const paperOn = !(state.xinmo && state.xinmo.active);
-if(viewEl) viewEl.classList.toggle("paper-on", paperOn);
-if(viewEl) viewEl.classList.toggle("xinmo-on", !paperOn);
-feed.classList.toggle("xinmo-dark", !paperOn);
+/* v81：paper-on / xinmo-on / xinmo-dark 三标已在本函数开头按 inXinmo 幂等
+   落定（先无条件撤除、再按当下状态加回），此处不再重复打标——旧打标点
+   就在本行，心魔劫深色泄漏的残留正出在这里（见文件头 ui81 注） */
 /* v79：pf2 花带避让本是纸面二专属（其实测花带下沿更深）；纸面二退役、
    自选（含梅枝默认）走纸面一口径，pf2/pf2w 自此恒不打——toggle 调用
    保留，将来若有新底图需要花带避让，改回这里的条件即可 */
