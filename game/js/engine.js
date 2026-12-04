@@ -1779,8 +1779,19 @@ function questContextText(st){
     noRepeat.length ? `不要重复（这些标题最近出过或正在进行，换新花样）：${noRepeat.join("、")}` : ""
   ].filter(Boolean).join("\n");
 }
-function buildQuestGenMessages(st, wantWeekly){
-  const sys = QUEST_GEN_SYSTEM_PROMPT + "\n口味引导（务必照办，但这是倾斜不是禁令，各档都可以出）：\n" + acceptGuidanceText(st);
+/* ─────────── v80：副 API 附加指令（settings.subApiExtra） ───────────
+   玩家在 API 设置亲笔的多行文本，只给委托生成用：非空时由本函数拼成
+   后缀、附在生成指令（系统词）末尾；字段空/缺失/传进来的不是设置对象
+   时回空串——拼出的提示词与旧版逐字一致。接入面只有委托生成的三个
+   拼装口（buildQuestGenMessages / buildQuestRefreshMessages /
+   buildStoryQuestMessages）；摘要、人设小传、传闻、来信、灵感、补票、
+   定数等其他副 API 杂活的提示词不经此手，一律不带。 */
+function questExtraSuffix(settings){
+  const x = settings && typeof settings.subApiExtra === "string" ? settings.subApiExtra.trim() : "";
+  return x ? "\n玩家附加指令（照办）：\n" + x : "";
+}
+function buildQuestGenMessages(st, wantWeekly, settings){
+  const sys = QUEST_GEN_SYSTEM_PROMPT + "\n口味引导（务必照办，但这是倾斜不是禁令，各档都可以出）：\n" + acceptGuidanceText(st) + questExtraSuffix(settings);
   const ask = "请拟 3 条日常委托" + (wantWeekly ? "，外加 1 条周常委托（周常更郑重些，行首标「周常」）。" : "。");
   return [ { role:"system", content: sys }, { role:"user", content: questContextText(st) + "\n\n" + ask } ];
 }
@@ -1848,6 +1859,52 @@ function applyGeneratedQuests(st, list){
   return added;
 }
 
+/* ─────────── v80：手动刷新委托（玩家在任务面板亲手触发的实时重拟） ───────────
+   圆圆原话：「给系统委托任务那做一个实时刷新，根据现在的剧情就刷新，
+   他可能会布置的任务」。本轮只是把 v44 的「生成时机」开放给玩家手动
+   触发，任务系统其他规则一律不动（副 API 拟稿、奖励代码定、不强制接取、
+   无惩罚、口味软调频照旧）。
+   可换的只有「未接的委托池」：日常/周常里还没点过「去完成」的
+   （!openedOnce）。已着手的（openedOnce）、剧情际遇委托（kind:"story"）、
+   主线（MAIN_TRIGGERS / mainClaimed / questStep，本就不在 active 里）
+   纹丝不动。构成照换：撤下几条日常就补几条日常、周常同理。 */
+function refreshableQuests(st){
+  if(!st || !st.quests || !Array.isArray(st.quests.active)) return [];
+  return st.quests.active.filter(q => (q.kind === "daily" || q.kind === "weekly") && !q.openedOnce);
+}
+/* 刷新提示词：与每日自动拟稿同源——同一套系统词、同一份剧情上下文
+   （questContextText：地点/宗门/近期剧情/在场 NPC/境界与声望/防重复清单，
+   清单本就含进行中任务的标题，不会重复题材）、同一段口味引导；只把
+   「拟几条」换成玩家当面要换的构成。 */
+function buildQuestRefreshMessages(st, nDaily, nWeekly, settings){
+  const sys = QUEST_GEN_SYSTEM_PROMPT + "\n口味引导（务必照办，但这是倾斜不是禁令，各档都可以出）：\n" + acceptGuidanceText(st) + questExtraSuffix(settings);
+  const ask = "主角当面请系统000 把还没接的委托换一批：请照上面的处境现拟 " + Math.max(0, nDaily | 0) + " 条日常委托"
+    + (nWeekly > 0 ? "，外加 " + (nWeekly | 0) + " 条周常委托（周常更郑重些，行首标「周常」）" : "") + "。";
+  return [ { role:"system", content: sys }, { role:"user", content: questContextText(st) + "\n\n" + ask } ];
+}
+/* 刷新落账：list 为空（调用失败由界面层拦下、或解析不出一条合格的）回 0、
+   旧列表整张不动；否则先撤下可换的，再按原构成补新——落账走
+   generatedQuestObj（奖励仍由代码按风味定、标题记进防重复清单），
+   AI 给不够的缺口由固定表补齐（与 applyGeneratedQuests 的回落口径一致）。
+   返回实际补上的条数（>0 才算换成）。 */
+function applyQuestRefresh(st, list){
+  if(!st || !st.quests || !Array.isArray(list) || !list.length) return 0;
+  const old = refreshableQuests(st);
+  if(!old.length) return 0;
+  const wantD = old.filter(q => q.kind === "daily").length;
+  const wantW = old.filter(q => q.kind === "weekly").length;
+  const oldIds = new Set(old.map(q => q.qid));
+  st.quests.active = st.quests.active.filter(q => !oldIds.has(q.qid));
+  let added = 0, nd = 0, nw = 0;
+  for(const g of list){
+    if(g.kind === "daily" && nd < wantD){ st.quests.active.push(generatedQuestObj(st, g)); nd++; added++; }
+    else if(g.kind === "weekly" && nw < wantW){ st.quests.active.push(generatedQuestObj(st, g)); nw++; added++; }
+  }
+  while(nd < wantD){ st.quests.active.push(makeQuest(st, "daily")); nd++; added++; }
+  while(nw < wantW){ st.quests.active.push(makeQuest(st, "weekly")); nw++; added++; }
+  return added;
+}
+
 /* ─────────── v44：剧情委托（软触发，与日常同走生成通道） ───────────
    江湖里的事自己找上门：新结识的人、新抵达的地点、闹大的传闻偶发引出
    一条。门控在此（同时只挂一条、至少隔两天），概率与调用在界面层。 */
@@ -1869,9 +1926,9 @@ function storyTriggerText(st, trigger){
   if(trigger.kind === "rumor") return `际遇：江湖传闻——${trigger.text || ""}。主角现身在 ${st.location}。`;
   return "";
 }
-function buildStoryQuestMessages(st, trigger){
+function buildStoryQuestMessages(st, trigger, settings){
   return [
-    { role:"system", content: STORY_QUEST_SYSTEM_PROMPT + "\n口味引导（倾斜不是禁令）：\n" + acceptGuidanceText(st) },
+    { role:"system", content: STORY_QUEST_SYSTEM_PROMPT + "\n口味引导（倾斜不是禁令）：\n" + acceptGuidanceText(st) + questExtraSuffix(settings) },
     { role:"user", content: questContextText(st) + "\n\n" + storyTriggerText(st, trigger) }
   ];
 }
