@@ -445,7 +445,7 @@ function assertTurnSucceeded(snap, label) {
     ok(!css.includes("--band:23vh") && !css.includes("--band:32vh"), "v66：veil 的 --band 晕染层已删（纸面渐变全撤）");
     ok(!css.includes("mask-image:linear-gradient(180deg,transparent 0,#000 3.5vh"), "v66：feed 上下渐隐 mask 已连源头一并删除（不再靠后置覆盖摘除）");
     ok(ui.includes('classList.remove("xinmo-on", "paper-on")') && ui.includes('classList.toggle("pf2"'), "v81（代 v63 打标断言）：renderStory 开头先无条件撤 xinmo-on/paper-on 再按 inXinmo 加回，pf2 标照旧（守护意图不变：纸面/心魔两套标分得清）");
-    ok(html.includes("?v=81") && !html.includes("?v=80"), "v81：index.html 引用统一 ?v=81");
+    ok(html.includes("?v=85") && !html.includes("?v=80"), "v85：index.html 引用统一 ?v=85");
   }
 
   /* ── 8) v65 真机热修：纸面不糊 / 拖得动 / 墨色接管 ── */
@@ -918,9 +918,9 @@ function assertTurnSucceeded(snap, label) {
 
     /* 提示词：人设全文 + 定性项 + 逐项区间与锚点 + 只回 JSON 的硬要求 */
     const msgText = ev('(() => { const d = { persona:"性子清冷的剑修", sex:"女", bodyType:"纤细", rootGrade:"天灵根", sensitivity:"高", shame:"低", orientation:"喜欢男性" }; return buildAttrGenMessages(d, personaSourceText(d)).map(m => m.content).join(" "); })()');
-    ok(msgText.includes("根骨定数师") && msgText.includes("性子清冷的剑修"), "v72 提示词：身份与人设全文在位");
+    ok(msgText.includes("角色数值拟定人") && msgText.includes("性子清冷的剑修"), "v72→v85 提示词（玩家定稿）：身份与人设全文在位");
     ok(msgText.includes("天灵根") && msgText.includes("喜欢男性"), "v72 提示词：已选定性项（品级/性取向等）随信递出");
-    ok(msgText.includes("66–92") && msgText.includes("只输出一个 JSON 对象"), "v72 提示词：逐项区间在位、只许回一个 JSON 对象不许夹带文字");
+    ok(msgText.includes("只输出一个 JSON") && msgText.includes("不要任何解释文字") && msgText.includes("\"startRealm\"") && msgText.includes("不许全员中间值"), "v85 提示词定稿：严格 JSON 格式（attrs+startRealm+reason）、逐项基调口径在位（区间钳制仍在解析后由代码执行）");
 
     /* 解析 + 钳制：合法 JSON 原样落值、越界逐项 clamp、垃圾回 null、夹带文字能抠出对象 */
     const D = '{rootGrade:"天灵根",sensitivity:"高",bodyType:"纤细",shame:"低"}';
@@ -954,7 +954,7 @@ function assertTurnSucceeded(snap, label) {
     sandbox.fetch = async (url, opts) => {
       calls++;
       lastBody = (opts && opts.body) || "";
-      if (lastBody.includes("根骨定数师")) return jsonResponse({ choices: [{ message: { content: attrReply } }] });
+      if (lastBody.includes("角色数值拟定人")) return jsonResponse({ choices: [{ message: { content: attrReply } }] });
       return jsonResponse({ choices: [{ message: { content: FULL } }] });
     };
     ev("pendingAttrs = rollAttributes(readCardDraft())");
@@ -1082,7 +1082,7 @@ function assertTurnSucceeded(snap, label) {
     {
       const html = fs.readFileSync(__dirname + "/../index.html", "utf8");
       ok(!html.includes('id="story-loc">青云宗'), "v73 源码：剧情顶栏占位文本不再写死青云宗");
-      ok(!html.includes("?v=80") && (html.match(/\?v=81/g) || []).length === 7, "v81 源码：index.html 全部引用统一 ?v=81（恰 7 处）");
+      ok(!html.includes("?v=80") && (html.match(/\?v=85/g) || []).length === 7, "v85 源码：index.html 全部引用统一 ?v=85（恰 7 处）");
     }
   }
 
@@ -2029,14 +2029,196 @@ function assertTurnSucceeded(snap, label) {
     /* 源码断言：单一事实源 + 先撤后加 + 旧后段打标已撤 + fxSyncMood 守卫 */
     const ui81 = fs.readFileSync(__dirname + "/../js/ui.js", "utf8");
     ok(ui81.includes("const inXinmo = !!(state.xinmo && state.xinmo.active);") && ui81.includes('classList.remove("xinmo-dark")') && ui81.includes('viewEl.classList.remove("xinmo-on", "paper-on")'),
-      "v81 源码：inXinmo 单一事实源 + 打标先无条件撤除在位");
+      "v85 源码：inXinmo 单一事实源 + 打标先无条件撤除在位");
     ok(!ui81.includes("const paperOn = !(state.xinmo && state.xinmo.active);") && !ui81.includes('feed.classList.toggle("xinmo-dark"'),
-      "v81 源码：旧后段二次读状态的 toggle 打标已撤除（不再有第二个判定点）");
-    ok(ui81.includes("function fxSyncMood(){ try{"), "v81 源码：fxSyncMood 已加 try/catch 守卫");
+      "v85 源码：旧后段二次读状态的 toggle 打标已撤除（不再有第二个判定点）");
+    ok(ui81.includes("function fxSyncMood(){ try{"), "v85 源码：fxSyncMood 已加 try/catch 守卫");
   }
 
-  /* ── 27) 游离异步异常清点 ── */
-  console.log("27) 游离异步异常");
+  /* ── 27) v82：面板体检——单份渲染 / 重渲染仍单份 / 弹窗九宫格源码 ── */
+  console.log("27) v82 面板体检（宗门档案/仙府/信匣/物品卡单份渲染 + 弹窗框九宫格）");
+  {
+    const { sandbox, document } = boot();
+    await arrange(sandbox, { stream: false });
+    const ev = code => vm.runInContext(code, sandbox);
+    const count = (hay, needle) => (hay.split(needle).length - 1);
+    const modalHtml = () => document.querySelector("#modal-body").innerHTML;
+
+    /* 宗门档案弹窗：开两次，标题/档案卡/按钮排恒单份 */
+    ev(`openSectLore();`);
+    const lore1 = modalHtml();
+    ev(`openSectLore();`);
+    const lore2 = modalHtml();
+    ok(count(lore2, "宗门档案") >= 1 && count(lore2, 'class="m-actions"') === 1 && lore1 === lore2, "v82 宗门档案：重开两次内容一致、按钮排单份（无双份渲染）");
+    ok(count(lore2, 'class="lore-head"') === 1 && count(lore2, 'class="lore-intro"') === 1, "v82 宗门档案：档案卡单份（lore-head/lore-intro 各一）");
+
+    /* 物品卡：开两次，按钮排与流转记录单份 */
+    ev(`addItem(state, { name: "抽奖券" }, "任务奖励");`);
+    ev(`(() => { const it = state.inventory.find(i => i.name === "抽奖券"); openItemCard(it.iid); })();`);
+    const card1 = modalHtml();
+    ev(`(() => { const it = state.inventory.find(i => i.name === "抽奖券"); openItemCard(it.iid); })();`);
+    const card2 = modalHtml();
+    ok(count(card2, 'class="m-actions"') === 1 && count(card2, "流转记录") === 1 && card1 === card2, "v82 物品卡：重开两次内容一致、按钮排单份、在卡内（.m-actions 恒一份）");
+
+    /* 信匣弹窗：开两次，信纸/回信区/按钮排单份 */
+    ev(`state.letters = [{ id: "lt1", name: "沈清寒", date: "仙历1年正月2日", text: "见字如面。", read: true, replied: false }]; openLetter("lt1");`);
+    const let1 = modalHtml();
+    ev(`openLetter("lt1");`);
+    const let2 = modalHtml();
+    ok(count(let2, 'class="letter-body"') === 1 && count(let2, 'id="letter-reply-text"') === 1 && count(let2, 'class="m-actions"') === 1 && let1 === let2, "v82 信匣：重开两次信纸/回信区/按钮排恒单份");
+
+    /* 仙府面板：开两次，九宫格与各文字区单份 */
+    ev(`openPanel("cave");`);
+    const cave1 = document.querySelector("#drawer-body").innerHTML;
+    ev(`openPanel("cave");`);
+    const cave2 = document.querySelector("#drawer-body").innerHTML;
+    ok(count(cave2, 'class="cave-grid"') === 1 && count(cave2, "cave-cell") === 9 && count(cave2, "图鉴 · 造化") === 1 && count(cave2, "江湖传闻") === 1 && cave1 === cave2, "v82 仙府：重开两次九宫格（9 格）与文字区恒单份");
+
+    /* 源码：弹窗已九宫格化、旧整幅拉伸规则已撤 */
+    const css = fs.readFileSync(__dirname + "/../css/style.css", "utf8");
+    ok(css.includes('border-image:url("../assets/ui/07_system_message_popup.png") 27% 8% 16% 8% fill'), "v82 源码：.modal 改 border-image 九宫格（切片 27/8/16/8 + fill），框厚恒定不压字");
+    ok(!css.includes('.modal{background:url("../assets/ui/07_system_message_popup.png") center/100% 100%'), "v82 源码：.modal 旧整幅 100% 100% 拉伸规则已撤除");
+    ok(css.includes(".cave-cell{overflow:hidden}") && css.includes("#letter-reply-text{box-sizing:border-box}"), "v82 源码：仙府瓷砖防溢出 + 回信框 box-sizing 加固在位");
+  }
+
+  /* ── 28) v83：物品识别重做 ── */
+  console.log("28) v83 物品识别（无关键词猜类 / 文书 / 携带栏硬闸 / 存量迁移）");
+  {
+    const { sandbox } = boot();
+    await arrange(sandbox, { stream: false });
+    const ev = code => vm.runInContext(code, sandbox);
+
+    const noGuess = ev(`classifyItem("素女百花春宴帖", {})`);
+    ok(noGuess.cat === "杂物" && noGuess.slot === "", "v83 分类：无申报的春宴帖落中性杂物（不再按「百花」猜花草）");
+    const doc = ev(`classifyItem("素女百花春宴帖", { cat: "文书", tags: ["雅致"], grade: "珍品", desc: "合欢宗春宴的请柬" })`);
+    ok(doc.cat === "文书" && doc.slot === "" && doc.desc.includes("请柬"), "v83 分类：AI 申报文书 → 落文书、不可穿戴、来历照申报");
+    const bad = ev(`classifyItem("某件东西", { cat: "不存在的类", slot: "佩" })`);
+    ok(bad.cat === "杂物" && bad.slot === "", "v83 分类：申报不合规 → 落杂物、穿戴申报不算数");
+    const sword = ev(`classifyItem("青锋长剑", { cat: "法器" })`);
+    ok(sword.cat === "法器" && sword.slot === "weapon", "v83 分类：法器由类别入器位（不是因为名字带剑）");
+
+    /* 结算行：来历随结算块解析、分类落账 */
+    ev(`(() => { const r = { applied: [], errors: [] }; applySettleLine(state, "物品+极北论剑帖（文书·雅致，珍品，来历：极北剑会论剑的请帖）", r); })();`);
+    const lp = ev(`state.inventory.find(i => i.name === "极北论剑帖")`);
+    ok(!!lp && lp.cat === "文书" && lp.slot === "" && lp.desc.includes("请帖"), "v83 结算：论剑帖按申报落文书（不再进器位）、来历入档");
+    const wearTry = ev(`wearItem(state, state.inventory.find(i => i.name === "极北论剑帖").iid)`);
+    ok(wearTry.ok === false && wearTry.msg.includes("文书"), "v83 硬闸：文书点穿戴被拒并给可见原因");
+    ev(`(() => { const r = { applied: [], errors: [] }; applySettleLine(state, "物品+寒铁剑（法器·锋锐，珍品，来历：蜀山寒铁所铸）", r); })();`);
+    /* 穿戴正路单独用新档验：本套件前段有把 Math.random 钉死的段落（宿主 Math
+       被污染，后续沙箱 iid 随机后缀恒同值），同毫秒连加两件会 iid 相撞——
+       与本断言无关，隔离验证 */
+    const wearOk = ev(`(() => { const st2 = newGameState(JSON.parse(JSON.stringify(state.card))); addItem(st2, { name: "寒铁剑", cat: "法器" }, "测试"); const it = st2.inventory.find(i => i.name === "寒铁剑"); return wearItem(st2, it.iid); })()`);
+    ok(wearOk.ok === true && wearOk.slot === "weapon", "v83 硬闸：法器可正常入器位");
+
+    /* 存量迁移：携带栏里的花草自动卸下、误归类的帖重归文书、正经佩件不误伤 */
+    const mig = ev(`(() => {
+      const st = JSON.parse(JSON.stringify(state));
+      st.inventory = [{ iid: "m1", name: "极北论剑帖", cat: "法器", tags: [], grade: "珍品", desc: "一件法器", count: 1, history: [] }];
+      st.worn = { clothes: null, pendant: { iid: "m2", name: "流苏玉佩", cat: "饰品", tags: [], grade: "珍品", desc: "", count: 1, history: [] },
+        accessory: { iid: "m3", name: "凝露草", cat: "花草", tags: [], grade: "良品", desc: "", count: 1, history: [] }, weapon: null };
+      delete st.expRescaled85;
+      const out = ensureState(st);
+      return { inv: out.inventory, worn: out.worn };
+    })()`);
+    ok(mig.inv.some(i => i.name === "极北论剑帖" && i.cat === "文书"), "v83 迁移：库存论剑帖（旧误归法器）重归文书");
+    ok(mig.worn.accessory === null && mig.inv.some(i => i.name === "凝露草"), "v83 迁移：携带栏里的花草自动卸回背包");
+    ok(!!mig.worn.pendant && mig.worn.pendant.name === "流苏玉佩", "v83 迁移：正经佩件（流苏玉佩）仍在佩位、不误伤");
+
+    /* 源码：关键词词典已删、协议带分类格式 */
+    const data = fs.readFileSync(__dirname + "/../js/data.js", "utf8");
+    const eng = fs.readFileSync(__dirname + "/../js/engine.js", "utf8");
+    ok(!data.includes("const KEYWORD_CAT") && !eng.includes("KEYWORD_CAT"), "v83 源码：名字关键词词典已删除（data/engine 均无）");
+    ok(data.includes("物品分类（随结算一并申报") && data.includes("文书"), "v83 源码：结算协议（锁定条目）带分类格式说明与文书类");
+  }
+
+  /* ── 29) v84：欢愉出口 ── */
+  console.log("29) v84 欢愉出口（欢愉抽 / 欢愉兑换 / 累计不动）");
+  {
+    const { sandbox } = boot();
+    await arrange(sandbox, { stream: false });
+    const ev = code => vm.runInContext(code, sandbox);
+
+    ev(`state.joy = 100; state.joyTotal = 500;`);
+    const ex1 = ev(`exchangeJoy(state, "抽奖券")`);
+    ok(ex1.ok === true && ev(`state.joy`) === 85 && ev(`state.joyTotal`) === 500, "v84 兑换：抽奖券扣 15 欢愉（100→85）、累计 500 不动");
+    ok(ev(`state.inventory.filter(i => i.name === "抽奖券").reduce((s, i) => s + i.count, 0)`) === 1, "v84 兑换：抽奖券经发物通道入包");
+    ok(ev(`state.eventLog.some(l => l.includes("欢愉兑换"))`), "v84 兑换：流水注记落 eventLog");
+    const ex2 = ev(`exchangeJoy(state, "秘境改造券")`);
+    ok(ex2.ok === true && ev(`state.joy`) === 45, "v84 兑换：秘境改造券扣 40（85→45）");
+    ev(`state.joy = 10;`);
+    const ex3 = ev(`exchangeJoy(state, "秘境改造券")`);
+    ok(ex3.ok === false && ev(`state.joy`) === 10 && ev(`state.inventory.filter(i => i.name === "秘境改造券").reduce((s, i) => s + i.count, 0)`) === 1, "v84 兑换：余额不足拒绝、不扣不发");
+
+    const lot0 = ev(`state.stats.lottery`);
+    const dr = ev(`drawLottery(state, "joy")`);
+    ok(dr.ok === true && ev(`state.stats.lottery`) === lot0 + 1 && ev(`state.joy`) >= 0 && ev(`state.joyTotal`) >= 500, "v84 欢愉抽：扣 10 欢愉成功发奖（奖池同券抽）、计数 +1、欢愉不为负、累计只增不减");
+    ev(`state.joy = 5;`);
+    const dr2 = ev(`drawLottery(state, "joy")`);
+    ok(dr2.ok === false && ev(`state.joy`) === 5, "v84 欢愉抽：余额不足（5<10）拒绝、余额原样");
+    const dr3 = ev(`drawLottery(state)`);
+    ok(dr3.ok === true && ev(`state.inventory.filter(i => i.name === "抽奖券").reduce((s, i) => s + i.count, 0)`) === 0, "v84 券抽：默认路径照旧优先耗券（兑换来的券被耗掉）");
+
+    const ui = fs.readFileSync(__dirname + "/../js/ui.js", "utf8");
+    ok(ui.includes('data-act="draw-joy"') && ui.includes('data-act="joy-buy"') && ui.includes("欢愉兑换"), "v84 源码：抽奖面欢愉抽钮 + 商城欢愉兑换区在位");
+  }
+
+  /* ── 30) v85：成长数值重做 ── */
+  console.log("30) v85 成长数值（经验上限/资质倍率/起步境界/年龄/属性成长）");
+  {
+    const { sandbox } = boot();
+    await arrange(sandbox, { stream: false });
+    const ev = code => vm.runInContext(code, sandbox);
+
+    ok(ev(`expMaxFor(0,0)`) === 240 && ev(`expMaxFor(0,2)`) === 440 && ev(`expMaxFor(0,0)+expMaxFor(0,1)+expMaxFor(0,2)`) === 1020, "v85 经验：炼气整境 1020（240/340/440）");
+    ok(ev(`expMaxFor(1,0)+expMaxFor(1,1)+expMaxFor(1,2)`) === 1560 && ev(`expMaxFor(2,0)+expMaxFor(2,1)+expMaxFor(2,2)`) === 2100, "v85 经验：筑基整境 1560、金丹整境 2100");
+    const mult = q => ev(`(() => { state.card.attrs["资质"] = ${q}; return expGainMult(state); })()`);
+    ok(Math.abs(mult(36) - 1.10) < 0.01 && Math.abs(mult(55) - 1.42) < 0.01 && Math.abs(mult(78) - 1.80) < 0.01 && Math.abs(mult(90) - 2.00) < 0.01, "v85 倍率：资质 36→×1.10 / 55→×1.42 / 78→×1.80 / 90→×2.00");
+
+    /* 起步境界：默认映射 + AI 建议钳制 + 解析新格式 */
+    ok(ev(`startRealmDefault("天灵根")`) === 2 && ev(`startRealmDefault("单灵根")`) === 1 && ev(`startRealmDefault("五灵根")`) === 0, "v85 起步：默认映射 天/混沌=炼气后期、单/双=炼气中期、三四五=炼气初期");
+    ok(ev(`clampStartRealm("五灵根", 3)`) === 1 && ev(`clampStartRealm("天灵根", 0)`) === 1 && ev(`clampStartRealm("双灵根", 2)`) === 2, "v85 起步：区间钳制（五灵根最高炼气中期、天灵根最低炼气中期）");
+    const sr = ev(`parseAiStartRealm('{"attrs":{},"startRealm":"筑基初期","reason":"自幼家学渊源深厚"}', { rootGrade: "五灵根" })`);
+    ok(!!sr && sr.lin === 1 && sr.text === "炼气中期" && sr.reason.includes("家学"), "v85 起步解析：五灵根建议筑基初期超界 → 夹回炼气中期、理由保留");
+    const sr2 = ev(`parseAiStartRealm('{"attrs":{},"startRealm":"炼气后期","reason":"自幼修炼"}', { rootGrade: "天灵根" })`);
+    ok(!!sr2 && sr2.lin === 2 && sr2.text === "炼气后期", "v85 起步解析：区间内建议原样采纳");
+    const nested = ev(`parseAiAttrs('{"attrs":{"容貌":88,"资质":80},"startRealm":"炼气后期","reason":"x"}', { rootGrade: "天灵根", sensitivity: "高", bodyType: "纤细", shame: "低" })`);
+    ok(!!nested && nested["容貌"] === 88, "v85 解析：新格式 attrs 嵌套照常抠出并钳制");
+    const stNew = ev(`(() => { const c = JSON.parse(JSON.stringify(${JSON.stringify({ name: "测", route: "disciple", sect: "青云宗", sex: "女", rootGrade: "天灵根", rootAttr: ["金"], physique: "凡体", attrs: {} })})); const s = newGameState(c); return s.realmIdx * 3 + s.stageIdx; })()`);
+    ok(stNew === 2, "v85 起步：无建议建角 → 天灵根默认炼气后期落 state");
+    const stNew2 = ev(`(() => { const c = JSON.parse(JSON.stringify(${JSON.stringify({ name: "测", route: "disciple", sect: "青云宗", sex: "女", rootGrade: "天灵根", rootAttr: ["金"], physique: "凡体", attrs: {}, startRealmLin: 3 })})); const s = newGameState(c); return [s.realmIdx, s.stageIdx]; })()`);
+    ok(stNew2[0] === 1 && stNew2[1] === 0, "v85 起步：AI 建议筑基初期（区间内）落 state");
+
+    /* 年龄：派生增长 / 留空不显示 */
+    ok(ev(`(() => { const c = JSON.parse(JSON.stringify(${JSON.stringify({ name: "测", route: "disciple", sect: "青云宗", sex: "女", rootGrade: "双灵根", rootAttr: ["金"], physique: "凡体", attrs: {}, age: 20 })})); const s = newGameState(c); const a1 = currentAge(s); s.time.year = 5; return [a1, currentAge(s)]; })()`).join() === "20,24", "v85 年龄：填 20 → 开局 20 岁、仙历 +4 年自动长到 24（派生不落死值）");
+    ok(ev(`(() => { const c = JSON.parse(JSON.stringify(${JSON.stringify({ name: "测", route: "master", sect: "青云宗", sex: "女", rootGrade: "天灵根", rootAttr: ["金"], physique: "凡体", attrs: {} })})); return currentAge(newGameState(c)); })()`) === null, "v85 年龄：留空 → currentAge 为 null（角色页不显示年龄行）");
+
+    /* 属性成长行：解析/钳制/验名 + 突破洗礼 */
+    ev(`state.card.attrs["敏感"] = 50;`);
+    const ar = ev(`(() => { const r = { applied: [], errors: [] }; applySettleLine(state, "属性+敏感 9", r); return { v: state.card.attrs["敏感"], applied: r.applied }; })()`);
+    ok(ar.v === 53 && ar.applied.some(s => s.includes("敏感")), "v85 属性行：+9 被钳到 +3（50→53）、注记可见");
+    const ar2 = ev(`(() => { const r = { applied: [], errors: [] }; applySettleLine(state, "属性+不存在 2", r); return r.errors.length; })()`);
+    ok(ar2 === 1, "v85 属性行：不存在的属性名被拒（记错误行）");
+    ev(`state.card.attrs["灵力"] = 50; state.card.attrs["资质"] = 50;`);
+    ev(`onMajorBreakthrough(state, null);`);
+    ok(ev(`state.card.attrs["灵力"]`) === 53 && ev(`state.card.attrs["资质"]`) === 51, "v85 突破洗礼：灵力 +3、资质 +1");
+
+    /* 老档 exp 折算：占比不变、只折一次 */
+    const mig = ev(`(() => { const st = JSON.parse(JSON.stringify(state)); st.realmIdx = 0; st.stageIdx = 0; st.exp = 60; delete st.expRescaled85; const s1 = ensureState(st); const a = s1.exp; const b = ensureState(JSON.parse(JSON.stringify(s1))).exp; return [a, b]; })()`);
+    ok(mig[0] === 120 && mig[1] === 120, "v85 迁移：老档 exp 60/120（旧上限）→ 120/240（新上限，占比 50% 不变）、不重复折算");
+
+    /* 首幕衔接：快照含境界+十维+起步来历、首幕指令点明照快照演 */
+    ev(`state.card.startRealmReason = "自幼家学渊源深厚";`);
+    const snap = ev(`buildStateSnapshot(state)`);
+    ok(snap.includes("境界：") && snap.includes("敏感") && snap.includes("起步来历") && snap.includes("自幼家学渊源深厚"), "v85 快照：境界 + 十维 + 起步来历一并注入");
+    const dir = ev(`openingDirectiveFor(state)`);
+    ok(dir.includes("状态快照") && dir.includes("不许写成刚摸门槛的新人"), "v85 首幕：入门记指令点明照快照境界与来历演（起步高不许写成新人）");
+    const msgs = ev(`assembleMessages(settings, state, "继续")`);
+    const allMsg = msgs.map(m => m.content).join("\n");
+    ok(allMsg.includes("十维：") && allMsg.includes("境界：") && allMsg.includes("起步来历"), "v85 首幕衔接：组装后的请求体含境界、十维数值与起步来历（全经快照）");
+  }
+
+  /* ── 31) 游离异步异常清点 ── */
+  console.log("31) 游离异步异常");
   await new Promise(r => setTimeout(r, 30));
   ok(!strayErrors.some(e => e.includes("is not defined")), `无游离 ReferenceError（收集到 ${strayErrors.length} 条游离异常，均非未定义引用）`);
 
