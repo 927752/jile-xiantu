@@ -72,6 +72,13 @@ function loadSettings(){
   if(typeof s.turnChars !== "number" || !Number.isFinite(s.turnChars)) s.turnChars = 800;
   s.turnChars = Math.max(300, Math.min(1600, Math.round(s.turnChars / 100) * 100));
   if(typeof s.turnCharsTpl !== "string") s.turnCharsTpl = DEFAULT_TURNCHARS_TPL;
+  /* v80 副 API 附加指令（玩家在 API 设置亲笔的多行文本）：只在委托生成
+     拼提示词时附在生成指令末尾（engine.questExtraSuffix，只认委托生成
+     的三个拼装口：日常/周常自动拟稿、手动刷新、剧情委托），其他副 API
+     杂活（摘要/人设/传闻/信件/钩子/补票/定数等）一律不带。默认空 =
+     不附加，拼出的提示词与旧版逐字一致。跟配置导出走（导出只剥 API
+     密钥，此字段不是密钥、照常带，见 settingsForExport） */
+  if(typeof s.subApiExtra !== "string") s.subApiExtra = "";
   /* v16 主/副 API 分工：老设置迁移——当前启用配置自动视为主 API，副 API 留空；
      两个字段只存配置 id，配置本体仍在 apiProfiles 里 */
   if(typeof s.mainApiId !== "string") s.mainApiId = s.activeProfileId || (s.apiProfiles[0] ? s.apiProfiles[0].id : "");
