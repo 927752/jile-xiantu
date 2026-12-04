@@ -1799,3 +1799,10 @@ button .ic{pointer-events:none}
    不给底图本身加任何规则。 */
 .bg-pick-row{display:flex;gap:8px;align-items:center;margin-top:8px;flex-wrap:wrap}
 .bg-thumb{width:40px;height:64px;object-fit:cover;border-radius:6px;border:1px solid var(--gold-l);background:rgba(251,247,234,.55)}
+
+/* ═══════════════ v80 · 委托实时刷新 ═══════════════
+   任务面板「系统委托」标题下的刷新行：刷新钮（沿用 .mini-btn）+ 一句
+   口径小字（.hint）。生成中按钮 disabled——压暗、不响应，防连点靠
+   ui 的 questRefreshBusy 锁与 disabled 双保险。 */
+.quest-refresh-row{display:flex;gap:8px;align-items:center;margin:4px 0 10px;flex-wrap:wrap}
+.quest-refresh-row .mini-btn:disabled{opacity:.55;filter:grayscale(.3)}
