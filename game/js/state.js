@@ -79,6 +79,12 @@ function loadSettings(){
      不附加，拼出的提示词与旧版逐字一致。跟配置导出走（导出只剥 API
      密钥，此字段不是密钥、照常带，见 settingsForExport） */
   if(typeof s.subApiExtra !== "string") s.subApiExtra = "";
+  /* v87 阅读区字体颜色自选（系统面板「字体颜色」）：正文 fontBody / 台词
+     fontSay，只认 #RRGGBB；空串 = 不自选、CSS 回落默认（正文 #45423C /
+     台词 #57707A）。坏值一律清空回落，绝不让脏值进 inline style。
+     ui.applyFontInk 负责把两值写成 feed 上的 CSS 变量 */
+  if(typeof s.fontBody !== "string" || !/^#[0-9a-fA-F]{6}$/.test(s.fontBody)) s.fontBody = "";
+  if(typeof s.fontSay !== "string" || !/^#[0-9a-fA-F]{6}$/.test(s.fontSay)) s.fontSay = "";
   /* v16 主/副 API 分工：老设置迁移——当前启用配置自动视为主 API，副 API 留空；
      两个字段只存配置 id，配置本体仍在 apiProfiles 里 */
   if(typeof s.mainApiId !== "string") s.mainApiId = s.activeProfileId || (s.apiProfiles[0] ? s.apiProfiles[0].id : "");

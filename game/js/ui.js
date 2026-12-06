@@ -2,6 +2,7 @@
    v49（2026-12-03）约定写死：本文件自本轮起定名 ui.js，后续轮次直接改此
    文件、不再逐轮复制改名；缓存版本号靠 index.html 的统一 ?v= 每轮 +1。
    下方历轮版本头注释保留为变更沿革，不得删。 */
+/* ui87（2026-12-06）：v87 阅读区字体颜色自选（圆圆原话：「如果用户可以自己选这个阅读背景和字体颜色就好了」——背景自选 v79 已有，本轮补字色）——只动显示层：① style.css 非心魔的正文/台词两条规则改读 CSS 变量 var(--ink-body/--ink-say)（兜底即现行 #45423C / #57707A）；心魔劫 v78 深色段是显式色、不读变量，劫中天然不受影响；逐行虚线格线的 SVG 写死蓝灰 #57707A、不跟随（纸纹不算字色）。② 本文件加 applyFontInk()：把 settings.fontBody/fontSay 以 inline style 写到 #story-feed（与 xinmo-dark 同一个元素）的 --ink-body/--ink-say 上，空/缺省 removeProperty 回落；renderStory 在 v81 打标之后调用一次（幂等），设置变更时也调用并 saveSettings。③ 系统面板「界面与动效」区、剧情底图行下方加「字体颜色」行：四张预设色卡（默认 #45423C/#57707A、墨黑 #26241F/#44545E、黛蓝 #2E3A46/#5B7A99、赭褐 #4A3226/#86644A）点选即把两个值写成预设值（不另设 preset 字段，色卡 .on 态按当前生效色现算）；正文/台词两个 <input type="color"> 的值始终反映当前生效色，input 即存即生效；「恢复默认」小钮清空两值回落 CSS 默认。state.loadSettings 归一：两字段只认 #RRGGBB、坏值清空。其余逻辑与 ui86 一致 */
 /* ui81（2026-12-04）：v81 紧急修——心魔劫深色配色泄漏到普通剧情（圆圆真机截图实锤：合欢宗·主峰灵眼洞天第 26 回合、不在劫中，正文却是 v78 的暖白字压在浅色底图上几乎看不见）。根因：renderStory 的底图切换与配色打标是两处独立读 state.xinmo.active，打标点又在本函数后段、与底图段之间隔着 fxSyncMood 外呼——打标不是单一幂等点，任一次渲染没跑完（真机 WebView 里图层/FX 出岔即可中断），上一劫渲染留在 feed 上的 xinmo-dark 就残留下来；劫毕底图已回纸面（底图层无图时还会透出 #app 的 main_bg），而 .story-feed.xinmo-dark 的 p 层规则是直接命中声明、盖过纸面靠继承的墨色，于是题头已回纸面色、正文仍是暖白。修法（只动呈现判定，不动配色值/版式/心魔机制）：① 唯一事实源 inXinmo 在 renderStory 开头只读一次，打标前置到函数最前——view 的 paper-on/xinmo-on 与 feed 的 xinmo-dark 一律先无条件撤除、再按当下状态加回（幂等，残留无从产生）；底图段改读同一 inXinmo，不再各读一次。② fxSyncMood 本体加 try/catch 守卫：氛围层出岔绝不许带崩任何渲染。其余逻辑与 ui80 一致 */
 /* ui80（2026-12-04）：v80 委托实时刷新（圆圆原话：「给系统委托任务那做一个实时刷新，根据现在的剧情就刷新，他可能会布置的任务」）——任务面板「系统委托」区加「刷新委托」钮（data-act=q-refresh）：点击经 refreshQuestsManually 请副 API 照当前剧情上下文（engine.buildQuestRefreshMessages，与每日自动拟稿同源：地点/宗门/近期剧情/在场 NPC/境界/防重复清单）现拟一版，engine.applyQuestRefresh 落账——只换未接的委托池（日常/周常里没点过「去完成」的，!openedOnce），已着手的、剧情际遇委托、主线纹丝不动，构成照换（撤几条日常补几条日常），奖励仍由代码按风味定。免费、无次数限制；questRefreshBusy 在途锁 + 按钮 disabled 双保险防连点；没配副 API、没有可换的、调用失败或解析不出合格委托，都给可见 toast 且旧列表整张保留、绝不清空；换成后清掉自动拟稿待办 pendingGen（手动已接管）、走 saveToSlot 落自动存档、面板原地重渲染。⑥ 副 API 附加指令 settings.subApiExtra（API 设置区多行文本框、默认空、说明小字「生成委托时附加，留空则无」）：只接入委托生成——engine.questExtraSuffix 只在 buildQuestGenMessages（自动拟稿含首填）/ buildQuestRefreshMessages（手动刷新）/ buildStoryQuestMessages（剧情委托）拼系统词时，非空才把玩家亲笔附在生成指令末尾，空时拼出的提示词与旧版逐字一致；摘要/人设/传闻/信件/钩子/补票/定数等其他副 API 杂活一律不带；跟配置导出走、照旧只剥密钥。其余逻辑与 ui79 一致 */
 /* ui79（2026-12-04）：v79 自选图包（与 v78 一起部署）——① NPC 自定义头像：NPC 档案卡加「换一张（池内轮换）/ 换成我的图 / 恢复池图」三钮，传图与主角同管线（compressNpcImage：canvas 压缩 ≤512px、存 npc.portraitCustom，跟存档与导出走）；各处头像（档案卡 / 剧情说话人行 / 契约 / 心声）统一走 npcPortrait()——自定义优先于池图。② 剧情底图自选（替纸面二）：设置「剧情底图」改 纸面一 / 自选，storyBg=2 语义转作自选（存量不改值、自动迁移）；自选槽没传图默认用梅枝图（data.STORY_BG3 = assets/story_bg3.webp），传了以 settings.customStoryBg 为准（compressBgImage：长边 ≤1440 压缩、跟配置导出走，导出照旧只剥密钥），设置里带上传口与「恢复梅枝图」；renderStory 自选时内联挂图、版式走纸面一口径（全幅 / 无糊化 / 无渐变、不打 pf2 花带标）。纸面二 story_bg2.webp 文件保留在仓库、代码不再引用。③ 心魔劫底图自选：settings.customXinmoBg 传了替 xinmo2 当劫中底图，v78 深色配色照常套用；没传用 xinmo2；设置旁一行小字提示「渡劫底图宜深色」，不做自动判断。④ 开局数值信号下限（data.attrSignalFloors + clampAttrsToBands）：顶格信号（天灵根/混沌灵根 资质≥85、单灵根 ≥76；敏感高 ≥78/中 ≥48；玲珑体 体态≥82·柔韧≥74、其他体态类体质词 体态≥78；灵族 灵力≥70；名望信号 声望≥55；魅力信号 媚骨≥80 且不再被羞耻感反推压低）——AI 提议低于下限抬到下限，仍受绝对上限约束；关键词表在 data.js 可增删，判定只认玩家自选定性与自写文本。⑤ 每回合字数可调：API 设置区加滑杆 settings.turnChars（300–1600 步进 100、默认 800）+ 可编辑注入模板 settings.turnCharsTpl（{字数} 占位、带「恢复默认」、清空 = 不注入）；发送时 engine.assembleMessages 在快照之后、玩家输入之前注入一行覆盖预设字数说法（软基准口径：可以超出、收在完整落点），内置总规则/默认文风的 800 字本体不改。其余逻辑与 ui78 一致 */
@@ -876,6 +877,17 @@ return html;
    v27：顶部地点横幅条（#story-banner）整条删除——与全屏背景同图重复、还挤占阅读
    高度；peek 入口迁到背景层本身 + 原有的点流内空白处，两处都在，不丢功能 */
 let storyBgPeek = false, storyBgLoc = "";
+/* v87：阅读区字体颜色——把 settings.fontBody/fontSay 以 CSS 变量写到剧情
+   feed 元素（#story-feed，与 xinmo-dark 打标同一个元素）上；style.css 非
+   心魔的正文/台词规则读 var(--ink-body/--ink-say) 并带现行色兜底，空值
+   removeProperty 即回落默认。心魔深色段是显式色、不读变量，劫中照旧 */
+function applyFontInk(){
+const feedInkEl = $("#story-feed");
+if(!feedInkEl || !feedInkEl.style || typeof feedInkEl.style.setProperty !== "function") return;
+const fb = settings && settings.fontBody, fs = settings && settings.fontSay;
+if(fb) feedInkEl.style.setProperty("--ink-body", fb); else feedInkEl.style.removeProperty("--ink-body");
+if(fs) feedInkEl.style.setProperty("--ink-say", fs); else feedInkEl.style.removeProperty("--ink-say");
+}
 function renderStory(opts){
 if(!state) return;
 $("#story-loc").textContent = state.location;
@@ -892,6 +904,8 @@ const viewEl = $("#view-story");
 if(viewEl){ viewEl.classList.remove("xinmo-on", "paper-on"); viewEl.classList.add(inXinmo ? "xinmo-on" : "paper-on"); }
 const feedMarkEl = $("#story-feed");
 if(feedMarkEl){ feedMarkEl.classList.remove("xinmo-dark"); if(inXinmo) feedMarkEl.classList.add("xinmo-dark"); }
+/* v87：字体颜色变量与打标同点落定（同一元素、幂等） */
+applyFontInk();
 /* v14 地点全屏背景（无专属图/分类图时按分类兜底，再无则回退主背景）；
    无剧情文字时清晰呈现，有文字呈现/输出中则渐变虚化；点背景可切换偷看原图 */
 const bgWrap = $("#story-bg-wrap"), bgEl = $("#story-bg");
@@ -2525,6 +2539,19 @@ ${settings.customStoryBg? `<button type="button" class="mini-btn" id="sys-bg-cle
 <span class="hint">${settings.customStoryBg? "自选底图用的是你选的图。": "自选底图暂用默认的梅枝图，选一张你自己的就换成你的。"}</span>
 </div>
 <p class="set-desc">剧情页的纸面底图：纸面一是内置宣纸图；自选默认一幅梅枝图，也可从相册选你自己的图当底——正文直接落在图上，不再套框。地点图仍是主页与地图的景致，不受此项影响</p></div>
+<div class="set-row"><div class="set-top"><span class="set-name">字体颜色</span></div>
+<div class="ink-presets" id="sys-ink-presets">
+<button type="button" class="ink-card" data-name="默认" data-body="#45423C" data-say="#57707A"><i style="background:#45423C"></i><i style="background:#57707A"></i>默认</button>
+<button type="button" class="ink-card" data-name="墨黑" data-body="#26241F" data-say="#44545E"><i style="background:#26241F"></i><i style="background:#44545E"></i>墨黑</button>
+<button type="button" class="ink-card" data-name="黛蓝" data-body="#2E3A46" data-say="#5B7A99"><i style="background:#2E3A46"></i><i style="background:#5B7A99"></i>黛蓝</button>
+<button type="button" class="ink-card" data-name="赭褐" data-body="#4A3226" data-say="#86644A"><i style="background:#4A3226"></i><i style="background:#86644A"></i>赭褐</button>
+</div>
+<div class="ink-pick-row">
+<label>正文 <input type="color" id="sys-ink-body" value="${(settings.fontBody || "#45423C").toLowerCase()}"></label>
+<label>台词 <input type="color" id="sys-ink-say" value="${(settings.fontSay || "#57707A").toLowerCase()}"></label>
+<button type="button" class="mini-btn" id="sys-ink-reset">恢复默认</button>
+</div>
+<p class="set-desc">剧情页正文与台词的字色：点一张色卡成套换上，或用取色器自己挑——改了立刻生效。逐行的虚线格是纸纹，不跟着变；渡劫（心魔劫）时的深色字另有一套，不受此项影响</p></div>
 <div class="set-row"><div class="set-top"><span class="set-name">心魔劫底图</span></div>
 <div class="bg-pick-row">
 <img class="bg-thumb" src="${settings.customXinmoBg || (ASSET_LOC + XINMO_IMG + ".webp")}" alt="">
@@ -2630,6 +2657,34 @@ $$("#sys-story-bg .storybg-btn").forEach(x => x.classList.toggle("on", x === b))
 if(state) renderStory();
 toast(settings.storyBg === 2 ? (settings.customStoryBg ? "剧情底图已换自选（你选的图）" : "剧情底图已换自选（默认梅枝图，可在下方从相册换成你的图）") : "剧情底图已换纸面一");
 }));
+/* v87：字体颜色绑定——预设色卡 / 正文·台词取色 / 恢复默认，一律改动
+   即存（saveSettings）即生效（applyFontInk 写 feed 上的 CSS 变量）；
+   色卡 .on 态与取色器取值都按「当前生效色」现算（空值 = CSS 默认） */
+const inkBodyIn = $("#sys-ink-body"), inkSayIn = $("#sys-ink-say");
+const syncInkUI = () => {
+const eb = (settings.fontBody || "#45423C").toUpperCase(), es = (settings.fontSay || "#57707A").toUpperCase();
+$$("#sys-ink-presets .ink-card").forEach(c => c.classList.toggle("on", c.dataset.body.toUpperCase() === eb && c.dataset.say.toUpperCase() === es));
+if(inkBodyIn && inkBodyIn.value.toUpperCase() !== eb) inkBodyIn.value = eb.toLowerCase();
+if(inkSayIn && inkSayIn.value.toUpperCase() !== es) inkSayIn.value = es.toLowerCase();
+};
+$$("#sys-ink-presets .ink-card").forEach(c => c.addEventListener("click", () => {
+settings.fontBody = c.dataset.body; settings.fontSay = c.dataset.say;
+saveSettings(settings); applyFontInk(); syncInkUI();
+toast(`字体颜色已换上「${c.dataset.name}」`);
+}));
+if(inkBodyIn) inkBodyIn.addEventListener("input", () => {
+settings.fontBody = inkBodyIn.value; saveSettings(settings); applyFontInk(); syncInkUI();
+});
+if(inkSayIn) inkSayIn.addEventListener("input", () => {
+settings.fontSay = inkSayIn.value; saveSettings(settings); applyFontInk(); syncInkUI();
+});
+const inkReset = $("#sys-ink-reset");
+if(inkReset) inkReset.addEventListener("click", () => {
+settings.fontBody = ""; settings.fontSay = "";
+saveSettings(settings); applyFontInk(); syncInkUI();
+toast("字体颜色已恢复默认");
+});
+syncInkUI();
 /* v79：底图传图两口——剧情自选 / 心魔劫自选，共用 compressBgImage 管线；
    落盘后重开本面板刷新预览与按钮态，剧情页在场时同步换底 */
 const bgPickStory = $("#sys-bg-pick-story");
