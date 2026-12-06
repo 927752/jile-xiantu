@@ -1622,7 +1622,7 @@ button .ic{pointer-events:none}
 
 /* ③ 首字放大（行高让位：1.35em 的字装在 1.95em 行框里，不挤动后续行距） + 台词调浅 */
 .story-feed .pc-drop{font-size:1.35em;line-height:1}
-.story-feed .pc-q{color:#57707A}
+.story-feed .pc-q{color:var(--ink-say,#57707A)}
 
 /* ④ 题头：元信息小字在上、❙ + 加粗地点名在下 */
 #view-story .story-meta{display:flex;flex-direction:column;gap:1px}
@@ -1725,7 +1725,7 @@ button .ic{pointer-events:none}
 .story-feed .reroll-btn{position:static;height:auto;padding:3px 0;border:none;border-radius:0;background:none;box-shadow:none;color:#8A6D2F;font-size:.78rem}
 .story-feed .reroll-btn .ic{width:13px;height:13px}
 .story-feed .turn:not(.guide-card) > p:not(.player-line):not(.sys-line):not(.gift-line):not(.contract-line):not(.wait-line),
-.story-feed .stream-body > p{font-weight:700;color:#45423C}
+.story-feed .stream-body > p{font-weight:700;color:var(--ink-body,#45423C)}
 
 /* ── v71 主控人设：建角页长文本域的包裹格（textarea + 计数小字上下排，整体占 .f-row 的 flex:1） ── */
 .ta-cell{flex:1;min-width:0;display:flex;flex-direction:column;gap:4px}
@@ -1855,3 +1855,19 @@ button .ic{pointer-events:none}
 .btn-cancel{border-image:url("../assets/ui/btn_cancel_a.png") 0 40 0 120 fill}
 .modal .m-actions .btn-ok,.modal .m-actions .btn-cancel{padding:8px 4px;font-size:.9rem}
 .m-actions.stack{flex-direction:column}
+
+/* ═══════════════ v87 · 阅读区字体颜色自选（圆圆点选：玩家自己选阅读字色） ═══════════════
+   非心魔的正文/台词两色改读 CSS 变量（正文规则在 v67 段、台词 .pc-q 在 v62 段，
+   均已改 var(--ink-body/--ink-say) 带现行色兜底）；ui.applyFontInk 把
+   settings.fontBody/fontSay 以 inline style 写到 .story-feed 元素上，缺省
+   removeProperty 回落默认（正文 #45423C / 台词 #57707A）。心魔劫 v78 段是
+   显式色规则、不读变量，劫中天然不受此项影响。逐行虚线格线的 SVG 底图
+   写死蓝灰 #57707A，不跟随台词色（格线是纸纹、不算字色）。本段只管系统
+   面板「字体颜色」一行的控件样式。 */
+.ink-presets{display:flex;gap:8px;flex-wrap:wrap;margin:2px 0 9px}
+.ink-card{display:flex;align-items:center;gap:5px;padding:6px 11px;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--ink);font-family:inherit;font-size:.82rem;letter-spacing:.06em;cursor:pointer}
+.ink-card i{width:14px;height:14px;border-radius:50%;display:block;border:1px solid rgba(0,0,0,.18)}
+.ink-card.on{border-color:var(--gold);box-shadow:0 0 0 1px var(--gold)}
+.ink-pick-row{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.ink-pick-row label{display:flex;align-items:center;gap:6px;font-size:.82rem;color:var(--ink2)}
+.ink-pick-row input[type=color]{width:38px;height:26px;padding:0;border:1px solid var(--line);border-radius:6px;background:none;cursor:pointer}
